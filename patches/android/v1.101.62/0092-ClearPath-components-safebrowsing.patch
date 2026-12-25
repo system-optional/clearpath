@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 092/129] ClearPath: components/safebrowsing
+
+---
+ components/safebrowsing/BUILD.gn | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/components/safebrowsing/BUILD.gn b/components/safebrowsing/BUILD.gn
+index 3a6640ed3026c2efa6c1cce63d2406d87b93d697..ae4174d7a93a564fa5cde875aa1b94dbac90bab1 100644
+--- a/components/safebrowsing/BUILD.gn
++++ b/components/safebrowsing/BUILD.gn
+@@ -7,7 +7,10 @@ import("//build/buildflag_header.gni")
+ import("//build/config/features.gni")
+ 
+ declare_args() {
+-  safebrowsing_api_endpoint = "safebrowsing.brave.com"
++  # ClearPath: no Brave Safe Browsing proxy. Nothing reads this
++  # (no request rewrite uses it); the default is empty so the
++  # host name is not in the binary even if a reader is added again.
++  safebrowsing_api_endpoint = ""
+ }
+ 
+ buildflag_header("buildflags") {

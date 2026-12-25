@@ -1,0 +1,6 @@
+android-no-cross-device-handoff.src.patch
+android-release-about-version.src.patch
+android-release-app-label.src.patch
+android-settings.src.patch
+android-welcome-empty-address.src.patch
+expat-cve-2026-137992.src.patch

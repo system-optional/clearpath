@@ -1,0 +1,333 @@
+#!/bin/bash
+# ClearPath's own updater for Linux. Installed as /usr/lib/clearpath-updater/clearpath-update by the
+# clearpath-updater package and run ONLY by clearpath-update.service (root, started by clearpath-update.timer). The
+# browser never runs it and gains no privilege from it (no sudo rule, no polkit rule, no setuid file).
+#
+# What it does, every run:
+#   1. nothing if ClearPath is not installed, automatic updates are off (/etc/default/clearpath-update
+#      AUTO_UPDATE=no), or ClearPath is held (sudo clearpath-update rollback pauses updates)
+#   2. reads ClearPath's signed package index from ClearPath's channel ONLY: its own sources file and keyring
+#      (/usr/share/clearpath-updater/), its own lists and download folders (/var/lib/clearpath-updater/). It never
+#      reads or changes the system's apt sources, Ubuntu's update settings (APT::Periodic, unattended-upgrades) or the
+#      system's package lists. apt checks the index signature against that one key and each package's SHA-256 and
+#      size against the signed index.
+#   3. refuses any plan that would install, upgrade or remove anything other than the "clearpath" package
+#   4. downloads (and verifies) a newer version; while ClearPath is running it waits (up to MAX_DEFER_HOURS, default 24, then
+#      installs anyway: the running browser keeps working and asks to be restarted)
+#   5. installs it with dpkg through apt; never a downgrade; an install cut short (power loss, crash) is repaired at
+#      the next run by reinstalling the verified package
+#   6. writes what happened to /var/lib/clearpath-updater/status (readable by everyone) and the journal
+# Automatic updates are OFF by default; the person chooses. A fresh install of the
+# updater (postinst) leaves clearpath-update.timer and the request watcher disabled and contacts nobody. Every `run` and
+# `self-update` first checks that the timer is enabled and otherwise only writes state=disabled (no network, no install).
+#   sudo clearpath-update on    switches automatic updates on (enables the timer and the request watcher, starts one check)
+#   sudo clearpath-update off   switches them off (disables both, state=disabled)
+# Both are the two sudo commands only; they need root and no terminal.
+# `clearpath-update self-update` (the service's second step): installs a NEWER clearpath-updater from the same
+# signed ClearPath channel only (never a downgrade, never another package, never a package that would change the channel
+# address or key); its result (with the exact apt command) goes into the same status file (updater_* lines).
+set -u
+CONF=/etc/default/clearpath-update
+HERE=/usr/share/clearpath-updater
+SRC=$HERE/clearpath.sources
+ST=/var/lib/clearpath-updater
+P=clearpath
+AUTO_UPDATE=yes; MAX_DEFER_HOURS=24
+OFFMSG='automatic updates are off; switch on: sudo clearpath-update on'
+[ -r "$CONF" ] && . "$CONF"
+# A CRLF line end is stripped; only plain digits count; base 10 always ("024" is 24 h, never octal 20; "08"
+# is 8 h, never an error that would install at once); an unusable value = the built-in 24
+AUTO_UPDATE=${AUTO_UPDATE%$'\r'}; MAX_DEFER_HOURS=${MAX_DEFER_HOURS%$'\r'}
+case "$MAX_DEFER_HOURS" in ''|*[!0-9]*) MAX_DEFER_HOURS=24 ;; esac
+MAX_DEFER_HOURS=$((10#$MAX_DEFER_HOURS))
+# "Check now" on the Updates page. These two modes run BEFORE the run lock, never wait for it, and
+# change nothing but /run/clearpath-updater:
+#   request         (clearpath-update-request.service, started by its path unit when the Updates page dropped a file
+#                   into /run/clearpath-updater/request): empties that folder (never following a link), then starts the
+#                   existing check (clearpath-update.service) or records why not in /run/clearpath-updater/last-request
+#   revive-request  (ExecStopPost of every check): restarts the request watcher if a flood had stopped it, only while
+#                   automatic updates are on
+RQ=/run/clearpath-updater/request; LR=/run/clearpath-updater/last-request
+case "${1:-run}" in
+  request)
+    [ -d "$RQ" ] && [ ! -L "$RQ" ] || exit 0
+    n=$(find -P "$RQ" -xdev -mindepth 1 -maxdepth 1 -printf . 2>/dev/null | wc -c)
+    # "Restart to update": a file named install-* asks to install the update that is ALREADY downloaded and
+    # verified and waits for ClearPath to close (status state=waiting); anything else is a check request
+    ni=$(find -P "$RQ" -xdev -mindepth 1 -maxdepth 1 -name 'install-*' -printf . 2>/dev/null | wc -c)
+    find -P "$RQ" -xdev -mindepth 1 -delete 2>/dev/null
+    [ "$n" -gt 0 ] || exit 0
+    rec() { printf 'time=%s\nresult=%s\n' "$(date -u +%FT%TZ)" "$1" > "$LR.tmp" && chmod 644 "$LR.tmp" && mv -f "$LR.tmp" "$LR"
+      echo "clearpath-update: Updates page request: $1"; }
+    systemctl is-enabled --quiet clearpath-update.timer || { rec "refused: automatic ClearPath updates are switched off (clearpath-update.timer is disabled)"; exit 0; }
+    [ "$AUTO_UPDATE" = yes ] || { rec "refused: automatic ClearPath updates are off ($CONF: AUTO_UPDATE=$AUTO_UPDATE)"; exit 0; }
+    # a oneshot check is "activating" while it runs (is-active says no)
+    case "$(systemctl show -p ActiveState --value clearpath-update.service)" in active|activating|reloading|deactivating)
+      [ "$ni" -gt 0 ] && { rec "refused: a check is running right now; ask again in a minute"; exit 0; }
+      rec "running: a check is already running"; exit 0 ;; esac
+    if [ "$ni" -gt 0 ]; then
+      st=$(sed -n 's/^state=//p' "$ST/status" 2>/dev/null | head -1); va=$(sed -n 's/^available=//p' "$ST/status" 2>/dev/null | head -1)
+      LI=/run/clearpath-updater/last-install-request
+      if [ -e "$LI" ]; then ia=$(( $(date +%s) - $(stat -c %Y "$LI") ))
+        [ "$ia" -ge 60 ] || { rec "refused: an install was asked for $ia s ago (at most one a minute)"; exit 0; }; fi
+      touch "$LI"
+      [ "$st" = waiting ] || { rec "refused: no update is waiting (the updater's last state is ${st:-none})"; exit 0; }
+      # the root-only flag the run reads (this folder is root's; the browser cannot write or forge it)
+      date +%s > /run/clearpath-updater/install-now.tmp && mv -f /run/clearpath-updater/install-now.tmp /run/clearpath-updater/install-now
+      systemctl start --no-block clearpath-update.service && rec "installing: ClearPath ${va:-the waiting version} is being installed now" \
+        || rec "failed: the install could not be started"
+      exit 0
+    fi
+    if [ -e "$ST/status" ]; then age=$(( $(date +%s) - $(stat -c %Y "$ST/status") ))
+      [ "$age" -ge 60 ] || { rec "refused: the last check ended $age s ago (at most one asked-for check a minute)"; exit 0; }; fi
+    systemctl start --no-block clearpath-update.service && rec "started: a check is running now" || rec "failed: the check could not be started"
+    exit 0 ;;
+  revive-request)
+    rm -f /run/clearpath-updater/install-now   # an install ask never outlives the run after it
+    systemctl is-enabled --quiet clearpath-update.timer || exit 0
+    [ "$(systemctl show -p ActiveState --value clearpath-update-request.path 2>/dev/null)" = active ] && exit 0
+    systemctl reset-failed clearpath-update-request.path clearpath-update-request.service >/dev/null 2>&1
+    systemctl start clearpath-update-request.path >/dev/null 2>&1; exit 0 ;;
+esac
+# on / off refuse a non-root caller before anything is created or written
+case "${1:-run}" in on|off) [ "$(id -u)" = 0 ] || { echo "clearpath-update $1: must be run as root (sudo clearpath-update $1)" >&2; exit 1; } ;; esac
+mkdir -p "$ST/lists/partial" "$ST/archives/partial"; chmod 755 "$ST"
+# on / off never wait for a running check (they change only the switches and the status line)
+case "${1:-run}" in on|off) ;; *)
+exec 8>"$ST/lock"; flock -w 1500 8 || { echo "clearpath-update: another run holds $ST/lock" >&2; exit 1; }  # each step has its own wait budget
+;; esac
+# "Restart to update" on the Updates page: a fresh root-owned install-now flag (written only by the request
+# service, in root's /run/clearpath-updater, at most 15 min old) means: install the verified update now even though
+# ClearPath runs (as after MAX_DEFER_HOURS); the page then restarts ClearPath into it. The flag is read and removed
+# at the START of every run (before any early exit), and removed again after every run (revive-request), so it never
+# outlives the run it was asked for.
+INOW=/run/clearpath-updater/install-now; ASKED=0
+if [ "${1:-run}" = run ]; then
+  if [ -f "$INOW" ] && [ ! -L "$INOW" ] && [ "$(stat -c %u "$INOW" 2>/dev/null)" = 0 ] && [ $(( $(date +%s) - $(stat -c %Y "$INOW") )) -lt 900 ]; then ASKED=1; fi
+  rm -f "$INOW"
+fi
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+# $HERE/apt.conf clears the system's APT::Update hooks (update-notifier stamps, esm/news, PackageKit): this
+# updater's index reads must not look like a system update or contact anyone but ClearPath's channel
+A=(-c "$HERE/apt.conf" -o "Dir::Etc::sourcelist=$SRC" -o "Dir::Etc::sourceparts=$HERE/empty.d" -o "Dir::Etc::preferences=$HERE/preferences"
+   -o "Dir::Etc::preferencesparts=$HERE/empty.d" -o "Dir::State::Lists=$ST/lists" -o "Dir::Cache::archives=$ST/archives"
+   -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o DPkg::Lock::Timeout=900
+   -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false
+   -o APT::Get::AllowUnauthenticated=false -o APT::Install-Recommends=false -o APT::Install-Suggests=false
+   -o Acquire::Retries=2 -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef)
+VI=; VC=
+status() {  # <state> <message>
+  # last_installed=<UTC time> <version>, so updates stay visible to the person: the last install or rollback,
+  # carried over from the previous status file until the next one, so the
+  # Updates page can still show it after the next hourly run says "current". Only a well-formed old value is kept.
+  local t li; t=$(date -u +%FT%TZ)
+  li=$(sed -n 's/^last_installed=//p' "$ST/status" 2>/dev/null | grep -xE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z [A-Za-z0-9.+~:-]+' | head -1)
+  case "$1" in installed) li="$t $VC" ;; rolled-back) li="$t $VI" ;; esac
+  printf 'time=%s\nstate=%s\ninstalled=%s\navailable=%s\nmessage=%s\nlast_installed=%s\n' "$t" "$1" "${VI:--}" "${VC:--}" "$2" "${li:--}" > "$ST/status.tmp"
+  # the updater's own self-update result is carried over (only well-formed updater_* lines)
+  grep -E '^updater_(time|state|installed|available|message|command)=[[:print:]]*$' "$ST/status" 2>/dev/null >> "$ST/status.tmp"
+  chmod 644 "$ST/status.tmp"; mv "$ST/status.tmp" "$ST/status"
+  echo "clearpath-update: $1: $2"; }
+ustatus() {  # <state> <message> [command]: the self-update's own lines in the same status file
+  local t; t=$(date -u +%FT%TZ)
+  { grep -vE '^updater_' "$ST/status" 2>/dev/null
+    printf 'updater_time=%s\nupdater_state=%s\nupdater_installed=%s\nupdater_available=%s\nupdater_message=%s\nupdater_command=%s\n' \
+      "$t" "$1" "${VUI:--}" "${VUC:--}" "$(printf '%s' "$2" | tr -d '\n\r' | tr -c '[:print:]' ' ')" "$(printf '%s' "${3:--}" | tr -d '\n\r')"; } > "$ST/status.tmp"
+  chmod 644 "$ST/status.tmp"; mv "$ST/status.tmp" "$ST/status"
+  echo "clearpath-update self-update: $1: $2${3:+ (command: $3)}"; }
+# The person's switch. `on` / `off` (root only; no terminal needed).
+case "${1:-run}" in
+  on|off)
+    [ "$(id -u)" = 0 ] || { echo "clearpath-update $1: must be run as root (sudo clearpath-update $1)" >&2; exit 1; }
+    [ -d /run/systemd/system ] || { echo "clearpath-update $1: systemd is not running, so the update timer cannot be switched" >&2; exit 1; }
+    if [ "$1" = on ]; then
+      systemctl enable --now clearpath-update.timer || { echo "clearpath-update on: could not enable clearpath-update.timer" >&2; exit 1; }
+      systemctl enable --now clearpath-update-request.path || { echo "clearpath-update on: could not enable clearpath-update-request.path (the timer is on)" >&2; exit 1; }
+      systemctl start --no-block clearpath-update.service || { echo "clearpath-update on: could not start the first check (the timer is on)" >&2; exit 1; }
+      [ "$AUTO_UPDATE" = yes ] || echo "clearpath-update on: note: $CONF says AUTO_UPDATE=$AUTO_UPDATE, so checks still stay off until you set AUTO_UPDATE=yes there"
+      echo "clearpath-update on: automatic ClearPath updates are ON: clearpath-update.timer and clearpath-update-request.path enabled; a first check was started (result: clearpath-update-status). Switch off: sudo clearpath-update off"
+      exit 0
+    fi
+    systemctl disable --now clearpath-update.timer || { echo "clearpath-update off: could not disable clearpath-update.timer" >&2; exit 1; }
+    systemctl disable --now clearpath-update-request.path || { echo "clearpath-update off: could not disable clearpath-update-request.path (the timer is off)" >&2; exit 1; }
+    VI=; VC=; status disabled "$OFFMSG"
+    case "$(systemctl show -p ActiveState --value clearpath-update.service 2>/dev/null)" in active|activating|reloading|deactivating)
+      echo "clearpath-update off: a check that was already running is left to finish; no new one starts" ;; esac
+    echo "clearpath-update off: automatic ClearPath updates are OFF: clearpath-update.timer and clearpath-update-request.path disabled. Switch on: sudo clearpath-update on"
+    exit 0 ;;
+  run|self-update)
+    # Updates are off unless the person switched them on. Checked BEFORE anything can reach the network (also the
+    # repair below, which reads the channel).
+    systemctl is-enabled --quiet clearpath-update.timer 2>/dev/null || {
+      if [ "${1:-run}" = self-update ]; then VUI=; VUC=; ustatus disabled "$OFFMSG"; else status disabled "$OFFMSG"; fi; exit 0; } ;;
+esac
+running() { pgrep -f '^/opt/clearpath/clearpath( |$)' >/dev/null 2>&1; }
+pkgstate() { dpkg-query -W -f '${Status}' $P 2>/dev/null; }
+others_broken() {  # other packages left half-done by someone else's interrupted install: never ours to finish
+  # (clearpath-updater is ours too: an interrupted self-update must not block ClearPath's updates)
+  dpkg-query -W -f '${Package} ${db:Status-Status}\n' 2>/dev/null | awk -v p=$P '$1!=p && $1!="clearpath-updater" && ($2=="half-installed"||$2=="unpacked"||$2=="half-configured"){print $1}' | tr '\n' ' '; }
+fpr() {  # the key fingerprints in a key file (stdin). gpg 2.4 refuses a missing --homedir: a private empty one
+  local h; h=$(mktemp -d /tmp/clearpath-update-gpg.XXXXXX) || return 0
+  gpg --batch --no-options --homedir "$h" --with-colons --show-keys - 2>/dev/null | awk -F: '/^fpr/{print $10}' | sort -u | tr '\n' ' '
+  gpgconf --homedir "$h" --kill all >/dev/null 2>&1; rm -rf "$h"; }
+channel_ok() {  # <deb>: does this clearpath-updater package carry THIS channel?
+  # Read from the package as a tar STREAM (nothing is extracted as root); both files must be REGULAR files in it. The
+  # sources file must be the same byte for byte. The key: the same bytes, or the same fingerprint AND that key
+  # file really verifies the channel's current signed index (gpgv), so a re-export with a later expiry is accepted but a
+  # same-fingerprint key apt could not use is refused.
+  local deb=$1 ms="./${HERE#/}/clearpath.sources" mk="./${HERE#/}/clearpath-archive.gpg" lst k ir ok=1
+  [ -s "$deb" ] || return 1
+  lst=$(dpkg-deb --fsys-tarfile "$deb" 2>/dev/null | tar -tvf - 2>/dev/null)
+  for m in "$ms" "$mk"; do printf '%s\n' "$lst" | awk -v m="$m" '$NF==m && substr($1,1,1)=="-"' | grep -q . || return 1; done
+  [ "$(dpkg-deb --fsys-tarfile "$deb" | tar -xOf - "$ms" | sha256sum)" = "$(sha256sum < "$SRC")" ] || return 1
+  [ "$(dpkg-deb --fsys-tarfile "$deb" | tar -xOf - "$mk" | sha256sum)" = "$(sha256sum < "$HERE/clearpath-archive.gpg")" ] && return 0
+  command -v gpg >/dev/null 2>&1 && command -v gpgv >/dev/null 2>&1 || return 1
+  k=$(mktemp /tmp/clearpath-update-key.XXXXXX) || return 1
+  dpkg-deb --fsys-tarfile "$deb" | tar -xOf - "$mk" > "$k"
+  ir=$(ls "$ST"/lists/*_InRelease 2>/dev/null | head -1)
+  [ -n "$(fpr < "$HERE/clearpath-archive.gpg")" ] && [ "$(fpr < "$k")" = "$(fpr < "$HERE/clearpath-archive.gpg")" ] \
+    && [ -n "$ir" ] && gpgv --keyring "$k" "$ir" >/dev/null 2>&1 && ok=0
+  rm -f "$k"; return $ok; }
+repair_updater() {  # an interrupted self-update: finish it, ours only (never dpkg --configure -a: other packages are not ours)
+  local V why= L="$ST/updater-repair.log"
+  case "$(dpkg-query -W -f '${db:Status-Status}' clearpath-updater 2>/dev/null)" in
+    unpacked|half-configured) dpkg --configure clearpath-updater >> "$L" 2>&1 ;;
+    half-installed)  # a power cut while dpkg unpacked it; only a reinstall fixes that.
+      # dpkg --configure of OUR package first takes in dpkg's journal (apt refuses while it is pending). Then EXACTLY the
+      # version dpkg recorded, from ClearPath's own signed channel only, if the plan touches nothing else, and only
+      # after the downloaded package passes the same channel/key inspection as a self-update.
+      V=$(dpkg-query -W -f '${Version}' clearpath-updater 2>/dev/null)
+      dpkg --configure clearpath-updater >> "$L" 2>&1
+      if ! apt-get "${A[@]}" -q update > "$ST/updater-repair-update.log" 2>&1 || grep -qE '^(E|W): ' "$ST/updater-repair-update.log"; then why="the ClearPath channel could not be read or was refused"
+      # the channel keeps only its last releases; if it no longer offers $V, its own NEWER updater is used
+      # instead (the same plan check and channel_ok inspection below), never an older one
+      elif ! apt-cache "${A[@]}" madison clearpath-updater 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' | grep -qxF "$V" \
+           && ! { T=$(apt-cache "${A[@]}" policy clearpath-updater 2>/dev/null | awk '/Candidate:/{print $2}'); [ -n "$T" ] && [ "$T" != "(none)" ] && dpkg --compare-versions "$T" gt "$V" && V=$T; }; then
+        why="the channel offers neither clearpath-updater $V nor a newer one"
+      elif ! apt-get "${A[@]}" -s install --reinstall "clearpath-updater=$V" > "$ST/updater-repair-plan.log" 2>&1; then why="apt could not plan clearpath-updater $V"
+      elif [ -n "$(grep -E '^(Inst|Remv|Purg|Conf) ' "$ST/updater-repair-plan.log" | awk '{print $2}' | grep -vx clearpath-updater)" ]; then why="the repair would also change other packages"
+      elif ! apt-get "${A[@]}" -q -y -d install --reinstall "clearpath-updater=$V" >> "$L" 2>&1; then why="clearpath-updater $V could not be downloaded or did not match the signed index"
+      elif ! channel_ok "$ST/archives/clearpath-updater_${V//:/%3a}_all.deb"; then why="clearpath-updater $V would change the update channel or its key"
+      elif ! apt-get "${A[@]}" -q -y install --reinstall "clearpath-updater=$V" >> "$L" 2>&1; then why="the reinstall of clearpath-updater $V failed"
+      elif [ "$(dpkg-query -W -f '${Status}' clearpath-updater 2>/dev/null)" != "install ok installed" ] || [ -n "$(dpkg --verify clearpath-updater 2>&1 | grep -v ' c /etc/')" ]; then why="clearpath-updater $V is still not cleanly installed"
+      fi
+      if [ -z "$why" ]; then r="repaired: clearpath-updater $V reinstalled from the channel and verified"; else r="NOT repaired: $why (updater-repair.log)"; fi
+      echo "$(date -u +%FT%TZ) half-installed clearpath-updater $V: $r" | tee -a "$L" > "$ST/updater-repair-result"
+      echo "clearpath-update: updater repair: $r" ;;
+  esac; }
+repair_updater
+
+if [ "${1:-run}" = self-update ]; then
+  # The updater updates ITSELF, with the same trust as ClearPath: only clearpath-updater, only a
+  # HIGHER version, only from ClearPath's own signed channel (its own sources + key, never Ubuntu's lists), and never
+  # a package that would change that channel's address or key. A failure leaves the installed updater as it is.
+  U=clearpath-updater; VUI=$(dpkg-query -W -f '${Version}' $U 2>/dev/null); VUC=
+  [ -n "$VUI" ] || exit 0  # not installed as a package (development copy): nothing to do
+  [ "$AUTO_UPDATE" = yes ] || { ustatus disabled "automatic updates are off ($CONF: AUTO_UPDATE=$AUTO_UPDATE)"; exit 0; }
+  [ -r "$SRC" ] || { ustatus failed "no channel file $SRC"; exit 1; }
+  # the signed index, read again for this step (list times are not a reliable freshness signal)
+  apt-get "${A[@]}" -q update > "$ST/self-update.log" 2>&1 && ! grep -qE '^(E|W): ' "$ST/self-update.log" \
+    || { ustatus check-failed "the ClearPath channel could not be read or was refused (nothing changed)"; exit 1; }
+  VUC=$(apt-cache "${A[@]}" policy $U 2>/dev/null | awk '/Candidate:/{print $2}')
+  if [ -z "$VUC" ] || [ "$VUC" = "(none)" ] || ! dpkg --compare-versions "$VUC" gt "$VUI"; then
+    ustatus current "clearpath-updater $VUI is the newest verified updater"; exit 0; fi
+  OPU=(install --only-upgrade "$U=$VUC"); CMD="apt-get (ClearPath's private signed channel only) -y ${OPU[*]}"
+  apt-get "${A[@]}" -s "${OPU[@]}" > "$ST/self-plan.log" 2>&1 || { ustatus failed "apt could not plan the updater update: $(grep -E '^E: ' "$ST/self-plan.log" | head -1)" "$CMD"; exit 1; }
+  other=$(grep -E '^(Inst|Remv|Purg|Conf) ' "$ST/self-plan.log" | awk '{print $2}' | grep -vx $U | sort -u | tr '\n' ' ')
+  [ -z "$other" ] || { ustatus refused "the updater update would also change other packages ($other): refused, nothing changed" "$CMD"; exit 1; }
+  hb=$(dpkg-query -W -f '${Package} ${db:Status-Status}\n' 2>/dev/null | awk '$1!="clearpath" && ($2=="half-installed"||$2=="unpacked"||$2=="half-configured"){print $1}' | tr '\n' ' ')
+  case " $hb" in *" $U "*) ustatus failed "clearpath-updater itself is half-installed and its automatic repair did not work: $(sed 's/^[^ ]* //' "$ST/updater-repair-result" 2>/dev/null | tr -d '\n')" "$CMD"; exit 1 ;; esac
+  [ -z "$hb" ] || { ustatus refused "packages are half-installed ($hb): the updater is not updated now; run sudo dpkg --configure -a" "$CMD"; exit 1; }
+  apt-get "${A[@]}" -q -y -d "${OPU[@]}" > "$ST/self-download.log" 2>&1 || { ustatus download-failed "clearpath-updater $VUC could not be downloaded or did not match the signed index (nothing changed)" "$CMD"; exit 1; }
+  # the downloaded (verified) package must carry THIS channel (channel_ok: same sources, same key or a re-export of it that
+  # verifies the channel's signed index)
+  DEB="$ST/archives/${U}_${VUC//:/%3a}_all.deb"   # the exact file apt downloaded and verified
+  channel_ok "$DEB" || { ustatus refused "clearpath-updater $VUC would change the update channel or its key (or could not be inspected): refused, nothing changed" "$CMD"; exit 1; }
+  apt-get "${A[@]}" -q -y "${OPU[@]}" > "$ST/self-install.log" 2>&1; irc=$?
+  VUN=$(dpkg-query -W -f '${Version}' $U 2>/dev/null); SUN=$(dpkg-query -W -f '${Status}' $U 2>/dev/null)
+  if [ $irc = 0 ] && [ "$SUN" = "install ok installed" ] && [ "$VUN" = "$VUC" ] && [ -z "$(dpkg --verify $U 2>&1 | grep -v ' c /etc/')" ]; then
+    VUI=$VUN; ustatus updated "clearpath-updater $VUC installed and verified (the next run uses it)" "$CMD"; exit 0; fi
+  VUI=$VUN; ustatus failed "the updater update to $VUC did not complete (exit $irc, state $SUN): the installed updater $VUN keeps running; self-install.log" "$CMD"; exit 1
+fi
+S=$(pkgstate) || { status not-installed "ClearPath is not installed"; exit 0; }
+VI=$(dpkg-query -W -f '${Version}' $P 2>/dev/null)
+case "${1:-run}" in
+  run) ;;
+  resume)  # sudo clearpath-update resume: automatic updates again after a rollback
+    apt-mark unhold $P >/dev/null
+    # while the person has updates switched OFF, resume only ends the hold and says they are still off
+    if ! systemctl is-enabled --quiet clearpath-update.timer 2>/dev/null; then status disabled "$OFFMSG"
+      echo "clearpath-update resume: ClearPath is no longer held; automatic updates are still off (switch on: sudo clearpath-update on)"; exit 0; fi
+    status resumed "automatic ClearPath updates resumed"; exit 0 ;;
+  rollback)  # sudo clearpath-update rollback: the previous verified version from ClearPath's channel, then hold
+    apt-get "${A[@]}" -q update > "$ST/update.log" 2>&1 && ! grep -qE '^(E|W): ' "$ST/update.log" || { status failed "rollback: the ClearPath channel could not be read or was refused"; exit 1; }
+    PREV=$(apt-cache "${A[@]}" madison $P | awk -F'|' '{gsub(/ /,"",$2); print $2}' | while read -r v; do dpkg --compare-versions "$v" lt "$VI" && echo "$v"; done | sort -V | tail -1)
+    [ -n "$PREV" ] || { status failed "rollback: the channel offers no version older than $VI"; exit 1; }
+    apt-get "${A[@]}" -s --allow-downgrades install "$P=$PREV" > "$ST/plan.log" 2>&1
+    other=$(grep -E '^(Inst|Remv|Purg|Conf) ' "$ST/plan.log" | awk '{print $2}' | grep -vx $P | sort -u | tr '\n' ' ')
+    [ -z "$other" ] || { status refused "rollback would also change other packages ($other): refused"; exit 1; }
+    apt-get "${A[@]}" -q -y --allow-downgrades install "$P=$PREV" > "$ST/install.log" 2>&1 || { status failed "rollback to $PREV failed (install.log)"; exit 1; }
+    apt-mark hold $P >/dev/null; VI=$(dpkg-query -W -f '${Version}' $P)
+    status rolled-back "ClearPath $VI (previous verified version) installed; automatic updates paused until: sudo clearpath-update resume"; exit 0 ;;
+  *) echo "usage: clearpath-update [run|rollback|resume|self-update|on|off]  (request / revive-request: systemd only)" >&2; exit 2 ;;
+esac
+[ "$AUTO_UPDATE" = yes ] || { status disabled "automatic ClearPath updates are off ($CONF: AUTO_UPDATE=$AUTO_UPDATE)"; exit 0; }
+apt-mark showhold 2>/dev/null | grep -qx $P && { status paused "ClearPath is held (rollback); sudo clearpath-update resume starts updates again"; exit 0; }
+[ -r "$SRC" ] || { status failed "no channel file $SRC"; exit 1; }
+
+# 2. the signed index, from ClearPath's channel only
+apt-get "${A[@]}" -q update > "$ST/update.log" 2>&1; urc=$?
+UFAIL=0; if [ $urc != 0 ] || grep -qE '^(E|W): ' "$ST/update.log"; then UFAIL=1
+  why=$(grep -E '^(E|W): ' "$ST/update.log" | head -2 | tr '\n' ' ')
+  # a damaged install is still repaired from the index verified earlier and the package already downloaded
+  [ "$S" = "install ok installed" ] && { status check-failed "the ClearPath channel could not be read or was refused (nothing changed): ${why:-apt-get update exit $urc}"; exit 1; }
+fi
+VC=$(apt-cache "${A[@]}" policy $P 2>/dev/null | awk '/Candidate:/{print $2}')
+REPAIR=0; [ "$S" = "install ok installed" ] || REPAIR=1
+if [ $REPAIR = 0 ]; then
+  if [ -z "$VC" ] || [ "$VC" = "(none)" ] || ! dpkg --compare-versions "$VC" gt "$VI"; then
+    rm -f "$ST/deferred-since"; status current "ClearPath $VI is the newest verified version"; exit 0
+  fi
+  OP=(install --only-upgrade "$P=$VC")
+else
+  [ -n "$VC" ] && [ "$VC" != "(none)" ] || { status failed "ClearPath is damaged ($S) and the channel offers no version to repair it with"; exit 1; }
+  # an install cut short: let dpkg integrate its journal first (only ClearPath is named)
+  OP=(install --reinstall "$P=$VC")
+  ob=$(others_broken); [ -z "$ob" ] || { status failed "ClearPath is damaged, and other packages are half-installed too ($ob): not touched; run sudo dpkg --configure -a and sudo apt-get -f install"; exit 1; }
+  dpkg --configure $P > "$ST/repair.log" 2>&1
+  # apt refuses to do anything while dpkg's own transaction is unfinished; finishing it installs nothing new
+  if apt-get "${A[@]}" -s "${OP[@]}" 2>&1 | grep -q 'dpkg was interrupted'; then
+    pend=$(dpkg --audit 2>/dev/null | awk '/^ [a-z0-9]/{print $1}' | sort -u | tr '\n' ' ')
+    [ "$pend" = "$P " ] || { status failed "dpkg was interrupted with other packages pending ($pend): not touched; run sudo dpkg --configure -a"; exit 1; }
+    echo "finishing dpkg's interrupted transaction (only $P pending)" >> "$ST/repair.log"; dpkg --configure -a >> "$ST/repair.log" 2>&1
+  fi
+fi
+
+# 3. only ClearPath may change
+apt-get "${A[@]}" -s "${OP[@]}" > "$ST/plan.log" 2>&1 || { status failed "apt could not plan the update: $(grep -E '^E: ' "$ST/plan.log" | head -1)"; exit 1; }
+other=$(grep -E '^(Inst|Remv|Purg|Conf) ' "$ST/plan.log" | awk '{print $2}' | grep -vx $P | sort -u | tr '\n' ' ')
+[ -z "$other" ] || { status refused "the update would also change other packages ($other): refused, nothing changed"; exit 1; }
+
+# 4. download and verify (apt checks SHA-256 and size against the signed index)
+apt-get "${A[@]}" -q -y -d "${OP[@]}" > "$ST/download.log" 2>&1 || {
+  status download-failed "ClearPath $VC could not be downloaded or did not match the signed index (nothing changed): $(grep -E '^(E|W): ' "$ST/download.log" | head -1)"; exit 1; }
+if [ $REPAIR = 0 ] && running && [ $ASKED = 0 ]; then
+  now=$(date +%s); [ -s "$ST/deferred-since" ] || echo "$now" > "$ST/deferred-since"
+  since=$(cat "$ST/deferred-since")
+  if [ $((now - since)) -lt $((MAX_DEFER_HOURS * 3600)) ]; then
+    status waiting "ClearPath $VC is downloaded and verified; it is installed when ClearPath is closed (or after $MAX_DEFER_HOURS h)"; exit 0
+  fi
+fi
+
+# 5. install (apt finishes pending configuration at the end: only when no other package is half-done)
+ob=$(others_broken); [ -z "$ob" ] || { status refused "other packages are half-installed ($ob): ClearPath is not installed now, so apt does not finish them; run sudo dpkg --configure -a"; exit 1; }
+apt-get "${A[@]}" -q -y "${OP[@]}" > "$ST/install.log" 2>&1; irc=$?
+VI=$(dpkg-query -W -f '${Version}' $P 2>/dev/null)
+if [ $irc = 0 ] && [ "$(pkgstate)" = "install ok installed" ] && [ "$VI" = "$VC" ] && [ -z "$(dpkg --verify $P 2>&1 | grep -v ' c /etc/')" ]; then
+  rm -f "$ST/deferred-since"; apt-get "${A[@]}" -q clean >/dev/null 2>&1
+  r=; [ $REPAIR = 1 ] && r=" (repaired an interrupted install)"
+  [ $ASKED = 1 ] && r="$r (asked for on the Updates page)"
+  running && r="$r; ClearPath is running: restart it to use the new version"
+  status installed "ClearPath $VC installed and verified$r"; exit 0
+fi
+status failed "the install of ClearPath $VC did not complete (exit $irc, state $(pkgstate)); the next run repairs it"; exit 1

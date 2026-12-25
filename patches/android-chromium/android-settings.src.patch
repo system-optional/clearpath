@@ -1,0 +1,367 @@
+diff --git a/chrome/android/java/res_chromium_base/values/channel_constants.xml b/chrome/android/java/res_chromium_base/values/channel_constants.xml
+index 6c19ba4a5398ca9f573b6cad781efea34808f7ce..4759d6a86c02df3baa1e6f5f0f4a5ae6676708d2 100644
+--- a/chrome/android/java/res_chromium_base/values/channel_constants.xml
++++ b/chrome/android/java/res_chromium_base/values/channel_constants.xml
+@@ -5,7 +5,7 @@
+ 
+ <resources xmlns:android="http://schemas.android.com/apk/res/android">
+     <!-- The application name displayed to the user. -->
+-    <string name="app_name" translatable="false">Brave - Debug</string>
++    <string name="app_name" translatable="false">Brave</string>
+     <string name="bookmark_widget_title" translatable="false">Brave bookmarks</string>
+     <string name="search_widget_title" translatable="false">Brave search</string>
+     <string name="quick_action_search_widget_title" translatable="false">Brave quick action search</string>
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+index c82ed371a04e9e7529b5ed7129953f2c5f3232a5..7b1990da0e3772459c75ab86761c0c0fd52255cf 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+@@ -108,7 +108,6 @@ import org.chromium.chrome.browser.app.tabmodel.ChromeNextTabPolicySupplier;
+ import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator;
+ import org.chromium.chrome.browser.app.tabmodel.TabbedModeTabModelOrchestrator;
+ import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
+-import org.chromium.chrome.browser.autofill.settings.SettingsNavigationHelper;
+ import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchController;
+ import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchController.AuxiliarySearchHostType;
+ import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchControllerFactory;
+@@ -4577,12 +4576,12 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+             RecordUserAction.record("MobileMenuGooglePasswordManager");
+             return true;
+         } else if (id == R.id.payment_methods_menu_id) {
+-            SettingsNavigationHelper.showAutofillCreditCardSettings(this);
+-            RecordUserAction.record("MobileMenuPaymentMethods");
++            // ClearPath: saved payment methods are removed; the menu
++            // entry opens nothing.
+             return true;
+         } else if (id == R.id.addresses_and_more_menu_id) {
+-            SettingsNavigationHelper.showAutofillProfileSettings(this);
+-            RecordUserAction.record("MobileMenuAddressesAndMore");
++            // ClearPath: saved addresses / contact info are removed; the
++            // menu entry opens nothing.
+             return true;
+         } else if (id == R.id.copy_link_menu_id) {
+             assert currentTab != null;
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
+index 1b5c36d2daf6c51c8c5d29cfbb62ac1440e3c447..657c9bd416bb89e55337062205225f082cc781d9 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
+@@ -14,6 +14,7 @@ import android.text.format.DateUtils;
+ 
+ import androidx.preference.Preference;
+ 
++import org.chromium.base.ContextUtils;
+ import org.chromium.base.supplier.MonotonicObservableSupplier;
+ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
+@@ -55,8 +56,16 @@ public class AboutChromeSettings extends ChromeBaseSettingsFragment
+     private static final String MSG_DEVELOPER_ALREADY_ENABLED =
+             "Developer options are already enabled.";
+ 
++    // ClearPath: the public release (any package outside
++    // test.clearpath.*) has no Developer options, so tapping the version counts nothing and shows
++    // no "taps to enable Developer options" message.
+     private int mDeveloperHitCountdown =
+-            DeveloperSettings.shouldShowDeveloperSettings() ? -1 : TAPS_FOR_DEVELOPER_SETTINGS;
++            (DeveloperSettings.shouldShowDeveloperSettings()
++                            || !ContextUtils.getApplicationContext()
++                                    .getPackageName()
++                                    .startsWith("test.clearpath."))
++                    ? -1
++                    : TAPS_FOR_DEVELOPER_SETTINGS;
+     private @Nullable Toast mToast;
+     private final SettableMonotonicObservableSupplier<String> mPageTitle =
+             ObservableSuppliers.createMonotonic();
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
+index 5c68537753940831c970a108983ab67b91948245..f0cbee1257aba4e5a18c9eb925472327a7fa92dc 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
+@@ -252,8 +252,33 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
+                                     /* addToBackStack= */ true);
+                     return true;
+                 });
++
++        // ClearPath: saved payment methods, addresses / contact info and
++        // the other "saved info" kinds are removed: their rows are gone (and so are the screens
++        // behind them, see the search index below), and the prefs are forced off at every start
++        // (brave/browser/web3). Passwords stay, kept on this device only.
++        for (String key : CLEARPATH_REMOVED_KEYS) {
++            Preference removed = findPreference(key);
++            if (removed != null) {
++                removed.setVisible(false);
++                removed.setOnPreferenceClickListener(null);
++            }
++        }
+     }
+ 
++    // ClearPath: rows that are never shown.
++    private static final String[] CLEARPATH_REMOVED_KEYS = {
++        PREF_AUTOFILL_PAYMENTS,
++        PREF_AUTOFILL_ADDRESSES,
++        PREF_AUTOFILL_IDENTITY_DOCS,
++        PREF_AUTOFILL_TRAVEL,
++        PREF_AUTOFILL_SHOPPING,
++        PREF_AUTOFILL_PERSONAL_CONTEXT,
++        // "Autofill services": a third-party autofill service would bring address / card filling
++        // back. ClearPath's own password filling (device-only) stays.
++        PREF_AUTOFILL_SETTINGS
++    };
++
+     @Initializer
+     public void setDependencies(
+             MonotonicObservableSupplier<ModalDialogManager> modalDialogManagerSupplier,
+@@ -424,6 +449,13 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
+                     if (!AutofillPersonalContextFragment.shouldShowPersonalContext(profile)) {
+                         indexData.removeEntry(getUniqueId(PREF_AUTOFILL_PERSONAL_CONTEXT));
+                     }
++                    // ClearPath: the removed rows are not searchable;
++                    // their child screens drop out of search as orphans.
++                    for (String key : CLEARPATH_REMOVED_KEYS) {
++                        if (indexData.getEntry(getUniqueId(key)) != null) {
++                            indexData.removeEntry(getUniqueId(key));
++                        }
++                    }
+                 }
+             };
+ }
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
+index c99153f4d06f152603bd969788ae04efc5ade833..7b303dcbe023b364dff0dcadd73e551660db9a49 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
+@@ -58,6 +58,8 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+                     res.getDimensionPixelSize(R.dimen.context_menu_header_image_max_size);
+             nativeDelegate.retrieveImageForContextMenu(
+                     imageMaxSize, imageMaxSize, this::onImageThumbnailRetrieved);
++        } else if (!params.isImage() && !params.isVideo() && setClearPathMark(mPlainUrl)) {
++            // ClearPath's own page: its mark is set, no favicon lookup.
+         } else if (!params.isImage() && !params.isVideo()) {
+             LargeIconBridge iconBridge = new LargeIconBridge(profile);
+             iconBridge.getLargeIconForUrl(
+@@ -80,6 +82,36 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+         // TODO(sinansahin): Handle the case where the retrieval of the thumbnail fails.
+     }
+ 
++    /**
++     * ClearPath: a link to one of ClearPath's own pages
++     * (https://boundary.web3.internal/...) shows ClearPath's mark, sharp, with no circle behind
++     * it: never a small tab icon scaled up, and never a "W" letter for a page not opened yet.
++     * The mark is the app's own drawable, the transparent mark beside the address bar (the same
++     * mark as the pages' logo). Any other link keeps the upstream favicon or letter.
++     */
++    private boolean setClearPathMark(@Nullable GURL url) {
++        if (url == null
++                || !url.isValid()
++                || !"https".equals(url.getScheme())
++                || !"boundary.web3.internal".equals(url.getHost())) {
++            return false;
++        }
++        // (A direct reference: release builds strip resource names, so a lookup by name finds
++        // nothing there.)
++        final Resources res = mContext.getResources();
++        final Drawable mark =
++                ApiCompatibilityUtils.getDrawable(res, R.drawable.clearpath_toolbar_gradient);
++        if (mark == null) return false;
++        final int size = res.getDimensionPixelSize(R.dimen.context_menu_header_monogram_size);
++        final Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
++        final Canvas canvas = new Canvas(bitmap);
++        mark.setBounds(0, 0, size, size);
++        mark.draw(canvas);
++        mModel.set(ContextMenuHeaderProperties.CIRCLE_BG_VISIBLE, false);
++        mModel.set(ContextMenuHeaderProperties.IMAGE, bitmap);
++        return true;
++    }
++
+     /** See {@link org.chromium.components.favicon.LargeIconBridge#getLargeIconForUrl} */
+     private void onFaviconAvailable(
+             @Nullable Bitmap icon,
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
+index b63756ead3cb0dbaf880f4d26ef0b6ca008cc032..b098552055f086501a87a50896a3ef9534b62f4c 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
+@@ -202,6 +202,15 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+     @SuppressLint("InlinedApi")
+     @Override
+     protected void onCreate(@Nullable Bundle savedInstanceState) {
++        // ClearPath: an intent naming a screen removed from the release opens
++        // nothing: the request is dropped before any screen is created (such screens may need
++        // arguments a bare intent does not carry) and Settings closes.
++        if (BraveSettingsLauncherImpl.isClearPathRemovedScreenName(
++                getIntent().getStringExtra(EXTRA_SHOW_FRAGMENT))) {
++            getIntent().removeExtra(EXTRA_SHOW_FRAGMENT);
++            getIntent().removeExtra(EXTRA_SHOW_FRAGMENT_ARGUMENTS);
++            finish();
++        }
+         mStandalone = getIntent().getBooleanExtra(EXTRA_SHOW_FRAGMENT_STANDALONE, false);
+ 
+         setTitle(R.string.settings);
+@@ -239,6 +248,22 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+         // Register fragment lifecycle callbacks before calling super.onCreate() because it may
+         // create fragments if there is a saved instance state.
+         FragmentManager fragmentManager = getSupportFragmentManager();
++        // ClearPath: a settings screen removed from the release is never
++        // shown, whatever route created it (an intent naming it, a saved back stack, a search
++        // result); Settings closes instead. Registered here so it covers this activity and
++        // BraveSettingsActivity alike.
++        fragmentManager.registerFragmentLifecycleCallbacks(
++                new FragmentManager.FragmentLifecycleCallbacks() {
++                    @Override
++                    public void onFragmentPreCreated(
++                            FragmentManager fm, Fragment fragment, @Nullable Bundle state) {
++                        if (BraveSettingsLauncherImpl.isClearPathRemovedScreen(
++                                fragment.getClass())) {
++                            finish();
++                        }
++                    }
++                },
++                /* recursive= */ true);
+         fragmentManager.registerFragmentLifecycleCallbacks(
+                 new FragmentDependencyProvider(
+                         this,
+@@ -508,6 +533,12 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+     public void onNewIntent(Intent intent) {
+         super.onNewIntent(intent);
+ 
++        // ClearPath: a removed screen is never opened; the open screen stays.
++        if (BraveSettingsLauncherImpl.isClearPathRemovedScreenName(
++                intent.getStringExtra(EXTRA_SHOW_FRAGMENT))) {
++            return;
++        }
++
+         if (mStandalone) {
+             // A standalone activity attempted to launch a non-standalone activity, but the intent
+             // was delivered to the standalone activity itself because of FLAG_ACTIVITY_SINGLE_TOP.
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
+index b38b6a23c9f3800f5041eb76556365ac3646939e..33bd8c72b311011b40fa93900e332efae63f84cc 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
+@@ -19,7 +19,6 @@ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.base.supplier.SettableNonNullObservableSupplier;
+ import org.chromium.base.task.PostTask;
+ import org.chromium.base.task.TaskTraits;
+-import org.chromium.build.BuildConfig;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+@@ -183,7 +182,9 @@ public class TabArchiveSettings {
+             return false;
+         }
+ 
+-        boolean defaultValue = isArchiveDisabledByDefault() ? false : !BuildConfig.IS_FOR_TEST;
++        // ClearPath: tabs are never moved to an "inactive" section unless
++        // the person turns it on, so the Tabs row and the Inactive page both say "Never".
++        boolean defaultValue = false;
+ 
+         // Turn off the archive feature by default for tests since we can't control when tabs
+         // are created, and tabs disappearing from tests is very unexpected. For archive tests,
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
+index fc8ecbcf1ce8dccc34240dfbcaef1eef158eff41..5855d8dcd49a58da21b3fe9a11c5e73861dba88b 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
+@@ -7,6 +7,7 @@ package org.chromium.chrome.browser.tracing.settings;
+ import android.content.Context;
+ import android.os.Bundle;
+ 
++import org.chromium.base.ContextUtils;
+ import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.TriState;
+ import org.chromium.base.TriStateUtils;
+@@ -45,6 +46,14 @@ public class DeveloperSettings extends ChromeBaseSettingsFragment
+         // Chrome version in Settings>About multiple times.
+         if (sIsEnabledForTests != TriState.NOT_SET) return sIsEnabledForTests == TriState.TRUE;
+ 
++        // ClearPath: the public release (any package outside
++        // test.clearpath.*) has no Developer options, Tracing or QA Preferences at all: not
++        // through the channel (ClearPath builds as channel "default", which counts as DEV
++        // here) and not through tapping the version on the About page.
++        if (!ContextUtils.getApplicationContext().getPackageName().startsWith("test.clearpath.")) {
++            return false;
++        }
++
+         if (VersionConstants.CHANNEL <= Channel.DEV) return true;
+         return ChromeSharedPreferences.getInstance()
+                 .readBoolean(ChromePreferenceKeys.SETTINGS_DEVELOPER_ENABLED, false);
+diff --git a/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc b/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
+index 44347aed1cb5e2e4a0b512daceb2080093ef5758..01acab5d50d20221e532680f5c840929695c7319 100644
+--- a/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
++++ b/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
+@@ -26,6 +26,8 @@
+ #include "content/public/common/content_features.h"
+ #include "services/metrics/public/cpp/ukm_builders.h"
+ #include "ui/display/screen.h"
++#include "url/gurl.h"
++#include "url/url_constants.h"
+ 
+ namespace rds_web_contents_observer {
+ // Keep in sync with UserAgentRequestType in tools/metrics/histograms/enums.xml.
+@@ -62,6 +64,19 @@ void RequestDesktopSiteWebContentsObserverAndroid::DidStartNavigation(
+     return;
+   }
+ 
++  // ClearPath: ClearPath's own pages are made for the
++  // phone and always load in the mobile layout, whoever started the navigation
++  // (a typed address, the Home button, a link, a redirect to a caution or
++  // error page, a reload) and whatever "Desktop site" says for the page before
++  // or for the page itself. A desktop user agent makes the engine ignore the
++  // page's mobile layout tag (tiny pages until a reload, Desktop site ticked).
++  const GURL& target = navigation_handle->GetURL();
++  if (target.SchemeIs(url::kHttpsScheme) &&
++      target.host() == "boundary.web3.internal") {
++    navigation_handle->SetIsOverridingUserAgent(false);
++    return;
++  }
++
+   const GURL& url = navigation_handle->GetParentFrameOrOuterDocument()
+                         ? navigation_handle->GetParentFrameOrOuterDocument()
+                               ->GetOutermostMainFrame()
+diff --git a/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java b/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
+index 028311d52e17e066b439a8989a92e718ec272138..2f77624f53e10d90003706cf1cc13cd48ffdd3eb 100644
+--- a/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
++++ b/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
+@@ -216,6 +216,15 @@ public class DesktopSiteUtils {
+      */
+     public static boolean shouldOverrideDesktopSite(
+             Profile profile, @Nullable GURL url, Context context) {
++        // ClearPath: ClearPath's own pages (its Home under the new-tab
++        // address, and every boundary.web3.internal page) are made for the phone and always use
++        // the mobile layout, whatever "Desktop site" says for the page before them. A desktop
++        // user agent makes the engine ignore the page's mobile layout tag (tiny Home / caution
++        // page until a reload).
++        if (isClearPathOwnPage(url)) {
++            return false;
++        }
++
+         // For --request-desktop-sites, always override the user agent.
+         if (CommandLine.getInstance().hasSwitch(ChromeSwitches.REQUEST_DESKTOP_SITES)) {
+             return true;
+@@ -236,6 +245,18 @@ public class DesktopSiteUtils {
+         return false;
+     }
+ 
++    /** ClearPath's own pages: the browser's new-tab/welcome addresses and boundary.web3.internal. */
++    private static boolean isClearPathOwnPage(@Nullable GURL url) {
++        if (url == null || !url.isValid()) return false;
++        String scheme = url.getScheme();
++        if (scheme.equals("chrome") || scheme.equals("chrome-native")) {
++            // The addresses ClearPath shows its own pages under (web3_shell.cc IsNewTabURL).
++            String host = url.getHost();
++            return host.equals("newtab") || host.equals("welcome") || host.equals("apps");
++        }
++        return scheme.equals("https") && url.getHost().equals("boundary.web3.internal");
++    }
++
+     /**
+      * Check if Request Desktop Site Content Setting is enabled.
+      *
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
+index 3449fbc26ce3cebc15a073220c8b99e157d66c81..78bbdaa186ba0a05ee9aef38e9555439f8c46803 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
+@@ -118,7 +118,9 @@ public class SiteSettings extends BaseSiteSettingsFragment
+                 type++) {
+             if (!getSiteSettingsDelegate().isCategoryVisible(type)) {
+                 Preference pref = findPreference(type);
+-                getPreferenceScreen().removePreference(pref);
++                // ClearPath: a hidden category may have no row on this screen
++                // yet (Brave adds its own rows later and removes hidden ones itself).
++                if (pref != null) getPreferenceScreen().removePreference(pref);
+             }
+         }
+     }

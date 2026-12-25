@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 018/129] ClearPath: browser/extensions
+
+---
+ browser/extensions/api/settings_private/brave_prefs_util.cc | 5 +++++
+ browser/extensions/extension_urls_browsertest.cc            | 1 -
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/browser/extensions/api/settings_private/brave_prefs_util.cc b/browser/extensions/api/settings_private/brave_prefs_util.cc
+index c68d4cac6d7ed4f4194f2432e737cf67f29c3e55..cc7f537257aa961ef6f0aca06f51a1e18951a755 100644
+--- a/browser/extensions/api/settings_private/brave_prefs_util.cc
++++ b/browser/extensions/api/settings_private/brave_prefs_util.cc
+@@ -360,6 +360,10 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
+   (*s_brave_allowlist)[request_otr::kRequestOTRActionOption] =
+       settings_api::PrefType::kNumber;
+ 
++  // Web3 browser: Brave's "Web3 domains" resolver (decentralized_dns)
++  // exists only with Brave Wallet; without it, its settings are not offered to
++  // the settings page at all (ClearPath resolves Web3 names itself).
++#if BUILDFLAG(ENABLE_BRAVE_WALLET)
+   (*s_brave_allowlist)[decentralized_dns::kUnstoppableDomainsResolveMethod] =
+       settings_api::PrefType::kNumber;
+   (*s_brave_allowlist)[decentralized_dns::kENSResolveMethod] =
+@@ -368,6 +372,7 @@ const PrefsUtil::TypedPrefMap& BravePrefsUtil::GetAllowlistedKeys() {
+       settings_api::PrefType::kNumber;
+   (*s_brave_allowlist)[decentralized_dns::kSnsResolveMethod] =
+       settings_api::PrefType::kNumber;
++#endif  // BUILDFLAG(ENABLE_BRAVE_WALLET)
+ 
+   // Media router pref
+   (*s_brave_allowlist)[kEnableMediaRouterOnRestart] =
+diff --git a/browser/extensions/extension_urls_browsertest.cc b/browser/extensions/extension_urls_browsertest.cc
+index c1801151985da15196ab3bc8c3380b3cedf6a281..82e8d1f28970aa6de6929e015dff816911be7b07 100644
+--- a/browser/extensions/extension_urls_browsertest.cc
++++ b/browser/extensions/extension_urls_browsertest.cc
+@@ -6,7 +6,6 @@
+ #include "extensions/common/extension_urls.h"
+ 
+ #include "base/command_line.h"
+-#include "brave/components/update_client/buildflags.h"
+ #include "chrome/test/base/chrome_test_utils.h"
+ #include "chrome/test/base/platform_browser_test.h"
+ #include "components/component_updater/component_updater_switches.h"

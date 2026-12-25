@@ -1,0 +1,35 @@
+# The HIGH-VALUE Web3 names lookalike names are compared against
+# (components/web3_protection/web3_threats.h). Reviewed like code: a name listed here never gets a lookalike caution
+# itself, and every other name that looks like it does. Built into the browser by
+# `node rules.mjs high-value-inc <components/web3_protection/high_value_names.inc>`; a data publisher can add names
+# with "protect <name>" lines of the signed "web3-threat" list.
+#
+# Sources:
+#  - known protocol / project names on the naming systems this browser resolves (the projects' own published names);
+#  - the starter index (core/index/dist/starter.cpix, sequence 6): of the names above, the ones it found with a website
+#    (curve.eth, cowswap.eth, vitalik.eth, arweave.arns, ardrive.arns) are confirmed there. The index carries no
+#    popularity rank, so "the index's top names" cannot be taken from it yet: a ranked list
+#    can be added here or published as "protect" lines.
+# Deliberately NOT listed: brand names on endings the brand does not use (e.g. uniswap.arns, metamask.arns,
+# coinbase.arns, binance.arns, etherscan.arns found in the index): those are exactly what the lookalike check flags.
+#
+# name                 kind
+uniswap.eth            protocol
+ens.eth                protocol
+vitalik.eth            person
+nick.eth               person
+aave.eth               protocol
+lido.eth               protocol
+curve.eth              protocol (index: application)
+balancer.eth           protocol
+gnosis.eth             protocol
+safe.eth               protocol
+cowswap.eth            protocol (index: site)
+snapshot.eth           protocol
+gitcoin.eth            protocol
+1inch.eth              protocol
+sushi.eth              protocol
+makerdao.eth           protocol
+arweave.arns           protocol (index: application)
+ardrive.arns           protocol (index: application)
+bonfida.sns            protocol

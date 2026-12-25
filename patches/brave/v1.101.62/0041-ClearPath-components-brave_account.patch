@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 041/103] ClearPath: components/brave_account
+
+---
+ .../brave_account_email_input.html.ts         | 33 +++++++++----------
+ .../resources/brave_account_strings.grdp      |  3 --
+ 2 files changed, 15 insertions(+), 21 deletions(-)
+
+diff --git a/components/brave_account/resources/brave_account_email_input.html.ts b/components/brave_account/resources/brave_account_email_input.html.ts
+index 54b8b52d032ddce1b9d1329f1cee013ba70e4a1a..6411bd732905d287a19f7b04c56982521ab7d74e 100644
+--- a/components/brave_account/resources/brave_account_email_input.html.ts
++++ b/components/brave_account/resources/brave_account_email_input.html.ts
+@@ -41,24 +41,21 @@ export function getHtml(this: BraveAccountEmailInputElement) {
+              is collapsing, preventing flashes during animation. -->
+         ${freezeWhen(
+           !this.shouldShowDropdown(),
+-          this.blockBraveAlias && this.isBraveAlias()
+-            ? html`
+-                <div class="dropdown-content">
+-                  <leo-icon name="warning-triangle-filled"></leo-icon>
+-                  <div>$i18n{BRAVE_ACCOUNT_EMAIL_INPUT_ERROR_MESSAGE}</div>
+-                </div>
+-              `
+-            : html`
+-                <div class="dropdown-content">
+-                  <leo-icon name="warning-circle-filled"></leo-icon>
+-                  <div>
+-                    ${loadTimeData.getStringF(
+-                      BraveAccountStrings.BRAVE_ACCOUNT_EMAIL_INPUT_DID_YOU_MEAN,
+-                      this.suggestion,
+-                    )}
+-                  </div>
+-                </div>
+-              `,
++          // ClearPath: the "@bravealias.com addresses are not allowed"
++          // error text is removed (no Brave sign-in in ClearPath), so the
++          // blockBraveAlias branch that showed it is gone; only the "did you
++          // mean" hint is left.
++          html`
++            <div class="dropdown-content">
++              <leo-icon name="warning-circle-filled"></leo-icon>
++              <div>
++                ${loadTimeData.getStringF(
++                  BraveAccountStrings.BRAVE_ACCOUNT_EMAIL_INPUT_DID_YOU_MEAN,
++                  this.suggestion,
++                )}
++              </div>
++            </div>
++          `,
+         )}
+       </div>
+     </leo-input>
+diff --git a/components/brave_account/resources/brave_account_strings.grdp b/components/brave_account/resources/brave_account_strings.grdp
+index 0b2db7d1a6bc316ccf6cf36d9a9430d67a525525..29e30ba7f841800fe20b24117626445f2df62347 100644
+--- a/components/brave_account/resources/brave_account_strings.grdp
++++ b/components/brave_account/resources/brave_account_strings.grdp
+@@ -101,9 +101,6 @@
+   <message name="IDS_BRAVE_ACCOUNT_CREATE_DIALOG_TITLE" desc="Title for the dialog where the user can create their Brave Account" formatter_data="webui=BraveAccount">
+     Create your account
+   </message>
+-  <message name="IDS_BRAVE_ACCOUNT_EMAIL_INPUT_ERROR_MESSAGE" desc="Error message for when the user tries to use a @bravealias.com email address when creating their Brave Account" formatter_data="webui=BraveAccount">
+-    You can't use @bravealias.com addresses for creating Brave accounts. Please try again with a different domain.
+-  </message>
+   <message name="IDS_BRAVE_ACCOUNT_CREATE_PASSWORD_INPUT_LABEL" desc="Label for the 'Create a password' input field" formatter_data="webui=BraveAccount">
+     Create a password
+   </message>

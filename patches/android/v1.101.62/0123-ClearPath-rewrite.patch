@@ -1,0 +1,464 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 123/129] ClearPath: rewrite
+
+---
+ .../TabGroupListCoordinator.java.yaml         | 10 +++++
+ .../TabGroupListMediator.java.yaml            | 22 ++++++++++
+ .../TabGroupVisualDataDialogManager.java.yaml | 14 +++++++
+ ...edTabsAutoDeletePromoCoordinator.java.yaml |  6 +++
+ .../browser/history/HistoryAdapter.java.yaml  | 26 ++++++++++++
+ .../history/HistoryContentManager.java.yaml   | 30 +++++++++++++
+ .../browser/ntp/RecentTabsManager.java.yaml   | 42 +++++++++++++++++++
+ .../browser/tab/TabArchiveSettings.java.yaml  | 14 +++++++
+ .../browser/bookmarks/BookmarkModel.java.yaml | 18 ++++++++
+ .../ChromePreferenceKeys.java.yaml            | 10 +++++
+ .../ask_before_http_dialog_controller.cc.yaml |  4 +-
+ .../BookmarkSigninPromoDelegate.java.yaml     |  6 +++
+ .../HistoryPageSigninPromoDelegate.java.yaml  | 10 +++++
+ .../RecentTabsSigninPromoDelegate.java.yaml   | 10 +++++
+ .../core/captive_portal_detector.cc.yaml      | 15 -------
+ .../infobars/core/infobar_delegate.h.yaml     |  3 +-
+ .../chrome_root_store/additional.certs.yaml   | 16 +++++++
+ .../root_store.textproto.yaml                 | 24 +++++++++++
+ .../signer_set.textproto.yaml                 | 18 ++++++++
+ 19 files changed, 280 insertions(+), 18 deletions(-)
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+ create mode 100644 rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+ create mode 100644 rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+ create mode 100644 rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+ create mode 100644 rewrite/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+ create mode 100644 rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+ create mode 100644 rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+ delete mode 100644 rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3139e54a38b1de11445bc6c8ffa1c07028c46e75
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "import\\ static\\ org\\.chromium\\.build\\.NullUtil\\.assumeNonNull;\\\n"
++      replace: ""
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService\\ =\\ SyncServiceFactory\\.getForProfile\\(profile\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(syncService\\);"
++      replace: "        @Nullable SyncService syncService = SyncServiceFactory.getForProfile(profile);"
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3d97ea080359a9d70133286babb2eafd663afdf
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+@@ -0,0 +1,22 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ final\\ SyncService\\ mSyncService;"
++      replace: "    private final @Nullable SyncService mSyncService;"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService,"
++      replace: "            @Nullable SyncService syncService,"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.getActiveDataTypes\\(\\)\\.contains\\(DataType\\.SAVED_TAB_GROUP\\);"
++      replace: "                            mSyncService != null && mSyncService.getActiveDataTypes().contains(DataType.SAVED_TAB_GROUP);"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.addSyncStateChangedListener\\(mSyncStateChangeListener\\);"
++      replace: "        if (mSyncService != null) mSyncService.addSyncStateChangedListener(mSyncStateChangeListener);"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.removeSyncStateChangedListener\\(mSyncStateChangeListener\\);"
++      replace: "        if (mSyncService != null) mSyncService.removeSyncStateChangedListener(mSyncStateChangeListener);"
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3179d04c3d286a831e5424dfbf4a59ae2688dd58
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+@@ -0,0 +1,14 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ Tracker\\ tracker\\ =\\ TrackerFactory\\.getTrackerForProfile\\(profile\\);"
++      replace: "            Tracker tracker = TrackerFactory.getTrackerForProfile(profile);\n            @Nullable SyncService syncService = SyncServiceFactory.getForProfile(profile);"
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(!tabModel\\.isIncognitoBranded\\(\\)\\\n"
++      replace: "            if (!tabModel.isIncognitoBranded() && syncService != null\n"
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService\\ =\\ assumeNonNull\\(SyncServiceFactory\\.getForProfile\\(profile\\)\\);\\\n"
++      replace: ""
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f27ffc2494e293cddf7a0638626d0838f1785e83
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+@@ -0,0 +1,6 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mTabArchiveSettings\\.setAutoDeleteEnabled\\(true\\);\\\n"
++      replace: ""
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a96f8c774e4d7d7756daaa353c9865f631c6b7e5
+--- /dev/null
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+@@ -0,0 +1,26 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Use truthful local-history copy for every app/history mode, without account-cloud links.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ void\\ updatePrivacyDisclaimerText\\(\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ Context\\ context\\ =\\ mPrivacyDisclaimerTextView\\.getContext\\(\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ CharSequence\\ text\\ =\\ null;\\\n\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(!HistoryManager\\.isAppSpecificHistoryEnabled\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ getPrivacyDisclaimerClickableSpanString\\(\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ context,\\ R\\.string\\.android_history_other_forms_of_history\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(mManager\\.launchedForApp\\(\\)\\)\\ \\{\\ //\\ In\\-app\\ History\\ UI\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(hasPrivacyDisclaimers\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_app_history_open_full_other_forms;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ getPrivacyDisclaimerClickableSpanString\\(context,\\ res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ context\\.getString\\(R\\.string\\.android_app_history_open_full\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ if\\ \\(mManager\\.showAppFilter\\(\\)\\)\\ \\{\\ //\\ History\\ UI\\ in\\ BrApp\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(hasPrivacyDisclaimers\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_history_from_other_apps_other_forms_of_history;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ getPrivacyDisclaimerClickableSpanString\\(context,\\ res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_history_from_other_apps;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ context\\.getString\\(res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(text\\ !=\\ null\\)\\ mPrivacyDisclaimerTextView\\.setText\\(text\\);\\\n\\ \\ \\ \\ \\}\\\n"
++      replace: "    private void updatePrivacyDisclaimerText() {\n        int message = R.string.clearpath_history_local_notice;\n        if (HistoryManager.isAppSpecificHistoryEnabled()) {\n            if (mManager.launchedForApp()) {\n                message = R.string.clearpath_history_app_notice;\n            } else if (mManager.showAppFilter()) {\n                message = R.string.clearpath_history_apps_notice;\n            }\n        }\n        mPrivacyDisclaimerTextView.setText(message);\n    }\n"
++  - description: Remove the obsolete cloud-account span builder; preserve native local history controls.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ CharSequence\\ getPrivacyDisclaimerClickableSpanString\\(\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ Context\\ context,\\ @StringRes\\ int\\ resId\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ var\\ s\\ =\\ context\\.getString\\(resId\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ var\\ link\\ =\\ new\\ ChromeClickableSpan\\(context,\\ _\\ \\->\\ mManager\\.onPrivacyDisclaimerLinkClicked\\(\\)\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ return\\ SpanApplier\\.applySpans\\(s,\\ new\\ SpanApplier\\.SpanInfo\\(\"<link>\",\\ \"</link>\",\\ link\\)\\);\\\n\\ \\ \\ \\ \\}\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ androidx\\.annotation\\.StringRes;\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.ui\\.text\\.ChromeClickableSpan;\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.ui\\.text\\.SpanApplier;\\\n"
++      replace: ""
++  - description: Preserve full local-history navigation and give it the ClearPath label in every locale.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ clearBrowsingDataButton\\.setOnClickListener\\(_\\ \\->\\ mManager\\.onOpenFullChromeHistoryClicked\\(\\)\\);"
++      replace: "        clearBrowsingDataButton.setText(R.string.clearpath_history_open_full);\n        clearBrowsingDataButton.setOnClickListener(_ -> mManager.onOpenFullChromeHistoryClicked());"
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4fd1e2a0d73e7ed8e0aa0241a78fe5722defa7d
+--- /dev/null
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+@@ -0,0 +1,30 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Retain the actual optional account dependency for a balanced lifetime.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninManager\\.SignInStateObserver;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninManager;\nimport org.chromium.chrome.browser.signin.services.SigninManager.SignInStateObserver;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: A local history view must not require account services.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ final\\ Profile\\ mProfile;"
++      replace: "    private final Profile mProfile;\n    private final @Nullable SigninManager mSigninManager;"
++  - description: Resolve the account observer only when sync exists; do not initialize it for local-only history.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mProfile\\ =\\ profile;"
++      replace: "        mProfile = profile;\n        mSigninManager = SyncServiceFactory.getForProfile(profile) == null\n                ? null : IdentityServicesProvider.get().getSigninManager(profile);"
++  - description: No account picker/coordinator is constructed without an available sync/account service.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(canShowSigninPromo\\)\\ \\{"
++      replace: "        if (canShowSigninPromo && mSigninManager != null) {"
++  - description: Register only the available optional observer.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(IdentityServicesProvider\\.get\\(\\)\\.getSigninManager\\(profile\\)\\)\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\.addSignInStateObserver\\(this\\);"
++      replace: "        if (mSigninManager != null) mSigninManager.addSignInStateObserver(this);"
++  - description: Remove the exact observer registered at creation, even when the profile service factory is already unavailable.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(IdentityServicesProvider\\.get\\(\\)\\.getSigninManager\\(mProfile\\)\\)\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\.removeSignInStateObserver\\(this\\);"
++      replace: "        if (mSigninManager != null) mSigninManager.removeSignInStateObserver(this);"
++  - description: A retained privacy action opens ClearPath local privacy information, never Google Activity.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ openUrl\\(new\\ GURL\\(UrlConstants\\.MY_ACTIVITY_URL_IN_HISTORY\\),\\ null,\\ true,\\ true\\);"
++      replace: "        openUrl(new GURL(\"https://boundary.web3.internal/privacy\"), null, true, true);"
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..10df5e05e27558b84de4186f9f55f2ff0ac9b4dc
+--- /dev/null
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+@@ -0,0 +1,42 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Treat disabled account sync as an optional dependency.
++    regex:
++      re_pattern: "private\\ final\\ SyncService\\ mSyncService;"
++      replace: "private final @Nullable SyncService mSyncService;"
++  - description: Preserve the actual absent-service state.
++    regex:
++      re_pattern: "mSyncService\\ =\\ assumeNonNull\\(SyncServiceFactory\\.getForProfile\\(mProfile\\)\\);"
++      replace: "mSyncService = SyncServiceFactory.getForProfile(mProfile);"
++  - description: Local recently-closed history must not request cloud session sync.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mForeignSessionHelper\\.triggerSessionSync\\(\\);"
++      replace: "        if (mSyncService != null) mForeignSessionHelper.triggerSessionSync();"
++  - description: Register only available cloud/account observers; keep local-entry callbacks.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.addSyncStateChangedListener\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ mSignInManager\\.addSignInStateObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ mProfileDataCache\\.addObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ AccountManagerFacadeProvider\\.getInstance\\(\\)\\.addObserver\\(this\\);"
++      replace: "        if (mSyncService != null) {\n            mSyncService.addSyncStateChangedListener(this);\n            mSignInManager.addSignInStateObserver(this);\n            mProfileDataCache.addObserver(this);\n            AccountManagerFacadeProvider.getInstance().addObserver(this);\n        }"
++  - description: Do not schedule absent cloud-session invalidations.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SessionsInvalidationManager\\.get\\(mProfile\\)\\.onRecentTabsPageOpened\\(\\);"
++      replace: "        if (mSyncService != null) SessionsInvalidationManager.get(mProfile).onRecentTabsPageOpened();"
++  - description: Match optional observer teardown to registration.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.removeSyncStateChangedListener\\(this\\);"
++      replace: "        if (mSyncService != null) mSyncService.removeSyncStateChangedListener(this);"
++  - description: Match optional account observer lifetime.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSignInManager\\.removeSignInStateObserver\\(this\\);"
++      replace: "        if (mSyncService != null) mSignInManager.removeSignInStateObserver(this);"
++  - description: Avoid touching the account facade for local-only history teardown.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mProfileDataCache\\.removeObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ AccountManagerFacadeProvider\\.getInstance\\(\\)\\.removeObserver\\(this\\);"
++      replace: "        if (mSyncService != null) {\n            mProfileDataCache.removeObserver(this);\n            AccountManagerFacadeProvider.getInstance().removeObserver(this);\n        }"
++  - description: Balance only the cloud-session lifetime that was opened.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SessionsInvalidationManager\\.get\\(mProfile\\)\\.onRecentTabsPageClosed\\(\\);"
++      replace: "        if (mSyncService != null) SessionsInvalidationManager.get(mProfile).onRecentTabsPageClosed();"
++  - description: Absent sync cannot offer account/history synchronization.
++    regex:
++      re_pattern: "final\\ boolean\\ shouldShowPromo\\ =\\ mSigninPromoCoordinator\\.canShowPromo\\(\\);"
++      replace: "final boolean shouldShowPromo = mSyncService != null && mSigninPromoCoordinator.canShowPromo();"
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c03c43bd07cbada0165ed7377217395a97813ef5
+--- /dev/null
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+@@ -0,0 +1,14 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ ChromePreferenceKeys\\.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\\n"
++      replace: "                    ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\n                    ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED,\n"
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ public\\ boolean\\ isAutoDeleteEnabled\\(\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ return\\ getArchiveEnabled\\(\\)\\\n"
++      replace: "    public boolean isAutoDeleteEnabled() {\n        return getArchiveEnabled()\n                && mPrefsManager.readBoolean(\n                        ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED, false)\n"
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mPrefsManager\\.writeBoolean\\(ChromePreferenceKeys\\.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\ enabled\\);"
++      replace: "        mPrefsManager.writeBoolean(ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_ENABLED, enabled);\n        mPrefsManager.writeBoolean(ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED, true);"
+diff --git a/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml b/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..dec74fb4125bfaeb9c0bf92954a1cd258ed3c83b
+--- /dev/null
++++ b/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+@@ -0,0 +1,18 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Use the same saved bookmark identity for toolbar indication and editing.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ return\\ isBookmarked\\(tab\\.getOriginalUrl\\(\\)\\);"
++      replace: "        return isClearPathHomeAlias(tab.getOriginalUrl())\n                ? getUserBookmarkIdForTab(tab) != null : isBookmarked(tab.getOriginalUrl());"
++  - description: Home and new-tab aliases share a read-only saved-bookmark lookup; preserve legacy records without migration.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ return\\ getMostRecentlyAddedUserBookmarkIdForUrl\\(tab\\.getOriginalUrl\\(\\)\\);"
++      replace: "        GURL url = tab.getOriginalUrl();\n        if (isClearPathHomeAlias(url)) {\n            if (!isBookmarkModelLoaded()) return null;\n            for (String alias : List.of(\"https://boundary.web3.internal/home\",\n                    \"https://boundary.web3.internal/\", \"chrome://newtab/\",\n                    \"chrome-native://newtab/\")) {\n                BookmarkId saved = getMostRecentlyAddedUserBookmarkIdForUrl(new GURL(alias));\n                if (saved != null) return saved;\n            }\n            return null;\n        }\n        return getMostRecentlyAddedUserBookmarkIdForUrl(url);"
++  - description: Import the existing URL type for read-only Home identity lookup.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.components\\.bookmarks\\.BookmarkType;"
++      replace: "import org.chromium.components.bookmarks.BookmarkType;\nimport org.chromium.url.GURL;"
++  - description: Centralize exact Home aliases without changing unrelated bookmark lookup or unloaded-model behavior.
++    regex:
++      re_pattern: "\\ \\ \\ \\ /\\*\\*\\\n\\ \\ \\ \\ \\ \\*\\ @param\\ tab\\ Tab\\ whose\\ current\\ URL\\ is\\ checked\\ against\\.\\\n\\ \\ \\ \\ \\ \\*\\ @return\\ BookmarkId\\ or\\ \\{@link\\ null\\}\\ if\\ bookmark\\ backend\\ is\\ not\\ loaded\\.\\\n\\ \\ \\ \\ \\ \\*/"
++      replace: "    private static boolean isClearPathHomeAlias(GURL url) {\n        String spec = url.getSpec();\n        return spec.equals(\"https://boundary.web3.internal/home\")\n                || spec.equals(\"https://boundary.web3.internal/\")\n                || spec.equals(\"chrome://newtab/\")\n                || spec.equals(\"chrome-native://newtab/\");\n    }\n\n    /**\n     * @param tab Tab whose current URL is checked against.\n     * @return BookmarkId or {@link null} if bookmark backend is not loaded.\n     */"
+diff --git a/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml b/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..736fc952eee37094f5dea5e524de486015625128
+--- /dev/null
++++ b/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ public\\ static\\ final\\ String\\ TAB_DECLUTTER_AUTO_DELETE_DECISION_MADE\\ ="
++      replace: "    public static final String TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED =\n            \"Chrome.Tab.ClearPathAutoDeleteConfirmed\";\n    public static final String TAB_DECLUTTER_AUTO_DELETE_DECISION_MADE ="
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\\n"
++      replace: "                TAB_DECLUTTER_AUTO_DELETE_ENABLED,\n                TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED,\n"
+diff --git a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+index 5364ea94d1360d91420af01d767c45a0a25d38a1..3a9919b51ceeb30194a7def26161f0402dc6d7d8 100644
+--- a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
++++ b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+@@ -4,9 +4,9 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ substitutions:
+-  - description: 'Point Learn More link to the Brave support article.'
++  - description: 'Point Learn More link to ClearPath help.'
+     regex:
+       re_pattern: '(kLearnMoreLink[^=]*=\s*)(?:"[^"]*"\s*)+;'
+-      replace: '\1"https://support.brave.app/hc/en-us/articles/15513090104717";'
++      replace: '\1"https://boundary.web3.internal/help#help";'
+ 
+     count: 1
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7bc15ae1b686f3eff04906bc4db60f7c8c1c884e
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+@@ -0,0 +1,6 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(syncService\\);"
++      replace: "        if (syncService == null) return false;"
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d17b5ee00a86a59701e31aa541a48691382c8632
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Treat unavailable sync as an unavailable history-account offer.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninPreferencesManager;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninPreferencesManager;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: Check service availability before reading account/history-sync state.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ @PromoState\\ int\\ computePromoState\\(\\)\\ \\{"
++      replace: "    private @PromoState int computePromoState() {\n        if (SyncServiceFactory.getForProfile(mProfile) == null) return PromoState.NONE;"
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..eefbfaa79e8e2f7e64e9ed50338e587553a9a303
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Check availability before computing account/history promotions.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninPreferencesManager;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninPreferencesManager;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: Do not dereference HistorySyncHelper when sync is disabled.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ @PromoState\\ int\\ computePromoState\\(\\)\\ \\{"
++      replace: "    private @PromoState int computePromoState() {\n        if (SyncServiceFactory.getForProfile(mProfile) == null) return PromoState.NONE;"
+diff --git a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml b/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+deleted file mode 100644
+index cb1808ec48a2bb6e5371e23e4ed37367dd5a422d..0000000000000000000000000000000000000000
+--- a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
++++ /dev/null
+@@ -1,15 +0,0 @@
+-# Copyright (c) 2026 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-substitutions:
+-  - description: |
+-      Use Brave's own endpoint for detecting captive portals.
+-
+-      Brave replaces the detection URL outright, so the upstream body never
+-      needs to run.
+-    preempt_function_impl:
+-      function_name: CaptivePortalDetector::GetDefaultUrl
+-      code: |-
+-        if ((true)) return kBraveDefaultURL;
+diff --git a/rewrite/components/infobars/core/infobar_delegate.h.yaml b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+index 162bc6841bbb97e106797b8c8ee3ab5275b60cab..46638b8ca2bd13bff9647bedb562f2ae03116863 100644
+--- a/rewrite/components/infobars/core/infobar_delegate.h.yaml
++++ b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+@@ -27,4 +27,5 @@ substitutions:
+             // DEV_CHANNEL_DEPRECATION_INFOBAR_DELEGATE = 509
+             SEARCH_RESULT_AD_CLICKED_INFOBAR_DELEGATE = 510,
+             NEW_TAB_TAKEOVER_INFOBAR_DELEGATE = 511,
+-            BRAVE_PSST_INFOBAR_DELEGATE = 512,\2
++            BRAVE_PSST_INFOBAR_DELEGATE = 512,
++            WEB3_PAGE_SCRIPT_ERROR_INFOBAR_DELEGATE = 520,\2
+diff --git a/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..86a385302eb4beffdcfc9e2a38fbd6eb23934469
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+@@ -0,0 +1,16 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop the PEM block of DEFENSA-EC-WPG2016 (eutl only; its
++      signed bytes carry an e-mail address). Matches root_store.textproto.yaml.
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: 814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
++  - description: 'ClearPath: drop the PEM block of Evrotrust RSA QOperational CA 2024 (same reason).'
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9cef18be92905c50ccfd5d3930f73344dd3aed7
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+@@ -0,0 +1,24 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop two EU Trusted List (eutl-only) certificates whose
++      signed bytes carry an e-mail address.
++
++      Both are additional_certs with eutl: true and no tls_trust_anchor, so
++      they are never TLS trust anchors. Their issuing roots (DEFENSA-EC-RAIZ,
++      Evrotrust RSA Root CA) are not in the Chrome Root Store, so no TLS path
++      through them can reach a trust anchor. Dropping them only means a QWAC
++      issued by these two CAs is not shown as EU-qualified in Page Info.
++      additional.certs.yaml drops the matching PEM blocks (root_store_tool
++      refuses unused or missing certificates).
++    regex:
++      re_pattern: '# "CN=DEFENSA-EC-WPG2016,[^\n]*\nadditional_certs \{\n  sha256_hex: "814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6"\n  eutl: true\n\}\n\n'
++      replace: ''
++  - description: 'ClearPath: drop Evrotrust RSA QOperational CA 2024 (see above).'
++    regex:
++      re_pattern: '# "CN=Evrotrust RSA QOperational CA 2024,[^\n]*\nadditional_certs \{\n  sha256_hex: "fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663"\n  eutl: true\n\}\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fe5c5f84b8689ad48d744f823651800f47a744
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+@@ -0,0 +1,18 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: no operator e-mail addresses in the compiled signer set.
++
++      The serialized SignerSet proto is compiled into the browser byte for
++      byte (signer-set-inc.cc), so every operator e-mail address ends up in
++      the shipped binary. The field is optional and display-only: the browser
++      copies it into ChromeRootStoreSignerSet::operators() and nothing outside
++      unit tests reads it. Operator names, issuers, mirrors and keys stay.
++    regex:
++      re_pattern: '\n *email: "[^"\n]*"'
++      replace: ''
++    count: 0

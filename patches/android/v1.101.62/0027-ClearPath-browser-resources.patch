@@ -1,0 +1,833 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 027/129] ClearPath: browser/resources
+
+---
+ .../rich_media_capability_provider.ts         | 45 ++---------
+ .../components/query_box/search_input.tsx     |  8 +-
+ .../components/search/engine_icon.tsx         |  2 -
+ .../components/search/search_box.tsx          |  9 +--
+ .../context/search_context.ts                 |  4 +-
+ .../state/search_store.ts                     |  4 +-
+ .../resources/brave_recap/brave_recap.html    |  2 +-
+ browser/resources/brave_recap/strings.ts      |  9 +--
+ browser/resources/settings/br/about_page.ts   | 13 ++-
+ browser/resources/settings/br/index.ts        |  1 +
+ .../resources/settings/br/page_visibility.ts  |  8 +-
+ .../resources/settings/br/safety_hub_page.ts  | 24 ++++++
+ .../settings/br/search_associated_controls.ts | 56 +++++++++++++
+ .../settings/brave_content_page/content.ts    |  5 ++
+ .../brave_data_collection_page.html           |  5 +-
+ .../brave_default_extensions_page.html        |  2 +-
+ browser/resources/settings/brave_routes.ts    | 16 ++--
+ .../getting_started_page/getting_started.html | 12 ++-
+ .../settings/shortcuts_page/commands.tsx      | 78 ++++++++++++++++--
+ .../shortcuts_page/components/Command.tsx     | 41 +++++++++-
+ .../components/ConfigureShortcut.tsx          | 80 +++++++++++++++++++
+ .../shortcuts_page/utils/commandsCache.ts     |  5 ++
+ browser/resources/settings/sources.gni        |  1 +
+ 23 files changed, 339 insertions(+), 91 deletions(-)
+ create mode 100644 browser/resources/settings/br/search_associated_controls.ts
+
+diff --git a/browser/resources/brave_new_tab_page_refresh/components/background/rich_media_capability_provider.ts b/browser/resources/brave_new_tab_page_refresh/components/background/rich_media_capability_provider.ts
+index 9a1068a7e3d344277d2542ef01d1ff8f2d45dbec..66f7e71d643a8109a7a2d1b931be18efed6986f4 100644
+--- a/browser/resources/brave_new_tab_page_refresh/components/background/rich_media_capability_provider.ts
++++ b/browser/resources/brave_new_tab_page_refresh/components/background/rich_media_capability_provider.ts
+@@ -6,11 +6,7 @@
+ import * as React from 'react'
+ 
+ import { useBackgroundActions } from '../../context/background_context'
+-import { braveSearchHost } from '../../state/search_store'
+-import {
+-  useSearchMatches,
+-  useSearchActions,
+-} from '../../context/search_context'
++import { useSearchActions } from '../../context/search_context'
+ import { openLink } from '../common/link'
+ import { useWidgetLayoutReady } from '../app_layout_ready'
+ import { debounce } from '$web-common/debounce'
+@@ -34,7 +30,6 @@ export function useRichMediaMessageHandler(
+   const { destinationUrl, onMakeBraveSearchDefault } = options
+   const actions = useBackgroundActions()
+   const searchActions = useSearchActions()
+-  const queryAutocomplete = useBraveSearchAutocomplete(frameHandle)
+ 
+   return React.useCallback(
+     (data: unknown) => {
+@@ -47,12 +42,10 @@ export function useRichMediaMessageHandler(
+             openLink(destinationUrl)
+           }
+         },
+-        openBraveSearch(pathAndQuery) {
+-          openLink(`https://${braveSearchHost}/${pathAndQuery}`)
+-        },
+-        queryBraveSearchAutocomplete(query) {
+-          queryAutocomplete(query)
+-        },
++        // ClearPath: no engine maker search site is opened or asked
++        // for suggestions.
++        openBraveSearch() {},
++        queryBraveSearchAutocomplete() {},
+         hideBraveSearchBox() {
+           searchActions.setSearchBoxSuppressed(true)
+         },
+@@ -65,34 +58,6 @@ export function useRichMediaMessageHandler(
+   )
+ }
+ 
+-// Posts a message to the rich media background iframe containing the current
+-// list of search matches.
+-function useBraveSearchAutocomplete(frameHandle?: RichMediaFrameHandle) {
+-  const inputKey = 'rich-media-search-box'
+-  const searchActions = useSearchActions()
+-  const searchMatches = useSearchMatches(inputKey)
+-
+-  React.useEffect(() => {
+-    if (!frameHandle || !searchMatches) {
+-      return
+-    }
+-
+-    const postSearchMatches = debounce(() => {
+-      frameHandle.postMessage({
+-        type: 'richMediaSearchMatches',
+-        value: searchMatches,
+-      })
+-    }, 120)
+-
+-    postSearchMatches()
+-  }, [frameHandle, searchMatches])
+-
+-  return (query: string) => {
+-    searchActions.setActiveSearchInputKey(inputKey)
+-    searchActions.queryAutocomplete(query, braveSearchHost)
+-  }
+-}
+-
+ // Posts a message to the rich media background iframe containing a rectangle
+ // that is empty of content and can be used to display interactive elements.
+ export function useSafeAreaReporter(frameHandle?: RichMediaFrameHandle) {
+diff --git a/browser/resources/brave_new_tab_page_refresh/components/query_box/search_input.tsx b/browser/resources/brave_new_tab_page_refresh/components/query_box/search_input.tsx
+index b2d6c760d0d946f3b81a155a150a4e697fa31e0c..f68f53b680e8481fbc42b103e27a1a83722542c5 100644
+--- a/browser/resources/brave_new_tab_page_refresh/components/query_box/search_input.tsx
++++ b/browser/resources/brave_new_tab_page_refresh/components/query_box/search_input.tsx
+@@ -7,7 +7,6 @@ import * as React from 'react'
+ import Button from '@brave/nala/react/button'
+ import Icon from '@brave/nala/react/icon'
+ 
+-import { braveSearchHost } from '../../state/search_store'
+ import { getString } from '../../lib/strings'
+ import { SearchEnginePicker } from '../search/search_engine_picker'
+ import { SearchResults } from '../search/search_results'
+@@ -24,7 +23,6 @@ interface Props {
+ // when an input toggle is provided, and in a single row otherwise.
+ export function SearchInput(props: Props) {
+   const inputState = useSearchInputState('search-box')
+-  const engineHost = inputState.searchEngine?.host
+   const inputRef = React.useRef<HTMLInputElement>(null)
+   const singleLine = !props.renderInputToggle
+ 
+@@ -37,11 +35,7 @@ export function SearchInput(props: Props) {
+       ref={inputRef}
+       autoFocus
+       type='text'
+-      placeholder={
+-        engineHost === braveSearchHost
+-          ? getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT_BRAVE)
+-          : getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT)
+-      }
++      placeholder={getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT)}
+       value={inputState.query}
+       onFocus={() => inputState.setActiveInput()}
+       onKeyDown={(event) => {
+diff --git a/browser/resources/brave_new_tab_page_refresh/components/search/engine_icon.tsx b/browser/resources/brave_new_tab_page_refresh/components/search/engine_icon.tsx
+index a44bccff3955cfd6d7b555d9885e04145ce91ccc..1b2fda097e473783afb53a21544511a6a14de60d 100644
+--- a/browser/resources/brave_new_tab_page_refresh/components/search/engine_icon.tsx
++++ b/browser/resources/brave_new_tab_page_refresh/components/search/engine_icon.tsx
+@@ -38,8 +38,6 @@ function getNamedIcon(engineHost: string) {
+       return 'google-color'
+     case 'duckduckgo.com':
+       return 'duckduckgo-color'
+-    case 'search.brave.com':
+-      return 'social-brave-release-favicon-fullheight-color'
+     case 'www.bing.com':
+       return 'bing-color'
+     case 'www.qwant.com':
+diff --git a/browser/resources/brave_new_tab_page_refresh/components/search/search_box.tsx b/browser/resources/brave_new_tab_page_refresh/components/search/search_box.tsx
+index c7fd3ecd413fe613bdce955bbe357d015e0ded3a..9e71d38448015375f826b195d68034a03acf099c 100644
+--- a/browser/resources/brave_new_tab_page_refresh/components/search/search_box.tsx
++++ b/browser/resources/brave_new_tab_page_refresh/components/search/search_box.tsx
+@@ -6,8 +6,6 @@
+ import * as React from 'react'
+ import Icon from '@brave/nala/react/icon'
+ 
+-import { braveSearchHost } from '../../state/search_store'
+-
+ import { useSearchState } from '../../context/search_context'
+ import { useSearchInputState } from './search_input_state'
+ import { getString } from '../../lib/strings'
+@@ -36,7 +34,6 @@ export function SearchBox(props: Props) {
+     document.body.classList.toggle('search-box-expanded', expanded)
+   }, [expanded])
+ 
+-  const engineHost = inputState.searchEngine?.host
+ 
+   function focusInput() {
+     inputRef.current?.focus()
+@@ -71,11 +68,7 @@ export function SearchBox(props: Props) {
+           <input
+             ref={inputRef}
+             type='text'
+-            placeholder={
+-              engineHost === braveSearchHost
+-                ? getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT_BRAVE)
+-                : getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT)
+-            }
++            placeholder={getString(S.NEW_TAB_SEARCH_BOX_PLACEHOLDER_TEXT)}
+             tabIndex={1}
+             value={inputState.query}
+             onFocus={() => inputState.setActiveInput()}
+diff --git a/browser/resources/brave_new_tab_page_refresh/context/search_context.ts b/browser/resources/brave_new_tab_page_refresh/context/search_context.ts
+index 1fee23fc5e53b19750bf197f1436e8885ea28176..1cce1f01b2ca8d57e670e9f9a3c0b512b8d5f233 100644
+--- a/browser/resources/brave_new_tab_page_refresh/context/search_context.ts
++++ b/browser/resources/brave_new_tab_page_refresh/context/search_context.ts
+@@ -21,8 +21,8 @@ export function useSearchActions() {
+ // is returned. Use this hook rather than accessing `searchMatches` directly.
+ //
+ // This hook (and the `activeSearchInputKey` state) was added to support rich
+-// NTT backgrounds that display a functional Brave Search search box for
+-// promotional purposes. Since the autocomplete interface only supports one
++// NTT backgrounds that display a functional search box for promotional
++// purposes. Since the autocomplete interface only supports one
+ // search input on the page, the `activeSearchInputKey` provides a way for
+ // multiple search "boxes" to coexist on the page without using each other's
+ // autocomplete results. Any component that queries autocomplete should first
+diff --git a/browser/resources/brave_new_tab_page_refresh/state/search_store.ts b/browser/resources/brave_new_tab_page_refresh/state/search_store.ts
+index fa332d4c883b5c45995478d8a00f79eaef55f8ce..8929711f186ae3788902a7271be4ecbb0c27ccfa 100644
+--- a/browser/resources/brave_new_tab_page_refresh/state/search_store.ts
++++ b/browser/resources/brave_new_tab_page_refresh/state/search_store.ts
+@@ -7,8 +7,6 @@ import { StateStore, createStateStore } from '$web-common/state_store'
+ 
+ import * as mojom from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js'
+ 
+-export const braveSearchHost = 'search.brave.com'
+-
+ export interface SearchEngineInfo {
+   prepopulateId: bigint
+   name: string
+@@ -48,7 +46,7 @@ export type SearchStore = StateStore<SearchState>
+ export function defaultSearchStore(): SearchStore {
+   return createStateStore<SearchState>({
+     initialized: false,
+-    defaultSearchEngine: braveSearchHost,
++    defaultSearchEngine: '',
+     searchFeatureEnabled: false,
+     showSearchBox: false,
+     showChatInput: false,
+diff --git a/browser/resources/brave_recap/brave_recap.html b/browser/resources/brave_recap/brave_recap.html
+index 511ad279661941cea45365f8f02388e803c00336..9ce3ae37ad1f7848c321176dfde4a411e4558ac6 100644
+--- a/browser/resources/brave_recap/brave_recap.html
++++ b/browser/resources/brave_recap/brave_recap.html
+@@ -2,7 +2,7 @@
+ <html dir="$i18n{textdirection}" lang="$i18n{language}">
+ <head>
+   <meta charset="utf-8">
+-  <title>$i18n{BRAVE_RECAP_TITLE}</title>
++  <title></title>
+   <link rel="stylesheet" href="chrome://resources/brave/css/nala.css">
+   <link rel="stylesheet" href="chrome://resources/brave/css/reset.css">
+   <link rel="stylesheet" href="chrome://resources/css/text_defaults.css">
+diff --git a/browser/resources/brave_recap/strings.ts b/browser/resources/brave_recap/strings.ts
+index 2a13c3bb7651fe0e52032672a9a9ee4e42bd6e4a..4e0ac5b18dcabb07190c88eea1b7e874a1a88368 100644
+--- a/browser/resources/brave_recap/strings.ts
++++ b/browser/resources/brave_recap/strings.ts
+@@ -5,10 +5,5 @@
+ 
+ import '$web-common/strings'
+ 
+-import { BraveRecapStrings } from 'gen/components/grit/brave_components_webui_strings'
+-
+-declare global {
+-  interface Strings {
+-    BraveRecapStrings: typeof BraveRecapStrings
+-  }
+-}
++// the page has no localized strings of its own, so there is no
++// generated string group to declare here.
+diff --git a/browser/resources/settings/br/about_page.ts b/browser/resources/settings/br/about_page.ts
+index 40a800a35e9b29f4926a5785f03f876b9328ddc6..d63aac0636affb979d651b78cec45447c902af0d 100644
+--- a/browser/resources/settings/br/about_page.ts
++++ b/browser/resources/settings/br/about_page.ts
+@@ -30,7 +30,9 @@ const buildBraveVersionLink = (braveVersion: string, build: string) => {
+   wrapper.setAttribute('target', '_blank')
+   wrapper.setAttribute('rel', 'noopener noreferrer')
+   wrapper.setAttribute('href', 'https://brave.com/latest/')
+-  wrapper.textContent = `Brave ${braveVersion} ${build}`
++  // ClearPath: the product, then what it is
++  // built on; the link goes to the engine's release notes.
++  wrapper.textContent = `ClearPath, based on Brave ${braveVersion} ${build}`
+ 
+   return wrapper
+ }
+@@ -71,6 +73,11 @@ const modifyAboutPage = (root: ShadowRoot) => {
+ 
+     const chromiumVersionElement = buildChromiumVersionElement(chromiumVersion)
+     braveVersionLink.after(chromiumVersionElement)
++    const ownCopyright = document.createElement('div')
++    ownCopyright.id = 'clearpath-copyright'
++    ownCopyright.classList.add('secondary')
++    ownCopyright.textContent = 'Copyright \u00a9 2026 The ClearPath Authors.'
++    chromiumVersionElement.after(ownCopyright)
+   }
+ 
+   // Help link shown if update fails
+@@ -83,8 +90,10 @@ const modifyAboutPage = (root: ShadowRoot) => {
+     // </if>
+ 
+     // <if expr="not is_win">
++      // ClearPath updates only when you
++      // install a new version; its Help says so (not Brave's forum).
+       updateStatusMessageLink.href =
+-        'https://community.brave.app?p=update_error'
++        'https://boundary.web3.internal/help#settings'
+     // </if>
+   }
+ }
+diff --git a/browser/resources/settings/br/index.ts b/browser/resources/settings/br/index.ts
+index 3230901399f85711a500d01177cb724827e43dd9..c48acf32486bf9a8202e6a30faf94bf4c6545b2b 100644
+--- a/browser/resources/settings/br/index.ts
++++ b/browser/resources/settings/br/index.ts
+@@ -29,6 +29,7 @@ import './passwords_section.js'
+ import '../brave_privacy_page/brave_personalization_options.js'
+ import './privacy_page_index.js'
+ import './safety_hub_page.js'
++import './search_associated_controls.js'
+ import './settings_manage_profile.js'
+ import './settings_main.js'
+ import './settings_menu.js'
+diff --git a/browser/resources/settings/br/page_visibility.ts b/browser/resources/settings/br/page_visibility.ts
+index 83ea2376d1dc79818cbc2dde386e1464dc1a4702..38cd5edcc2748c92b428c3a4d68a743b9b2c501a 100644
+--- a/browser/resources/settings/br/page_visibility.ts
++++ b/browser/resources/settings/br/page_visibility.ts
+@@ -98,11 +98,17 @@ function getPageVisibility () {
+     appearance: alwaysTrueProxy,
+     privacy: alwaysTrueProxy,
+     // custom properties
+-    braveSync: !loadTimeData.getBoolean('isSyncDisabled'),
++    // Web3 browser: Brave Sync is not part of this product (no account, no
++    // Brave service is offered): its settings page and menu entry are hidden.
++    braveSync: false,
+     // <if expr="enable_brave_wallet">
+     braveWallet: loadTimeData.getBoolean('isBraveWalletAllowed'),
+     // </if>
+     // <if expr="not enable_brave_wallet">
++    // Web3 browser: without Brave Wallet (not compiled in, and with
++    // it Brave's "Web3 domains" resolver, components/decentralized_dns) there
++    // is no Web3 settings section: no /web3 route either (the proxy below
++    // would otherwise answer "shown").
+     braveWallet: false,
+     // </if>
+     // <if expr="enable_ai_chat">
+diff --git a/browser/resources/settings/br/safety_hub_page.ts b/browser/resources/settings/br/safety_hub_page.ts
+index d910142324f0737a78b78dbca49a5d95e585660c..490c45c230098efe03bd774bd6875149805b7a4a 100644
+--- a/browser/resources/settings/br/safety_hub_page.ts
++++ b/browser/resources/settings/br/safety_hub_page.ts
+@@ -16,7 +16,31 @@ injectStyle(SettingsSafetyHubPageElement, css`
+     display: none;
+   }
+ 
++  /* ClearPath: there is no Safe Browsing, so no card for it. */
++  #safeBrowsing {
++    display: none;
++  }
++
+   #emptyStateModule {
+     --iron-icon-fill-color: var(--google-green-700);
+   }
+ `)
++
++// ClearPath: there is no Safe Browsing, so the "How the browser
++// keeps you safe" list does not carry its Safe Browsing item (the only item
++// with the cr:security icon, see initializeUserEducation_ upstream).
++type UserEducationItem = {icon: string}
++type SafetyHubPagePrototype = {
++  initializeUserEducation_: () => void,
++  userEducationItemList_: UserEducationItem[],
++}
++const safetyHubPagePrototype =
++  SettingsSafetyHubPageElement.prototype as unknown as SafetyHubPagePrototype
++const initializeUserEducationUpstream =
++  safetyHubPagePrototype.initializeUserEducation_
++safetyHubPagePrototype.initializeUserEducation_ = function(
++    this: SafetyHubPagePrototype) {
++  initializeUserEducationUpstream.call(this)
++  this.userEducationItemList_ = this.userEducationItemList_.filter(
++    (item) => item.icon !== 'cr:security')
++}
+diff --git a/browser/resources/settings/br/search_associated_controls.ts b/browser/resources/settings/br/search_associated_controls.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d57a782d52b42acd7929d6c4059c62510a4e2f04
+--- /dev/null
++++ b/browser/resources/settings/br/search_associated_controls.ts
+@@ -0,0 +1,56 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// Settings search. When a search word is found inside a sub-page, the search
++// asks the sub-page's PARENT page which of its controls leads there
++// (getAssociatedControlFor), to mark it. Three parent pages cannot answer for
++// sub-pages that were added to them: the privacy page (for "Shields",
++// "Google sign-in" and "Autoplay" under site settings), the safety check
++// entry, and the system page (for the keyboard shortcuts editor). Upstream
++// they throw there, which aborts the whole search: any word that occurs in
++// one of those sub-pages - "web" is one - leaves the search unfinished and
++// the page showing nothing useful.
++//
++// Here those parents answer instead of throwing: with the control that has
++// the sub-page's id if there is one, otherwise with the page itself, so that
++// the hit is still marked on the right section.
++
++type ParentPage = HTMLElement & {
++  getAssociatedControlFor?: (childViewId: string) => HTMLElement | null,
++}
++
++function answerForEverySubpage(prototype: ParentPage) {
++  const original = prototype.getAssociatedControlFor
++  prototype.getAssociatedControlFor = function(
++      this: ParentPage, childViewId: string): HTMLElement {
++    try {
++      const control = original ? original.call(this, childViewId) : null
++      if (control) {
++        return control
++      }
++    } catch (e) {
++      // Not one of the sub-pages this page knows: answered below.
++    }
++    const id = CSS.escape(childViewId)
++    const own = this.shadowRoot?.querySelector(`#${id}, #${id}LinkRow`)
++    return (own as HTMLElement | null) ?? this
++  }
++}
++
++// The three are elements of different kinds (Polymer and Lit); waiting for
++// the definition and changing the class's prototype works for both, and is
++// done before any of them can be asked (a search starts after the page has
++// been built).
++for (const name of [
++       'settings-privacy-page',
++       'settings-safety-hub-entry-point',
++       'settings-system-page',
++     ]) {
++  customElements.whenDefined(name).then(() => {
++    const element = customElements.get(name)
++    if (element) {
++      answerForEverySubpage(element.prototype as ParentPage)
++    }
++  })
++}
+diff --git a/browser/resources/settings/brave_content_page/content.ts b/browser/resources/settings/brave_content_page/content.ts
+index 58bdb520150bfe2437eb4ca336e02fc97dbe56f6..2cdda4e2c5ae557557e763bce9c6f38b4a53d177 100644
+--- a/browser/resources/settings/brave_content_page/content.ts
++++ b/browser/resources/settings/brave_content_page/content.ts
+@@ -124,8 +124,13 @@ export class SettingsBraveContentContentElement extends SettingsBraveAppearanceC
+     this.addPrefObserver<number>(
+         'webkit.webprefs.default_font_size',
+         pref => this.defaultFontSizeChanged_(pref.value));
++    // The pref exists only in builds with the Wayback Machine; without it the
++    // pref is never registered and PrefService.getPref() asserts (the toggles
++    // that use it are behind the same condition in content.html).
++    // <if expr="enable_brave_wayback_machine">
+     this.mirrorPref(
+         'brave.wayback_machine_enabled', 'waybackMachineEnabledPref_');
++    // </if>
+   }
+ 
+   override getAssociatedControlFor(childViewId: string): HTMLElement {
+diff --git a/browser/resources/settings/brave_data_collection_page/brave_data_collection_page.html b/browser/resources/settings/brave_data_collection_page/brave_data_collection_page.html
+index c1da01b556a710442ea52e09ba73cd457987ec8c..399147a30a21ed8b3f56241bc9fe304ca838587a 100644
+--- a/browser/resources/settings/brave_data_collection_page/brave_data_collection_page.html
++++ b/browser/resources/settings/brave_data_collection_page/brave_data_collection_page.html
+@@ -9,7 +9,10 @@
+         on-settings-boolean-control-change="onP3AEnabledChange_">
+     </settings-toggle-button>
+   </template>
+-  <template is="dom-if" if="[[!isStatsReportingEnabledManaged_]]">
++  <!-- ClearPath: the daily usage ping sender is not in this build
++       (enable_brave_stats_updater=false), so its switch controls nothing and
++       is not shown. -->
++  <template is="dom-if" if="[[false]]">
+     <settings-toggle-button id="statsUsagePingEnabled"
+         class="cr-row"
+         checked="[[statsUsagePingEnabled_]]"
+diff --git a/browser/resources/settings/brave_default_extensions_page/brave_default_extensions_page.html b/browser/resources/settings/brave_default_extensions_page/brave_default_extensions_page.html
+index 8438b9222e9284a2f815be0d381ae350a2ec5f75..25d336b9c2cc400d43de2d61de04b0e00beab358 100644
+--- a/browser/resources/settings/brave_default_extensions_page/brave_default_extensions_page.html
++++ b/browser/resources/settings/brave_default_extensions_page/brave_default_extensions_page.html
+@@ -80,7 +80,7 @@
+         </cr-button>
+       </template>
+     </settings-toggle-button>
+-    <settings-toggle-button id="widevineEnabled" class="cr-row" checked="[[widevineEnabled_]]" label="Widevine"
++    <settings-toggle-button id="widevineEnabled" class="cr-row" disabled pref="[[widevineEnabledPref_]]" label="Widevine"
+       sub-label="$i18n{widevineEnabledDesc}" on-settings-boolean-control-change="onWidevineEnabledChange_">
+     </settings-toggle-button>
+     <div class="settings-row" id="manageV2ExtensionsRow" hidden="[[!isExtensionsManifestV2FeatureEnabled_]]">
+diff --git a/browser/resources/settings/brave_routes.ts b/browser/resources/settings/brave_routes.ts
+index 52fe2ad4597e02cf3961d8ef17ed944aa778e489..34bf09cd24d63c2254a5acc34b5e9e24a018780e 100644
+--- a/browser/resources/settings/brave_routes.ts
++++ b/browser/resources/settings/brave_routes.ts
+@@ -21,14 +21,8 @@ export default function addBraveRoutes(r: Partial<SettingsRoutes>) {
+       r.MANAGE_PROFILE = r.GET_STARTED.createChild('/manageProfile')
+       r.MANAGE_PROFILE.section = 'getStarted'
+     }
+-    // We re-section people page into getStarted section (see people_page Brave
+-    // override), so we need to adjust the route accordingly in order for the
+-    // direct navigation to brave://settings/importData to work.
+-    if (!r.IMPORT_DATA) {
+-      r.IMPORT_DATA = r.GET_STARTED.createChild('/importData')
+-      r.IMPORT_DATA.isNavigableDialog = true
+-      r.IMPORT_DATA.section = 'getStarted'
+-    }
++    // Web3 browser: no /importData route; importing another browser's data
++    // is not offered (the engine refuses it too).
+   }
+   if (pageVisibility.origin) {
+     r.ORIGIN = r.BASIC.createSection('/origin', 'origin')
+@@ -45,7 +39,11 @@ export default function addBraveRoutes(r: Partial<SettingsRoutes>) {
+   }
+ 
+   r.EXTENSIONS = r.BASIC.createSection('/extensions', 'extensions')
+-  r.EXTENSIONS_V2 = r.EXTENSIONS.createChild('/extensions/v2')
++  // ClearPath: no Manifest V2 page (the feature is off; that page
++  // installed extensions from Brave's servers past ClearPath's checks).
++  if (loadTimeData.getBoolean('extensionsManifestV2Feature')) {
++    r.EXTENSIONS_V2 = r.EXTENSIONS.createChild('/extensions/v2')
++  }
+   if (pageVisibility.braveSync) {
+     r.BRAVE_SYNC = r.BASIC.createSection('/braveSync', 'braveSync')
+     r.BRAVE_SYNC_SETUP = r.BRAVE_SYNC.createChild('/braveSync/setup')
+diff --git a/browser/resources/settings/getting_started_page/getting_started.html b/browser/resources/settings/getting_started_page/getting_started.html
+index 32b83b9784c092d4e299d83352418d1c33e91d27..ac8e501714a54ef718f5f19ad98fa61c4c11d5a2 100644
+--- a/browser/resources/settings/getting_started_page/getting_started.html
++++ b/browser/resources/settings/getting_started_page/getting_started.html
+@@ -17,7 +17,17 @@
+     page-visibility="[[pageVisibility]]">
+   </settings-people-page>
+   <div route-path="default">
+-    <settings-default-browser-page></settings-default-browser-page>
++    <!-- ClearPath: no "Make default". The package's desktop entry
++         names no web-link types, so the desktop never offers ClearPath as a
++         web browser. -->
++    <div class="settings-box" id="clearpathDefaultBrowser">
++      <div class="start">
++        <div>Default browser</div>
++        <div class="secondary">ClearPath opens Web3 names. Ordinary web
++          links stay with your normal browser, so ClearPath is not offered as
++          the system's default browser.</div>
++      </div>
++    </div>
+     <if expr="enable_pin_shortcut">
+       <settings-pin-shortcut-page></settings-pin-shortcut-page>
+     </if>
+diff --git a/browser/resources/settings/shortcuts_page/commands.tsx b/browser/resources/settings/shortcuts_page/commands.tsx
+index 8c36694598219a1d3ae49945e06820d469caec32..39a3af11e924a5c19916a08f8fbe61dbfcb70dd3 100644
+--- a/browser/resources/settings/shortcuts_page/commands.tsx
++++ b/browser/resources/settings/shortcuts_page/commands.tsx
+@@ -73,6 +73,36 @@ const SearchIcon = styled(Icon)`
+   transform: translateY(-50%);
+ `
+ 
++const GroupHeading = styled.h3`
++  font: ${font.default.semibold};
++  margin: 0;
++  padding: ${spacing.l} ${spacing['2Xl']} ${spacing.s};
++  border-top: 1px solid ${color.divider.subtle};
++`
++
++// Web3 browser: the list in groups instead of one flat list. Every
++// command is in exactly one group (the first whose words match its name),
++// in this order; "Other" takes the rest.
++const commandGroups: Array<[string, RegExp]> = [
++  ['Tabs', /\btabs?\b/i],
++  ['Windows', /window|full ?screen|minimi[sz]e|maximi[sz]e|profile|incognito|private/i],
++  ['Bookmarks, history and downloads', /bookmark|history|download/i],
++  ['Find and editing', /\bfind\b|copy|cut|paste|select|undo|redo|\bedit/i],
++  ['Zoom and view', /zoom|sidebar|side panel|toolbar|reader|caret|view/i],
++  ['Developer tools', /developer|devtools|inspect|console|javascript|task manager|source/i],
++  ['Page and navigation', /back|forward|reload|home|stop|address|location|focus|scroll|page|print|save|open/i],
++]
++export function groupCommands(list: CommandsMojo.Command[]) {
++  const groups = new Map<string, CommandsMojo.Command[]>()
++  for (const [name] of commandGroups) groups.set(name, [])
++  groups.set('Other', [])
++  for (const c of list) {
++    const hit = commandGroups.find(([, words]) => words.test(c.name))
++    groups.get(hit ? hit[0] : 'Other')!.push(c)
++  }
++  return [...groups.entries()].filter(([, cs]) => cs.length > 0)
++}
++
+ export const commandsCache = new CommandsCache()
+ export function useCommands() {
+   const [commands, setCommands] = React.useState<{
+@@ -90,6 +120,9 @@ export function useCommands() {
+ 
+ function App() {
+   const [filter, setFilter] = React.useState('')
++  // Web3 browser: "Reset all" throws away every shortcut the user has set, at
++  // once and without undo, so it asks first.
++  const [confirmingReset, setConfirmingReset] = React.useState(false)
+ 
+   const commands = useCommands()
+ 
+@@ -110,13 +143,48 @@ function App() {
+             }}
+           />
+         </SearchContainer>
+-        {filteredCommands?.map((c) => (
+-          <Command key={c.id} command={c} />
++        {groupCommands(filteredCommands ?? []).map(([group, list]) => (
++          <React.Fragment key={group}>
++            <GroupHeading className="shortcut-group" data-group={group}>
++              {group}
++            </GroupHeading>
++            {list.map((c) => (
++              <Command key={c.id} command={c} />
++            ))}
++          </React.Fragment>
+         ))}
+       </CommandsContainer>
+-      <Button kind="plain-faint" onClick={() => commandsCache.resetAll()}>
+-        {getLocale(S.SHORTCUTS_PAGE_RESET_ALL)}
+-      </Button>
++      {confirmingReset ? (
++        <div id="reset-all-confirm" role="alertdialog">
++          Reset every keyboard shortcut to its default? The shortcuts you set
++          yourself will be lost.{' '}
++          <Button
++            id="reset-all-yes"
++            kind="outline"
++            onClick={() => {
++              commandsCache.resetAll()
++              setConfirmingReset(false)
++            }}
++          >
++            Yes, reset all
++          </Button>{' '}
++          <Button
++            id="reset-all-no"
++            kind="plain-faint"
++            onClick={() => setConfirmingReset(false)}
++          >
++            Cancel
++          </Button>
++        </div>
++      ) : (
++        <Button
++          id="reset-all"
++          kind="plain-faint"
++          onClick={() => setConfirmingReset(true)}
++        >
++          {getLocale(S.SHORTCUTS_PAGE_RESET_ALL)}
++        </Button>
++      )}
+     </Container>
+   )
+ }
+diff --git a/browser/resources/settings/shortcuts_page/components/Command.tsx b/browser/resources/settings/shortcuts_page/components/Command.tsx
+index 3c7267ddf1e973e7d4886816468131f9c9d62776..aa5861b70298055d4192a330fc5da9011d23e22b 100644
+--- a/browser/resources/settings/shortcuts_page/components/Command.tsx
++++ b/browser/resources/settings/shortcuts_page/components/Command.tsx
+@@ -80,6 +80,16 @@ export default function Command({
+   command: CommandsMojo.Command
+ }) {
+   const [adding, setAdding] = React.useState(false)
++  // A reset that would take a
++  // shortcut away from another command asks first instead of doing it
++  // silently.
++  const [takenFrom, setTakenFrom] = React.useState<string[] | null>(null)
++  const reset = () => {
++    commandsCache.getResetConflicts(command.id).then((others) => {
++      if (others.length) setTakenFrom(others)
++      else commandsCache.reset(command.id)
++    })
++  }
+ 
+   return (
+     <Grid>
+@@ -93,11 +103,40 @@ export default function Command({
+         <Button
+           size="small"
+           kind="plain-faint"
+-          onClick={() => commandsCache.reset(command.id)}
++          onClick={reset}
+         >
+           {getLocale(S.SHORTCUTS_PAGE_RESET_COMMAND)}
+         </Button>
+       )}
++      {takenFrom && (
++        <div
++          className="reset-confirm"
++          role="alertdialog"
++          style={{ gridColumn: "1 / -1" }}
++        >
++          Resetting “{command.name}” takes its default shortcut back from{' '}
++          {takenFrom.join(', ')}, which then no longer has it. Reset anyway?{' '}
++          <Button
++            size="small"
++            kind="filled"
++            className="reset-yes"
++            onClick={() => {
++              setTakenFrom(null)
++              commandsCache.reset(command.id)
++            }}
++          >
++            Yes, reset
++          </Button>{' '}
++          <Button
++            size="small"
++            kind="plain"
++            className="reset-no"
++            onClick={() => setTakenFrom(null)}
++          >
++            Keep as it is
++          </Button>
++        </div>
++      )}
+       <Button
+         size="small"
+         kind="plain"
+diff --git a/browser/resources/settings/shortcuts_page/components/ConfigureShortcut.tsx b/browser/resources/settings/shortcuts_page/components/ConfigureShortcut.tsx
+index 73b58c4c8f24c28d8154c225ec53c7895b52a7d6..7ea8d8a0a2c19d33788c715a359c41ccf8ef80ee 100644
+--- a/browser/resources/settings/shortcuts_page/components/ConfigureShortcut.tsx
++++ b/browser/resources/settings/shortcuts_page/components/ConfigureShortcut.tsx
+@@ -80,6 +80,73 @@ export const useKeys = (codes: string[]) => {
+   return keys
+ }
+ 
++// Web3 browser: keys the browser keeps for itself (Ctrl+T, Ctrl+W,
++// Ctrl+N, ...) never reach this page while recording: the browser acts on them
++// first. Here they can be chosen instead of pressed. The choice is checked
++// like a pressed one (in use by another command, or not changeable).
++const chooseKeyCodes: Array<[string, string]> = [
++  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(
++    (c): [string, string] => [`Key${c}`, c]),
++  ...'0123456789'.split('').map((d): [string, string] => [`Digit${d}`, d]),
++  ...Array.from({ length: 12 }, (_, i): [string, string] =>
++    [`F${i + 1}`, `F${i + 1}`]),
++  ['Tab', 'Tab'], ['Space', 'Space'], ['Backspace', 'Backspace'],
++  ['Delete', 'Delete'], ['Home', 'Home'], ['End', 'End'],
++  ['PageUp', 'Page Up'], ['PageDown', 'Page Down'],
++  ['ArrowLeft', 'Left arrow'], ['ArrowRight', 'Right arrow'],
++  ['ArrowUp', 'Up arrow'], ['ArrowDown', 'Down arrow'],
++  ['Minus', '-'], ['Equal', '='], ['Comma', ','], ['Period', '.'],
++  ['Slash', '/'], ['BracketLeft', '['], ['BracketRight', ']'],
++]
++function ChooseKeys(props: { onChoose: (codes: string[]) => void }) {
++  const [mods, setMods] =
++    React.useState({ Control: true, Alt: false, Shift: false })
++  const [key, setKey] = React.useState('')
++  const emit = (m: typeof mods, k: string) => {
++    const codes = (['Control', 'Alt', 'Shift'] as const)
++      .filter((name) => m[name]).map((name) => getKey(name))
++    props.onChoose(k ? [...codes, k] : [])
++  }
++  const box = (name: 'Control' | 'Alt' | 'Shift', label: string) => (
++    <label style={{ marginRight: '12px' }}>
++      <input
++        type="checkbox"
++        id={`choose-${name.toLowerCase()}`}
++        checked={mods[name]}
++        onChange={(e) => {
++          const next = { ...mods, [name]: e.target.checked }
++          setMods(next)
++          emit(next, key)
++        }}
++      />{' '}{label}
++    </label>
++  )
++  return (
++    <details data-choose-keys id="choose-keys" style={{ marginTop: '12px' }}>
++      <summary>Choose the keys instead (for Ctrl+T, Ctrl+W, Ctrl+N and
++        other keys the browser keeps for itself)</summary>
++      <div style={{ marginTop: '8px' }}>
++        {box('Control', 'Ctrl')}{box('Alt', 'Alt')}{box('Shift', 'Shift')}
++        <select
++          id="choose-key"
++          aria-label="Key"
++          value={key}
++          onChange={(e) => {
++            setKey(e.target.value)
++            emit(mods, e.target.value)
++          }}
++        >
++          <option value="">Key…</option>
++          {chooseKeyCodes.map(([code, label]) => (
++            <option key={code} value={code}>{label}</option>
++          ))}
++        </select>
++      </div>
++      <small>A shortcut needs Ctrl, Alt or both with a key.</small>
++    </details>
++  )
++}
++
+ export default function ConfigureShortcut(props: {
+   onChange: (info: { codes: string; keys: string }) => void
+   onCancel?: () => void
+@@ -96,6 +163,16 @@ export default function ConfigureShortcut(props: {
+ 
+   React.useEffect(() => {
+     const onDown = (e: KeyboardEvent) => {
++      // Web3 browser: keys pressed in the "choose the keys" tick boxes
++      // and key list operate those controls; they are not recorded. Any other
++      // focus (including the dialog's first focus) records as before.
++      const path = e.composedPath()
++      if (path.some((n) => n instanceof HTMLElement &&
++                           (n.tagName === 'INPUT' || n.tagName === 'SELECT')) &&
++          path.some((n) => n instanceof Element &&
++                           n.hasAttribute('data-choose-keys'))) {
++        return
++      }
+       const hasModifier = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey
+ 
+       // Enter on it's own is used to accept the current combination, if the
+@@ -170,6 +247,9 @@ export default function ConfigureShortcut(props: {
+           </HintText>
+         )}
+       </KeysContainer>
++      <ChooseKeys
++        onChoose={(codes) => setCurrent({ codes, isValid: codes.length > 1 })}
++      />
+       {conflict && (
+         <InUseAlert>
+           {conflictMessage}
+diff --git a/browser/resources/settings/shortcuts_page/utils/commandsCache.ts b/browser/resources/settings/shortcuts_page/utils/commandsCache.ts
+index 7a97ce8dde32d7df4f2547ac29f4713a59ae42e4..61c40c66dbd8650e2777cb74159bd4900ebd9b51 100644
+--- a/browser/resources/settings/shortcuts_page/utils/commandsCache.ts
++++ b/browser/resources/settings/shortcuts_page/utils/commandsCache.ts
+@@ -62,6 +62,11 @@ export class CommandsCache
+     this.controller.resetAcceleratorsForCommand(commandId)
+   }
+ 
++  // Web3 browser: the other commands a reset would take a shortcut from.
++  getResetConflicts(commandId: number): Promise<string[]> {
++    return this.controller.getResetConflicts(commandId).then(r => r.takenFrom)
++  }
++
+   resetAll() {
+     this.controller.resetAccelerators();
+   }
+diff --git a/browser/resources/settings/sources.gni b/browser/resources/settings/sources.gni
+index 868031a0ae0dd23e7ea2fea7c5d7223cea4b8975..c4b81ce451643bcbcd3dc353444d2eedacefa0f4 100644
+--- a/browser/resources/settings/sources.gni
++++ b/browser/resources/settings/sources.gni
+@@ -92,6 +92,7 @@ brave_settings_ts_files = [
+   "br/passwords_section.ts",
+   "br/privacy_page_index.ts",
+   "br/safety_hub_page.ts",
++  "br/search_associated_controls.ts",
+   "br/settings_manage_profile.ts",
+   "br/settings_main.ts",
+   "br/settings_menu.ts",

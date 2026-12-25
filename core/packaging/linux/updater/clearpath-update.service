@@ -1,0 +1,19 @@
+[Unit]
+Description=ClearPath updater: install verified ClearPath updates (ClearPath only)
+Documentation=file:///usr/share/doc/clearpath-updater/README
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# the ClearPath run, then the updater's own self-update (it runs even when the first step failed: '-')
+ExecStart=-/usr/lib/clearpath-updater/clearpath-update run
+ExecStart=/usr/lib/clearpath-updater/clearpath-update self-update
+# every run (also a failed one) restarts the Updates page's request watcher if a flood had stopped it
+ExecStopPost=-/usr/lib/clearpath-updater/clearpath-update revive-request
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectHome=yes
+# two steps (each waits at most 25 min for the lock)
+TimeoutStartSec=2h

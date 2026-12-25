@@ -1,0 +1,480 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 006/103] ClearPath: brave_domains
+
+---
+ brave_domains/BUILD.gn                    |  21 +---
+ brave_domains/buildflags.gni              |  13 ---
+ brave_domains/service_domains.cc          | 109 ++-----------------
+ brave_domains/service_domains.h           |  20 +---
+ brave_domains/service_domains_unittest.cc | 123 ++++------------------
+ brave_domains/urls.h                      |  13 +--
+ brave_domains/urls_unittest.cc            |  51 +++------
+ 7 files changed, 49 insertions(+), 301 deletions(-)
+ delete mode 100644 brave_domains/buildflags.gni
+
+diff --git a/brave_domains/BUILD.gn b/brave_domains/BUILD.gn
+index 4f4c55f638aaef7a02e0ba6667edc39342687861..29f8447570f827e61838c3e2eff3142907194294 100644
+--- a/brave_domains/BUILD.gn
++++ b/brave_domains/BUILD.gn
+@@ -3,19 +3,13 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+-import("//build/buildflag_header.gni")
+-import("buildflags.gni")
+-
+ source_set("brave_domains") {
+   sources = [
+     "service_domains.cc",
+     "service_domains.h",
+   ]
+ 
+-  deps = [
+-    ":buildflags",
+-    "//base",
+-  ]
++  deps = [ "//base" ]
+ 
+   if (is_android) {
+     sources += [ "android/brave_domains_utils_android.cc" ]
+@@ -36,18 +30,6 @@ source_set("urls") {
+   ]
+ }
+ 
+-buildflag_header("buildflags") {
+-  header = "buildflags.h"
+-  flags = [
+-    "BRAVE_SERVICES_PRODUCTION_DOMAIN=\"$brave_services_production_domain\"",
+-    "BRAVE_SERVICES_STAGING_DOMAIN=\"$brave_services_staging_domain\"",
+-    "BRAVE_SERVICES_DEV_DOMAIN=\"$brave_services_dev_domain\"",
+-  ]
+-
+-  # Consumers should use the brave_domains helper functions.
+-  visibility = [ ":*" ]
+-}
+-
+ source_set("unit_tests") {
+   testonly = true
+ 
+@@ -58,7 +40,6 @@ source_set("unit_tests") {
+ 
+   deps = [
+     ":brave_domains",
+-    ":buildflags",
+     ":urls",
+     "//base",
+     "//base/test:test_support",
+diff --git a/brave_domains/buildflags.gni b/brave_domains/buildflags.gni
+deleted file mode 100644
+index 86bd3c12c90e5115f1304565f8d5d23291344961..0000000000000000000000000000000000000000
+--- a/brave_domains/buildflags.gni
++++ /dev/null
+@@ -1,13 +0,0 @@
+-# Copyright (c) 2023 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-import("//brave/build/config.gni")
+-import("//build/config/ui.gni")
+-
+-declare_args() {
+-  brave_services_production_domain = "brave.com"
+-  brave_services_staging_domain = "bravesoftware.com"
+-  brave_services_dev_domain = "brave.software"
+-}
+diff --git a/brave_domains/service_domains.cc b/brave_domains/service_domains.cc
+index d1ce3eab1bfc4bd8f7aa95e2c117aca4826f3976..f90a654ddbde9e1a5098d0fc560e63a714c02d08 100644
+--- a/brave_domains/service_domains.cc
++++ b/brave_domains/service_domains.cc
+@@ -8,117 +8,20 @@
+ #include <string>
+ 
+ #include "base/command_line.h"
+-#include "base/containers/fixed_flat_map.h"
+-#include "base/containers/fixed_flat_set.h"
+-#include "base/containers/map_util.h"
+-#include "base/logging.h"
+-#include "base/notreached.h"
+-#include "base/strings/strcat.h"
+-#include "brave/brave_domains/buildflags.h"
+ 
+ namespace brave_domains {
+ 
+-namespace {
+-
+-constexpr char kBraveServicesSwitchValueDev[] = "dev";
+-constexpr char kBraveServicesSwitchValueStaging[] = "staging";
+-constexpr char kBraveServicesSwitchValueProduction[] = "prod";
+-constexpr char kBraveServicesEnvironmentSwitch[] = "brave-services-env";
+-
+-std::string GetServicesDomainForSwitchValue(std::string env_from_switch) {
+-  if (env_from_switch == kBraveServicesSwitchValueStaging) {
+-    return BUILDFLAG(BRAVE_SERVICES_STAGING_DOMAIN);
+-  }
+-  if (env_from_switch == kBraveServicesSwitchValueDev) {
+-    return BUILDFLAG(BRAVE_SERVICES_DEV_DOMAIN);
+-  }
+-  // Default to production
+-  return BUILDFLAG(BRAVE_SERVICES_PRODUCTION_DOMAIN);
+-}
+-
+-bool IsValidSwitchValue(std::string value) {
+-  static constexpr auto kAllowedSwitchValues =
+-      base::MakeFixedFlatSet<std::string_view>(
+-          {kBraveServicesSwitchValueDev, kBraveServicesSwitchValueStaging,
+-           kBraveServicesSwitchValueProduction});
+-  return kAllowedSwitchValues.contains(value);
+-}
+-
+-void MaybeWarnSwitchValue(std::string key, std::string value) {
+-  if (!value.empty()) {
+-    if (!IsValidSwitchValue(value)) {
+-      LOG(ERROR) << "The switch value for --" << key << " is \"" << value
+-                 << "\" which is not a valid value, please provide"
+-                 << " either \"" << kBraveServicesSwitchValueDev << "\", \""
+-                 << kBraveServicesSwitchValueStaging << "\", or \""
+-                 << kBraveServicesSwitchValueProduction << "\" (default).";
+-    } else {
+-      // It's useful to have this in the logs. This should be a temporary
+-      // dev or debug tool and not a permanent situation for a user.
+-      LOG(WARNING) << "Services domain(s) was overriden with the parameter: --"
+-                   << key << " and value \"" << value << "\"";
+-    }
+-  }
+-}
+-
+-#if !defined(OFFICIAL_BUILD)
+-std::string_view ConvertEnvironmentToString(
+-    brave_domains::ServicesEnvironment env) {
+-  static constexpr auto kEnvs = base::MakeFixedFlatMap<
+-      brave_domains::ServicesEnvironment, std::string_view>(
+-      {{brave_domains::ServicesEnvironment::DEV, kBraveServicesSwitchValueDev},
+-       {brave_domains::ServicesEnvironment::STAGING,
+-        kBraveServicesSwitchValueStaging},
+-       {brave_domains::ServicesEnvironment::PROD,
+-        kBraveServicesSwitchValueProduction}});
+-
+-  auto* value = base::FindOrNull(kEnvs, env);
+-  CHECK(value);
+-  return *value;
+-}
+-#endif
+-
+-}  // namespace
+-
++// ClearPath: no services domain of the engine maker is compiled in (the
++// production, staging and development domains and the build arguments that
++// held them are removed). Every caller gets an empty host, whatever the prefix,
++// the environment or a command line switch says, so no address of such a
++// service can be formed from here.
+ std::string GetServicesDomain(
+     std::string prefix,
+     ServicesEnvironment env_value_default_override,
+     base::CommandLine*
+         command_line /* = base::CommandLine::ForCurrentProcess() */) {
+-  // Default to production
+-  std::string env_value = kBraveServicesSwitchValueProduction;
+-
+-  // If a default parameter was supplied, use that instead, but only
+-  // for unofficial builds.
+-#if !defined(OFFICIAL_BUILD)
+-  env_value = ConvertEnvironmentToString(env_value_default_override);
+-#endif
+-
+-  // If a global value was supplied via CLI, use that instead.
+-  std::string env_from_switch =
+-      command_line->GetSwitchValueASCII(kBraveServicesEnvironmentSwitch);
+-  MaybeWarnSwitchValue(kBraveServicesEnvironmentSwitch, env_from_switch);
+-  if (IsValidSwitchValue(env_from_switch)) {
+-    env_value = env_from_switch;
+-  }
+-
+-  // If a value was supplied for this specific prefix via CLI, use that instead.
+-  if (!prefix.empty()) {
+-    std::string env_key = base::StrCat({"env-", prefix});
+-    env_from_switch = command_line->GetSwitchValueASCII(env_key);
+-    MaybeWarnSwitchValue(env_key, env_from_switch);
+-    if (IsValidSwitchValue(env_from_switch)) {
+-      env_value = env_from_switch;
+-    }
+-  }
+-
+-  // Build hostname
+-  if (prefix.empty()) {
+-    return GetServicesDomainForSwitchValue(env_value);
+-  }
+-
+-  return base::StrCat(
+-      {prefix, ".", GetServicesDomainForSwitchValue(env_value)});
++  return std::string();
+ }
+ 
+ }  // namespace brave_domains
+diff --git a/brave_domains/service_domains.h b/brave_domains/service_domains.h
+index 60d9dbf67bce8fce35d24e9f34093affc8d14b5d..24aa274cf512700bce0af273a30a42658c344bd9 100644
+--- a/brave_domains/service_domains.h
++++ b/brave_domains/service_domains.h
+@@ -16,22 +16,10 @@ namespace brave_domains {
+ // GENERATED_JAVA_ENUM_PACKAGE: org.chromium.brave.browser.util
+ enum ServicesEnvironment { DEV, STAGING, PROD };
+ 
+-// Gets production services domain, or returns staging or dev
+-// domain if relevant cli parameter is present.
+-// When prefix is provided,
+-// CLI param syntax is env-[prefix]={dev,staging,prod}.
+-// Prefix should not end in the "." separator.
+-//
+-// When prefix is empty, returns base production services domain.
+-//
+-// All domains can be overridden globally via
+-// CLI param syntax is brave-services-env={dev,staging,prod}.
+-//
+-// Precedence is:
+-// 1. Prefix specific CLI overrides
+-// 2. Global CLI overrides overrides
+-// 3. Default env override parameter
+-// 4. Default env (production)
++// ClearPath: always returns an empty string. No services domain of the engine
++// maker is compiled in, so no prefix, environment or command line switch
++// (env-[prefix]=, brave-services-env=) can turn into a host. The signature
++// stays because callers (some only in compiled-out features) still use it.
+ std::string GetServicesDomain(
+     std::string prefix,
+     ServicesEnvironment env_value_default_override = PROD,
+diff --git a/brave_domains/service_domains_unittest.cc b/brave_domains/service_domains_unittest.cc
+index ac6bdbe5afa0d22235ddecdedfb1aa343062be85..5f335ce312cf37b571bb7afb61c1e616159371fb 100644
+--- a/brave_domains/service_domains_unittest.cc
++++ b/brave_domains/service_domains_unittest.cc
+@@ -5,115 +5,36 @@
+ 
+ #include "brave/brave_domains/service_domains.h"
+ 
+-#include <cstring>
+-
+ #include "base/command_line.h"
+-#include "base/debug/debugging_buildflags.h"
+-#include "base/files/file_path.h"
+-#include "base/strings/strcat.h"
+-#include "brave/brave_domains/buildflags.h"
+-#include "build/build_config.h"
+-#include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace brave_domains {
+ 
+-namespace {
+-
+-// Setup expected answers based on the buildflag values
+-constexpr char kProductionValue[] = BUILDFLAG(BRAVE_SERVICES_PRODUCTION_DOMAIN);
+-constexpr char kStagingValue[] = BUILDFLAG(BRAVE_SERVICES_STAGING_DOMAIN);
+-constexpr char kDevValue[] = BUILDFLAG(BRAVE_SERVICES_DEV_DOMAIN);
+-
+-}  // namespace
+-
+-TEST(BraveServiceDomains, ProductionWhenEmpty) {
+-  base::CommandLine cl(base::CommandLine::NO_PROGRAM);
+-
+-  EXPECT_EQ(
+-      GetServicesDomain("", brave_domains::ServicesEnvironment::PROD, &cl),
+-      kProductionValue);
+-}
+-
+-TEST(BraveServiceDomains, GlobalStaging) {
++// ClearPath: no services domain is compiled in. Whatever the prefix, the
++// default environment or the command line switches say, the answer is empty
++// (before ClearPath: these gave "<prefix>.<production domain>" and the
++// staging/dev twins).
++TEST(BraveServiceDomains, AlwaysEmpty) {
+   base::CommandLine cl(base::CommandLine::NO_PROGRAM);
+-  cl.AppendSwitchASCII("brave-services-env", "staging");
+-
+-  EXPECT_EQ(
+-      GetServicesDomain("", brave_domains::ServicesEnvironment::PROD, &cl),
+-      kStagingValue);
+-}
+-
+-TEST(BraveServiceDomains, GlobalDev) {
+-  base::CommandLine cl(base::CommandLine::NO_PROGRAM);
+-  cl.AppendSwitchASCII("brave-services-env", "dev");
+-
+-  EXPECT_EQ(
+-      GetServicesDomain("", brave_domains::ServicesEnvironment::PROD, &cl),
+-      kDevValue);
+-}
+-
+-TEST(BraveServiceDomains, PrefixOverride) {
+-  std::string prefix = "my.sub.domain";
+-
+-  base::CommandLine cl(base::CommandLine::NO_PROGRAM);
+-  cl.AppendSwitchASCII("brave-services-env", "dev");
+-  cl.AppendSwitchASCII("env-my.sub.domain", "prod");
+-
+-  auto prefixed_domain =
+-      GetServicesDomain(prefix, brave_domains::ServicesEnvironment::PROD, &cl);
+-
+-  // Prefixed domain should be production override
+-  EXPECT_TRUE(prefixed_domain.ends_with(kProductionValue));
+-  EXPECT_TRUE(prefixed_domain.starts_with(prefix));
+-
+-  // All other domain retrievals should be dev
+-  EXPECT_EQ(
+-      GetServicesDomain("", brave_domains::ServicesEnvironment::PROD, &cl),
+-      kDevValue);
+-
+-  std::string other_prefix = "another_prefix";
+-  auto other_prefixed_domain = GetServicesDomain(
+-      other_prefix, brave_domains::ServicesEnvironment::PROD, &cl);
+-
+-  EXPECT_TRUE(other_prefixed_domain.ends_with(kDevValue));
+-  EXPECT_TRUE(other_prefixed_domain.starts_with(other_prefix));
++  for (const char* prefix : {"", "pcdn", "account", "my.sub.domain"}) {
++    for (ServicesEnvironment env : {ServicesEnvironment::DEV,
++                                    ServicesEnvironment::STAGING,
++                                    ServicesEnvironment::PROD}) {
++      EXPECT_EQ(GetServicesDomain(prefix, env, &cl), "") << prefix;
++    }
++  }
+ }
+ 
+-TEST(BraveServiceDomains, DefaultEnvValue) {
+-  std::string prefix = "test_prefix";
+-
+-  base::CommandLine cl(base::CommandLine::NO_PROGRAM);
+-
+-  // When no default is given and no switch is supplied,
+-  // prod is used.
+-  auto result =
+-      GetServicesDomain(prefix, brave_domains::ServicesEnvironment::PROD, &cl);
+-  EXPECT_EQ(result, base::StrCat({prefix, ".", kProductionValue}));
+-
+-  // When no env is present from the command line switch, the default is used
+-  // (unless it's an official build, in which case it's ignored).
+-  result =
+-      GetServicesDomain(prefix, brave_domains::ServicesEnvironment::DEV, &cl);
+-#if defined(OFFICIAL_BUILD)
+-  EXPECT_EQ(result, base::StrCat({prefix, ".", kProductionValue}));
+-#else
+-  EXPECT_EQ(result, base::StrCat({prefix, ".", kDevValue}));
+-#endif
+-
+-  // When an env is present from the command line switch, the default is
+-  // ignored.
+-  cl.AppendSwitchASCII("env-test_prefix", "dev");
+-  result = GetServicesDomain(prefix,
+-                             brave_domains::ServicesEnvironment::STAGING, &cl);
+-  EXPECT_EQ(result, base::StrCat({prefix, ".", kDevValue}));
+-
+-  // When an global env is present from the command line switch, the default is
+-  // ignored.
+-  base::CommandLine cl2(base::CommandLine::NO_PROGRAM);
+-  cl2.AppendSwitchASCII("brave-services-env", "dev");
+-  result = GetServicesDomain(prefix, brave_domains::STAGING, &cl2);
+-  EXPECT_EQ(result, base::StrCat({prefix, ".", kDevValue}));
++TEST(BraveServiceDomains, SwitchesGiveNoDomain) {
++  for (const char* env_switch : {"prod", "staging", "dev"}) {
++    base::CommandLine cl(base::CommandLine::NO_PROGRAM);
++    cl.AppendSwitchASCII("brave-services-env", env_switch);
++    cl.AppendSwitchASCII("env-my.sub.domain", env_switch);
++    EXPECT_EQ(GetServicesDomain("", ServicesEnvironment::PROD, &cl), "");
++    EXPECT_EQ(
++        GetServicesDomain("my.sub.domain", ServicesEnvironment::PROD, &cl),
++        "");
++  }
+ }
+ 
+ // This test ensures all enum values are explicitly handled.
+diff --git a/brave_domains/urls.h b/brave_domains/urls.h
+index 9c7fd583da2fd33324b0cdeab3e4390783f49c22..eeadaf8b087745680bf55a095aa94a18023e4d17 100644
+--- a/brave_domains/urls.h
++++ b/brave_domains/urls.h
+@@ -13,16 +13,9 @@ namespace brave_domains {
+ // This file is for URLs shared across multiple components with no clear single
+ // owner. Feature-specific URLs should be colocated in their feature's target.
+ 
+-// Returns the gate3 URL for the current environment.
+-// Uses GetServicesDomain("gate3.wallet") with https:// scheme.
+-//
+-// Environment is selected via CLI switches:
+-//   --env-gate3.wallet={dev,staging,prod}  (prefix-specific)
+-//   --brave-services-env={dev,staging,prod} (global fallback)
+-//
+-//   DEV:     https://gate3.wallet.brave.software
+-//   STAGING: https://gate3.wallet.bravesoftware.com
+-//   PROD:    https://gate3.wallet.brave.com
++// Returns the gate3 URL. ClearPath: GetServicesDomain() gives no host, so the
++// result is "https://" without a host, an invalid GURL (no request can be
++// made with it), in every environment.
+ GURL GetGate3URL();
+ 
+ }  // namespace brave_domains
+diff --git a/brave_domains/urls_unittest.cc b/brave_domains/urls_unittest.cc
+index e872437e10865f05e1b2c4bfbbf6be6eccc3d3af..054b4f575761f951e45416641fee038380852198 100644
+--- a/brave_domains/urls_unittest.cc
++++ b/brave_domains/urls_unittest.cc
+@@ -5,50 +5,25 @@
+ 
+ #include "brave/brave_domains/urls.h"
+ 
+-#include <string>
+-
+-#include "base/strings/strcat.h"
+ #include "base/test/scoped_command_line.h"
+-#include "brave/brave_domains/buildflags.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "url/gurl.h"
+ 
+ namespace brave_domains {
+ 
+-namespace {
+-std::string ExpectedGate3Host(const char* domain) {
+-  return base::StrCat({"gate3.wallet.", domain});
+-}
+-}  // namespace
+-
+-TEST(GetGate3URLTest, DefaultIsProductionURL) {
+-  GURL gurl = GetGate3URL();
+-  EXPECT_TRUE(gurl.is_valid());
+-  EXPECT_EQ(gurl.scheme(), "https");
+-  EXPECT_EQ(gurl.host(),
+-            ExpectedGate3Host(BUILDFLAG(BRAVE_SERVICES_PRODUCTION_DOMAIN)));
+-}
+-
+-TEST(GetGate3URLTest, DevEnvironment) {
+-  base::test::ScopedCommandLine scoped_cl;
+-  scoped_cl.GetProcessCommandLine()->AppendSwitchASCII("env-gate3.wallet",
+-                                                       "dev");
+-
+-  GURL gurl = GetGate3URL();
+-  EXPECT_TRUE(gurl.is_valid());
+-  EXPECT_EQ(gurl.host(),
+-            ExpectedGate3Host(BUILDFLAG(BRAVE_SERVICES_DEV_DOMAIN)));
+-}
+-
+-TEST(GetGate3URLTest, StagingEnvironment) {
+-  base::test::ScopedCommandLine scoped_cl;
+-  scoped_cl.GetProcessCommandLine()->AppendSwitchASCII("env-gate3.wallet",
+-                                                       "staging");
+-
+-  GURL gurl = GetGate3URL();
+-  EXPECT_TRUE(gurl.is_valid());
+-  EXPECT_EQ(gurl.host(),
+-            ExpectedGate3Host(BUILDFLAG(BRAVE_SERVICES_STAGING_DOMAIN)));
++// ClearPath: no services domain is compiled in, so the gate3 address has no
++// host in any environment and is not a valid URL (no request can use it).
++TEST(GetGate3URLTest, NoHostInAnyEnvironment) {
++  EXPECT_FALSE(GetGate3URL().is_valid());
++  EXPECT_EQ(GetGate3URL().host(), "");
++  for (const char* env : {"prod", "staging", "dev"}) {
++    base::test::ScopedCommandLine scoped_cl;
++    scoped_cl.GetProcessCommandLine()->AppendSwitchASCII("env-gate3.wallet",
++                                                         env);
++    GURL gurl = GetGate3URL();
++    EXPECT_FALSE(gurl.is_valid()) << env;
++    EXPECT_EQ(gurl.host(), "") << env;
++  }
+ }
+ 
+ }  // namespace brave_domains

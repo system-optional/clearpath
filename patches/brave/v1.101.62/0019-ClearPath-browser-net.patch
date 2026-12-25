@@ -1,0 +1,912 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 019/103] ClearPath: browser/net
+
+---
+ ...ave_ad_block_tp_network_delegate_helper.cc |  95 ++++++++--
+ ...static_redirect_network_delegate_helper.cc |  67 +------
+ ...direct_network_delegate_helper_unittest.cc |  46 +----
+ .../net/brave_network_audit_allowed_lists.h   |   4 -
+ ...ave_service_key_network_delegate_helper.cc |  28 +--
+ ...key_network_delegate_helper_browsertest.cc |  39 ++--
+ ...direct_network_delegate_helper_unittest.cc | 173 +++++++++++-------
+ .../brave_system_request_handler_unittest.cc  |  30 +--
+ browser/net/sources.gni                       |   1 +
+ 9 files changed, 227 insertions(+), 256 deletions(-)
+
+diff --git a/browser/net/brave_ad_block_tp_network_delegate_helper.cc b/browser/net/brave_ad_block_tp_network_delegate_helper.cc
+index 20cd0f4d7943f2acd53e23b33067342b0716df5b..2ebc586263d6b8720e38d0c597d6fb6d83200a20 100644
+--- a/browser/net/brave_ad_block_tp_network_delegate_helper.cc
++++ b/browser/net/brave_ad_block_tp_network_delegate_helper.cc
+@@ -5,6 +5,7 @@
+ 
+ #include "brave/browser/net/brave_ad_block_tp_network_delegate_helper.h"
+ 
++#include <algorithm>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -30,6 +31,7 @@
+ #include "brave/components/brave_shields/core/common/brave_shield_constants.h"
+ #include "brave/components/brave_shields/core/common/features.h"
+ #include "brave/components/constants/url_constants.h"
++#include "brave/components/web3_protection/protection_service.h"
+ #include "brave/content/public/browser/devtools/adblock_devtools_instumentation.h"
+ #include "chrome/browser/net/secure_dns_config.h"
+ #include "chrome/browser/net/system_network_context_manager.h"
+@@ -103,18 +105,24 @@ void SetAdblockCnameHostResolverForTesting(
+   g_testing_host_resolver = host_resolver;
+ }
+ 
++// Web3 browser: the names a request's host resolved through, to be
++// checked by the engine (empty: none).
+ template <template <typename> class T>
+ void UseCnameResult(const ResponseCallback& next_callback,
+                     T<BraveRequestInfo> ctx,
+                     EngineFlags previous_result,
+-                    std::optional<std::string> cname);
++                    std::vector<std::string> names);
+ 
+ template <template <typename> class T>
+ class AdblockCnameResolveHostClient : public network::mojom::ResolveHostClient {
+  private:
+   mojo::Receiver<network::mojom::ResolveHostClient> receiver_{this};
+-  base::OnceCallback<void(std::optional<std::string>)> cb_;
++  base::OnceCallback<void(std::vector<std::string>)> cb_;
+   base::ElapsedTimer elapsed_timer_;
++  // Web3 browser: true when the lookup goes to the built-in resolver
++  // (secure DNS mode "secure"), which answers with every name of the CNAME
++  // chain instead of one canonical name.
++  bool whole_chain_ = false;
+ 
+  public:
+   AdblockCnameResolveHostClient(
+@@ -129,7 +137,6 @@ class AdblockCnameResolveHostClient : public network::mojom::ResolveHostClient {
+ 
+     network::mojom::ResolveHostParametersPtr optional_parameters =
+         network::mojom::ResolveHostParameters::New();
+-    optional_parameters->include_canonical_name = true;
+     optional_parameters->dns_query_type = net::DnsQueryType::A;
+ 
+     SecureDnsConfig secure_dns_config =
+@@ -140,6 +147,14 @@ class AdblockCnameResolveHostClient : public network::mojom::ResolveHostClient {
+     // See https://crbug.com/872665
+     if (secure_dns_config.mode() == net::SecureDnsMode::kSecure) {
+       optional_parameters->source = net::HostResolverSource::DNS;
++      // Web3 browser: a canonical name is only supported through
++      // the system resolver (net::HostResolverManager); asked of the built-in
++      // one it failed a DCHECK (two aliases), and its alias list is not in
++      // chain order, so its first entry was not the canonical name. Every
++      // name of the chain is checked instead (UseCnameResult).
++      whole_chain_ = true;
++    } else {
++      optional_parameters->include_canonical_name = true;
+     }
+ 
+     elapsed_timer_ = {};
+@@ -188,10 +203,13 @@ class AdblockCnameResolveHostClient : public network::mojom::ResolveHostClient {
+                         elapsed_timer_.Elapsed());
+     if (result == net::OK) {
+       DCHECK(!resolved_addresses.empty());
+-      std::move(cb_).Run(std::optional<std::string>(
+-          GetCanonicalName(resolved_addresses.dns_aliases())));
++      std::move(cb_).Run(
++          whole_chain_
++              ? resolved_addresses.dns_aliases()
++              : std::vector<std::string>{
++                    GetCanonicalName(resolved_addresses.dns_aliases())});
+     } else {
+-      std::move(cb_).Run(std::nullopt);
++      std::move(cb_).Run({});
+     }
+ 
+     delete this;
+@@ -294,6 +312,28 @@ ShouldBlockRequestResult ShouldBlockRequestOnTaskRunner(
+   return result;
+ }
+ 
++// Web3 browser: the uncloaked check over several names of a CNAME
++// chain; the first one the engine blocks decides, otherwise the result for the
++// first name (one name: exactly the check above).
++ShouldBlockRequestResult ShouldBlockUncloakedOnTaskRunner(
++    ShouldBlockRequestParams input,
++    EngineFlags previous_result,
++    std::vector<GURL> canonical_urls,
++    brave_shields::AdBlockEngineWrapper* engine_wrapper) {
++  std::optional<ShouldBlockRequestResult> first;
++  for (const GURL& canonical_url : canonical_urls) {
++    ShouldBlockRequestResult result = ShouldBlockRequestOnTaskRunner(
++        input, previous_result, canonical_url, engine_wrapper);
++    if (result.blocked_by == kAdBlocked) {
++      return result;
++    }
++    if (!first) {
++      first = std::move(result);
++    }
++  }
++  return first ? std::move(*first) : ShouldBlockRequestResult();
++}
++
+ template <template <typename> class T>
+ void OnShouldBlockRequestResult(bool then_check_uncloaked,
+                                 const ResponseCallback& next_callback,
+@@ -326,7 +366,7 @@ template <template <typename> class T>
+ void UseCnameResult(const ResponseCallback& next_callback,
+                     T<BraveRequestInfo> ctx,
+                     EngineFlags previous_result,
+-                    std::optional<std::string> cname) {
++                    std::vector<std::string> names) {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+ 
+   if (!ctx || !ctx->request_initiator()) {
+@@ -334,12 +374,21 @@ void UseCnameResult(const ResponseCallback& next_callback,
+     return;
+   }
+ 
+-  if (cname.has_value() && ctx->request_url().host() != *cname &&
+-      !cname->empty()) {
++  std::vector<GURL> canonical_urls;
++  for (const std::string& cname : names) {
++    if (cname.empty() || ctx->request_url().host() == cname) {
++      continue;
++    }
+     GURL::Replacements replacements;
+-    replacements.SetHostStr(cname->c_str());
+-    const GURL canonical_url =
+-        ctx->request_url().ReplaceComponents(replacements);
++    replacements.SetHostStr(cname.c_str());
++    GURL canonical_url = ctx->request_url().ReplaceComponents(replacements);
++    if (canonical_url.is_valid() &&
++        !std::ranges::contains(canonical_urls, canonical_url)) {
++      canonical_urls.push_back(std::move(canonical_url));
++    }
++  }
++
++  if (!canonical_urls.empty()) {
+ 
+     ShouldBlockRequestParams input{*ctx->request_initiator(),
+                                    ctx->request_url(),
+@@ -350,8 +399,8 @@ void UseCnameResult(const ResponseCallback& next_callback,
+                                    ctx->devtools_request_id()};
+     auto* ad_block_service = g_brave_browser_process->ad_block_service();
+     ad_block_service->AsyncCallAndReplyWithResult<ShouldBlockRequestResult>(
+-        base::BindOnce(&ShouldBlockRequestOnTaskRunner, std::move(input),
+-                       previous_result, std::move(canonical_url)),
++        base::BindOnce(&ShouldBlockUncloakedOnTaskRunner, std::move(input),
++                       previous_result, std::move(canonical_urls)),
+         base::BindOnce(&OnShouldBlockRequestResult<T>, false, next_callback,
+                        ctx));
+   } else {
+@@ -449,6 +498,18 @@ void OnBeforeURLRequestAdBlockTP(const ResponseCallback& next_callback,
+                      next_callback, ctx));
+ }
+ 
++// Web3 browser: the engine has taken its rules; go on with a request that
++// waited for that, unless the request is gone (its tab was closed).
++template <template <typename> class T>
++void OnProtectionReadyForRequest(const ResponseCallback& next_callback,
++                                 T<BraveRequestInfo> ctx) {
++  if (!ctx) {
++    next_callback.Run();
++    return;
++  }
++  OnBeforeURLRequestAdBlockTP(next_callback, ctx);
++}
++
+ template <template <typename> class T>
+ int OnBeforeURLRequest_AdBlockTPPreWork(const ResponseCallback& next_callback,
+                                         T<BraveRequestInfo> ctx) {
+@@ -485,7 +546,11 @@ int OnBeforeURLRequest_AdBlockTPPreWork(const ResponseCallback& next_callback,
+     return net::OK;
+   }
+ 
+-  OnBeforeURLRequestAdBlockTP(next_callback, ctx);
++  // Web3 browser: at start-up the engine gets its rules a moment late. A
++  // request that is to be checked waits for that (it does not wait when
++  // protection is off or has no rules).
++  web3_protection::ProtectionService::Get()->WhenReadyForRequests(
++      base::BindOnce(&OnProtectionReadyForRequest<T>, next_callback, ctx));
+ 
+   return net::ERR_IO_PENDING;
+ }
+diff --git a/browser/net/brave_common_static_redirect_network_delegate_helper.cc b/browser/net/brave_common_static_redirect_network_delegate_helper.cc
+index a54b59e9d844150d965c61a4438f4ac3068e4a26..bb556ccacdd95dc31765ba56a896343d20596e80 100644
+--- a/browser/net/brave_common_static_redirect_network_delegate_helper.cc
++++ b/browser/net/brave_common_static_redirect_network_delegate_helper.cc
+@@ -9,43 +9,10 @@
+ #include <string>
+ 
+ #include "base/check.h"
+-#include "base/no_destructor.h"
+-#include "base/strings/string_split.h"
+-#include "base/strings/string_util.h"
+-#include "brave/components/constants/network_constants.h"
+-#include "extensions/common/url_pattern.h"
+ #include "net/base/net_errors.h"
+ 
+ namespace brave {
+ 
+-namespace {
+-
+-bool RewriteBugReportingURL(const GURL& request_url, GURL* new_url) {
+-  GURL url("https://github.com/brave/brave-browser/issues/new");
+-  std::string query = "title=Crash%20Report&labels=crash";
+-  // We are expecting 3 query keys: comment, template, and labels
+-  base::StringPairs pairs;
+-  if (!base::SplitStringIntoKeyValuePairs(request_url.query(), '=', '&',
+-                                          &pairs) || pairs.size() != 3) {
+-    return false;
+-  }
+-  for (const auto& pair : pairs) {
+-    if (pair.first == "comment") {
+-      query += "&body=" + pair.second;
+-      base::ReplaceSubstringsAfterOffset(&query, 0, "Chrome", "Brave");
+-    } else if (pair.first != "template" && pair.first != "labels") {
+-      return false;
+-    }
+-  }
+-
+-  GURL::Replacements replacements;
+-  replacements.SetQueryStr(query);
+-  *new_url = url.ReplaceComponents(replacements);
+-  return true;
+-}
+-
+-}  // namespace
+-
+ template <template <typename> class T>
+ int OnBeforeURLRequest_CommonStaticRedirectWork(
+     const ResponseCallback& next_callback,
+@@ -60,39 +27,13 @@ int OnBeforeURLRequest_CommonStaticRedirectWork(
+ }
+ 
+ int OnBeforeURLRequest_CommonStaticRedirectWorkForGURL(
+-    const GURL& request_url,
++    const GURL& /*request_url*/,
+     GURL* new_url) {
+   DCHECK(new_url);
+ 
+-  GURL::Replacements replacements;
+-  static base::NoDestructor<URLPattern> chromecast_pattern(
+-      URLPattern::SCHEME_HTTP | URLPattern::SCHEME_HTTPS, kChromeCastPrefix);
+-  static base::NoDestructor<URLPattern> clients4_pattern(
+-      URLPattern::SCHEME_HTTP | URLPattern::SCHEME_HTTPS, kClients4Prefix);
+-  static base::NoDestructor<URLPattern> bugsChromium_pattern(
+-      URLPattern::SCHEME_HTTP | URLPattern::SCHEME_HTTPS,
+-      "*://bugs.chromium.org/p/chromium/issues/entry?*");
+-
+-  if (chromecast_pattern->MatchesURL(request_url)) {
+-    replacements.SetSchemeStr("https");
+-    replacements.SetHostStr(kBraveRedirectorProxy);
+-    *new_url = request_url.ReplaceComponents(replacements);
+-    return net::OK;
+-  }
+-
+-  if (clients4_pattern->MatchesHost(request_url)) {
+-    replacements.SetSchemeStr("https");
+-    replacements.SetHostStr(kBraveClients4Proxy);
+-    *new_url = request_url.ReplaceComponents(replacements);
+-    return net::OK;
+-  }
+-
+-  if (bugsChromium_pattern->MatchesURL(request_url)) {
+-    if (RewriteBugReportingURL(request_url, new_url)) {
+-      return net::OK;
+-    }
+-  }
+-
++  // ClearPath: nothing is rewritten here. Chromium's crash-report address
++  // (bugs.chromium.org) is no longer turned into a Brave issue-tracker address,
++  // and clients4.google.com is no longer sent to a Brave host.
+   return net::OK;
+ }
+ 
+diff --git a/browser/net/brave_common_static_redirect_network_delegate_helper_unittest.cc b/browser/net/brave_common_static_redirect_network_delegate_helper_unittest.cc
+index 54f48f9bd15a2c6a9e5f4b2fd65391a0c40bf63c..a33831c325b9607aa1702045f8f9340319c63fb9 100644
+--- a/browser/net/brave_common_static_redirect_network_delegate_helper_unittest.cc
++++ b/browser/net/brave_common_static_redirect_network_delegate_helper_unittest.cc
+@@ -12,7 +12,6 @@
+ #include "base/test/scoped_feature_list.h"
+ #include "brave/browser/net/features.h"
+ #include "brave/browser/net/url_context.h"
+-#include "brave/components/constants/network_constants.h"
+ #include "net/base/net_errors.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "url/gurl.h"
+@@ -71,7 +70,7 @@ TYPED_TEST_SUITE(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+                  PtrStrategies);
+ 
+ TYPED_TEST(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+-           RedirectChromecastDownload) {
++           DontRedirectChromecastDownload) {
+   const GURL url(
+       "http://redirector.gvt1.com/edgedl/chromewebstore/"
+       "random_hash/random_version_pkedcjkdefgpdelpbcmbmeomcjbeemfm.crx");
+@@ -79,30 +78,28 @@ TYPED_TEST(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+ 
+   int rc = OnBeforeURLRequest_CommonStaticRedirectWork(ResponseCallback(),
+                                                        request_info);
+-  const GURL redirect = GURL(request_info->new_url_spec());
+-  EXPECT_EQ(redirect.host(), kBraveRedirectorProxy);
+-  EXPECT_TRUE(redirect.SchemeIs(url::kHttpsScheme));
+-  EXPECT_EQ(redirect.path(), url.path());
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(request_info->new_url_spec().empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
++// clients4.google.com is left as Chromium makes it
++// (before: rewritten to https://clients4.brave.com/).
+ TYPED_TEST(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+-           RedirectGoogleClients4) {
++           DontRedirectGoogleClients4) {
+   const GURL url("https://clients4.google.com/chrome-sync/dev");
+   auto request_info = this->MakeRequest(url);
+ 
+   int rc = OnBeforeURLRequest_CommonStaticRedirectWork(ResponseCallback(),
+                                                        request_info);
+-  const GURL redirect = GURL(request_info->new_url_spec());
+-  EXPECT_EQ(redirect.host(), kBraveClients4Proxy);
+-  EXPECT_TRUE(redirect.SchemeIs(url::kHttpsScheme));
+-  EXPECT_EQ(redirect.path(), url.path());
++  EXPECT_TRUE(request_info->new_url_spec().empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
++// Chromium's crash-report address is left as it is
++// (before: rewritten to github.com/brave/brave-browser/issues/new).
+ TYPED_TEST(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+-           RedirectBugsChromium) {
+-  // Check when we will redirect.
++           DontRedirectBugsChromium) {
+   const GURL url(
+       "https://bugs.chromium.org/p/chromium/issues/"
+       "entry?template=Crash%20Report&comment=IMPORTANT%20Chrome&labels="
+@@ -112,29 +109,6 @@ TYPED_TEST(BraveCommonStaticRedirectNetworkDelegateHelperTest,
+ 
+   int rc = OnBeforeURLRequest_CommonStaticRedirectWork(ResponseCallback(),
+                                                        request_info);
+-  const GURL redirect = GURL(request_info->new_url_spec());
+-  EXPECT_EQ(redirect.host(), "github.com");
+-  EXPECT_TRUE(redirect.SchemeIs(url::kHttpsScheme));
+-  EXPECT_EQ(redirect.path(), "/brave/brave-browser/issues/new");
+-  EXPECT_EQ(redirect.query(),
+-            "title=Crash%20Report&labels=crash&body=IMPORTANT%20Brave");
+-  EXPECT_EQ(rc, net::OK);
+-
+-  // Check when we should not redirect: wrong query keys count
+-  const GURL url_fewer_keys(
+-      "https://bugs.chromium.org/p/chromium/issues/entry?template=A");
+-  request_info = this->MakeRequest(url_fewer_keys);
+-  rc = OnBeforeURLRequest_CommonStaticRedirectWork(ResponseCallback(),
+-                                                   request_info);
+-  EXPECT_TRUE(request_info->new_url_spec().empty());
+-  EXPECT_EQ(rc, net::OK);
+-
+-  // Check when we should not redirect: wrong query keys
+-  const GURL url_wrong_keys(
+-      "https://bugs.chromium.org/p/chromium/issues/entry?t=A&l=B&c=C");
+-  request_info = this->MakeRequest(url_wrong_keys);
+-  rc = OnBeforeURLRequest_CommonStaticRedirectWork(ResponseCallback(),
+-                                                   request_info);
+   EXPECT_TRUE(request_info->new_url_spec().empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+diff --git a/browser/net/brave_network_audit_allowed_lists.h b/browser/net/brave_network_audit_allowed_lists.h
+index e247215bdce0a5b4894f34944866624b8571ad38..7a005886c61d9ec02a9fba2920b0c31f0a464a17 100644
+--- a/browser/net/brave_network_audit_allowed_lists.h
++++ b/browser/net/brave_network_audit_allowed_lists.h
+@@ -74,12 +74,8 @@ inline constexpr auto kAllowedUrlPrefixes = std::to_array<std::string_view>({
+ 
+     // Other
+     "https://brave-core-ext.s3.brave.com/",
+-    "https://dict.brave.com/",
+     "https://go-updater.brave.com/",
+-    "https://redirector.brave.com/",
+-    "https://safebrowsing.brave.com/",
+     "https://static.brave.com/",
+-    "https://static1.brave.com/",
+ });
+ 
+ }  // namespace brave
+diff --git a/browser/net/brave_service_key_network_delegate_helper.cc b/browser/net/brave_service_key_network_delegate_helper.cc
+index d42e694299ad20555b49e6ad622af8223ede624d..e597c0588b976772df06bbb76741dbd6260b7bf3 100644
+--- a/browser/net/brave_service_key_network_delegate_helper.cc
++++ b/browser/net/brave_service_key_network_delegate_helper.cc
+@@ -5,18 +5,15 @@
+ 
+ #include "brave/browser/net/brave_service_key_network_delegate_helper.h"
+ 
++#include <algorithm>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+ 
+-#include "base/containers/fixed_flat_set.h"
+ #include "base/no_destructor.h"
+ #include "brave/components/brave_rewards/core/buildflags/buildflags.h"
+-#include "brave/components/brave_search/common/buildflags/buildflags.h"
+-#include "brave/components/brave_service_keys/brave_service_key_utils.h"
+ #include "brave/components/constants/brave_services_key.h"
+ #include "brave/components/constants/network_constants.h"
+-#include "brave/components/update_client/buildflags.h"
+ #include "net/base/net_errors.h"
+ #include "net/http/http_request_headers.h"
+ #include "url/gurl.h"
+@@ -27,23 +24,12 @@
+ 
+ namespace brave {
+ 
+-namespace {
+-
+-constexpr char kBraveServiceSignatureHeader[] = "BraveServiceSignature";
+-constexpr auto kSearchDomains = base::MakeFixedFlatSet<std::string_view>(
+-    {"search.brave.com", "search.brave.software"});
+-
+-}  // namespace
+-
+ template <template <typename> class T>
+ int OnBeforeStartTransaction_BraveServiceKey(
+     net::HttpRequestHeaders* headers,
+     const ResponseCallback& next_callback,
+     T<BraveRequestInfo> ctx) {
+   static const base::NoDestructor<std::vector<std::string>> allowed_domains{{
+-      kExtensionUpdaterDomain,
+-      std::string(GURL(BUILDFLAG(UPDATER_DEV_ENDPOINT)).host()),
+-      std::string(GURL(BUILDFLAG(UPDATER_PROD_ENDPOINT)).host()),
+ // Gate3 is used by both Rewards and Wallet, but only Rewards OAuth requests
+ // go through this network delegate path. Wallet gate3 requests use
+ // APIRequestHelper which adds the services key explicitly.
+@@ -55,20 +41,14 @@ int OnBeforeStartTransaction_BraveServiceKey(
+   const GURL& url = ctx->request_url();
+ 
+   if (url.SchemeIs(url::kHttpsScheme)) {
+-    const bool is_search_domain = kSearchDomains.contains(url.host());
+-    if (is_search_domain ||
+-        std::any_of(
++    // ClearPath: Brave Search is not an engine and no page gets a
++    // services key or a signature for it any more.
++    if (std::any_of(
+             allowed_domains->begin(), allowed_domains->end(),
+             [&url](const auto& domain) { return url.DomainIs(domain); })) {
+       headers->SetHeader(kBraveServicesKeyHeader,
+                          BUILDFLAG(BRAVE_SERVICES_KEY));
+     }
+-    if (is_search_domain) {
+-      const auto [_, signature] = brave_service_keys::GetAuthorizationHeader(
+-          BUILDFLAG(SERVICE_KEY_SEARCH), /*headers=*/{}, url, ctx->method(),
+-          {"(request-target)"});
+-      headers->SetHeader(kBraveServiceSignatureHeader, signature);
+-    }
+   }
+   return net::OK;
+ }
+diff --git a/browser/net/brave_service_key_network_delegate_helper_browsertest.cc b/browser/net/brave_service_key_network_delegate_helper_browsertest.cc
+index ed5247b9acf804d9931d19c6060884b8ee94e053..3f61166bccde654f6bffc3307117c9661559062d 100644
+--- a/browser/net/brave_service_key_network_delegate_helper_browsertest.cc
++++ b/browser/net/brave_service_key_network_delegate_helper_browsertest.cc
+@@ -105,42 +105,35 @@ IN_PROC_BROWSER_TEST_F(BraveServiceKeyNetworkDelegateBrowserTest,
+   EXPECT_FALSE(header_result());
+ }
+ 
++// ClearPath: the Brave Search hosts are no longer services-key domains.
+ IN_PROC_BROWSER_TEST_F(BraveServiceKeyNetworkDelegateBrowserTest,
+-                       IncludesBraveServiceKey) {
+-  GURL target = https_server().GetURL(kExtensionUpdaterDomain, "/index.html");
+-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+-  EXPECT_TRUE(header_result());
+-
+-  target = https_server().GetURL("search.brave.com", "/index.html");
++                       NoServiceKeyForBraveSearchHosts) {
++  GURL target = https_server().GetURL("search.brave.com", "/index.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+-  EXPECT_TRUE(header_result());
++  EXPECT_FALSE(header_result());
+ 
+   target = https_server().GetURL("search.brave.software", "/index.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+-  EXPECT_TRUE(header_result());
++  EXPECT_FALSE(header_result());
+ }
+ 
++// ClearPath: the extension updater host is not a services-key domain.
+ IN_PROC_BROWSER_TEST_F(BraveServiceKeyNetworkDelegateBrowserTest,
+-                       IncludesAuthorizationHeaderForSearchDomains) {
+-  GURL target = https_server().GetURL("search.brave.com", "/index.html");
+-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+-  EXPECT_THAT(authorization_header(),
+-              ::testing::StartsWith("Signature keyId="));
+-  EXPECT_THAT(authorization_header(),
+-              ::testing::HasSubstr("headers=\"(request-target)\""));
+-
+-  target = https_server().GetURL("search.brave.software", "/index.html");
++                       NoServiceKeyForExtensionUpdaterHost) {
++  GURL target =
++      https_server().GetURL("extensionupdater.brave.com", "/index.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+-  EXPECT_THAT(authorization_header(),
+-              ::testing::StartsWith("Signature keyId="));
+-  EXPECT_THAT(authorization_header(),
+-              ::testing::HasSubstr("headers=\"(request-target)\""));
++  EXPECT_FALSE(header_result());
++  EXPECT_TRUE(authorization_header().empty());
++}
+ 
+-  target = https_server().GetURL(kExtensionUpdaterDomain, "/index.html");
++IN_PROC_BROWSER_TEST_F(BraveServiceKeyNetworkDelegateBrowserTest,
++                       NoAuthorizationHeaderForSearchDomains) {
++  GURL target = https_server().GetURL("search.brave.com", "/index.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+   EXPECT_TRUE(authorization_header().empty());
+ 
+-  target = https_server().GetURL("brave.com", "/index.html");
++  target = https_server().GetURL("search.brave.software", "/index.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), target));
+   EXPECT_TRUE(authorization_header().empty());
+ }
+diff --git a/browser/net/brave_static_redirect_network_delegate_helper_unittest.cc b/browser/net/brave_static_redirect_network_delegate_helper_unittest.cc
+index 0fac6c36a060fee253ef133aab30159784016312..8552290be1d842e24dd32e853a4545b8fbcfe0bb 100644
+--- a/browser/net/brave_static_redirect_network_delegate_helper_unittest.cc
++++ b/browser/net/brave_static_redirect_network_delegate_helper_unittest.cc
+@@ -9,7 +9,6 @@
+ #include <string>
+ 
+ #include "brave/browser/net/url_context.h"
+-#include "brave/components/geolocation/brave_geolocation_buildflags.h"
+ #include "brave/components/static_redirect_helper/static_redirect_helper.h"
+ #include "components/component_updater/component_updater_url_constants.h"
+ #include "net/base/net_errors.h"
+@@ -27,179 +26,154 @@ TEST(BraveStaticRedirectNetworkDelegateHelperTest, NoModifyTypicalURL) {
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyGeoURL) {
++// the geolocation service address is left as Chromium makes it
++// (before: rewritten to GOOGLEAPIS_URL, https://no-thanks.invalid/).
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectGeoURL) {
+   const GURL url(
+       "https://www.googleapis.com/geolocation/v1/geolocate?key=2_3_5_7");
+-  const GURL expected_url(BUILDFLAG(GOOGLEAPIS_URL));
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet1) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet1) {
+   const GURL url(
+       "https://dl.google.com/release2/chrome_component/AJ4r388iQSJq_4819/"
+       "4819_all_crl-set-5934829738003798040.data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/release2/chrome_component/"
+-      "AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet2) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet2) {
+   const GURL url(
+       "https://r2---sn-8xgp1vo-qxoe.gvt1.com/edgedl/release2/"
+       "chrome_component/AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040"
+       ".data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/edgedl/release2/chrome_compone"
+-      "nt/AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet3) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet3) {
+   const GURL url(
+       "https://www.google.com/dl/release2/chrome_component/"
+       "LLjIBPPmveI_4988/"
+       "4988_all_crl-set-6296993568184466307.data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/dl/release2/chrome_component/"
+-      "LLjIBPPmveI_4988/"
+-      "4988_all_crl-set-6296993568184466307.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet1_http) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet1_http) {
+   const GURL url(
+       "http://dl.google.com/release2/chrome_component/AJ4r388iQSJq_4819/"
+       "4819_all_crl-set-5934829738003798040.data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/release2/chrome_component/"
+-      "AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet2_http) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet2_http) {
+   const GURL url(
+       "http://r2---sn-8xgp1vo-qxoe.gvt1.com/edgedl/release2/"
+       "chrome_component/AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040"
+       ".data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/edgedl/release2/chrome_compone"
+-      "nt/AJ4r388iQSJq_4819/4819_all_crl-set-5934829738003798040.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet3_http) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet3_http) {
+   const GURL url(
+       "http://www.google.com/dl/release2/chrome_component/LLjIBPPmveI_4988/"
+       "4988_all_crl-set-6296993568184466307.data.crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/dl/release2/chrome_component/"
+-      "LLjIBPPmveI_4988/"
+-      "4988_all_crl-set-6296993568184466307.data.crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyCRLSet5_http) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectCRLSet5_http) {
+   const GURL url(
+       "http://www.google.com/dl/release2/chrome_component/"
+       "cxpsjblnoxgjoqggdsbvujtof4_58/"
+       "khaoiebndkojlmppeemjhbpbandiljpe_58_win_advr4ucepztwtigvw3fduftsvbeq."
+       "crx3");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/dl/release2/chrome_component/"
+-      "cxpsjblnoxgjoqggdsbvujtof4_58/"
+-      "khaoiebndkojlmppeemjhbpbandiljpe_58_win_advr4ucepztwtigvw3fduftsvbeq."
+-      "crx3");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifySafeBrowsingURLV4) {
+-  brave::SetSafeBrowsingEndpointForTesting(true);
++// Safe Browsing requests are left exactly as Chromium makes them
++// (Google's own hosts). Before: rewritten to safebrowsing.brave.com.
++TEST(BraveStaticRedirectNetworkDelegateHelperTest,
++     DontRedirectSafeBrowsingURLV4) {
+   const GURL url(
+       "https://safebrowsing.googleapis.com/v4/"
+       "threatListUpdates:fetch?$req=ChkKCGNocm9taXVtEg02Ni");
+-  GURL::Replacements replacements;
+-  replacements.SetHostStr(brave::kSafeBrowsingTestingEndpoint);
+-  const GURL expected_url(url.ReplaceComponents(replacements));
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifySafeBrowsingURLV5) {
+-  brave::SetSafeBrowsingEndpointForTesting(true);
++TEST(BraveStaticRedirectNetworkDelegateHelperTest,
++     DontRedirectSafeBrowsingURLV5) {
+   const GURL url(
+       "https://safebrowsing.googleapis.com/v5/"
+       "threatListUpdates:fetch?$req=ChkKCGNocm9taXVtEg02Ni");
+-  GURL::Replacements replacements;
+-  replacements.SetHostStr(brave::kSafeBrowsingTestingEndpoint);
+-  GURL expected_url(url.ReplaceComponents(replacements));
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyGvt1) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectGvt1) {
+   const GURL url(
+       "http://redirector.gvt1.com/edgedl/release2/"
+       "NfaZYtcKdtFc0LUvFkcNFA_0.3/AKveSIjhHAm2K09XAMovFEQ");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/edgedl/release2/"
+-      "NfaZYtcKdtFc0LUvFkcNFA_0.3/AKveSIjhHAm2K09XAMovFEQ");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+-TEST(BraveStaticRedirectNetworkDelegateHelperTest, ModifyGoogleDl) {
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectGoogleDl) {
+   const GURL url(
+       "http://dl.google.com/release2/"
+       "NfaZYtcKdtFc0LUvFkcNFA_0.3/AKveSIjhHAm2K09XAMovFEQ");
+-  const GURL expected_url(
+-      "https://redirector.brave.com/release2/"
+-      "NfaZYtcKdtFc0LUvFkcNFA_0.3/AKveSIjhHAm2K09XAMovFEQ");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  // ClearPath: never rewritten to redirector.brave.com.
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+ 
+@@ -254,17 +228,74 @@ TEST(BraveStaticRedirectNetworkDelegateHelperTest,
+ }
+ 
+ TEST(BraveStaticRedirectNetworkDelegateHelperTest,
+-     ModifySafeBrowsingFileCheckURL) {
+-  brave::SetSafeBrowsingEndpointForTesting(true);
++     DontRedirectSafeBrowsingFileCheckURL) {
+   const GURL url(
+       "https://sb-ssl.google.com/safebrowsing/clientreport/download?"
+       "key=DUMMY_KEY");
+-  GURL expected_url(
+-      "https://sb-ssl.brave.com/safebrowsing/clientreport/download?"
+-      "key=DUMMY_KEY");
+ 
+   GURL new_url;
+   int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
+-  EXPECT_EQ(new_url, expected_url);
++  EXPECT_TRUE(new_url.is_empty());
++  EXPECT_EQ(rc, net::OK);
++}
++
++TEST(BraveStaticRedirectNetworkDelegateHelperTest,
++     DontRedirectSafeBrowsingCrxListURL) {
++  const GURL url(
++      "https://safebrowsing.google.com/safebrowsing/clientreport/"
++      "crx-list-info?key=DUMMY_KEY");
++
++  GURL new_url;
++  int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
++  EXPECT_TRUE(new_url.is_empty());
++  EXPECT_EQ(rc, net::OK);
++}
++
++TEST(BraveStaticRedirectNetworkDelegateHelperTest,
++     NothingIsRewrittenToRedirectorBraveCom) {
++  for (const char* spec : {
++           "https://dl.google.com/release2/chrome_component/AJ4r388iQSJq_4819/"
++           "4819_all_crl-set-5934829738003798040.data.crx3",
++           "http://dl.google.com/release2/chrome_component/AJ4r388iQSJq_4819/"
++           "4819_all_crl-set-5934829738003798040.data.crx3",
++           "https://r2---sn-8xgp1vo-qxoe.gvt1.com/edgedl/release2/"
++           "chrome_component/AJ4r388iQSJq_4819/4819_all_crl-set-1.data.crx3",
++           "https://www.google.com/dl/release2/chrome_component/x/y.crx3",
++           "https://storage.googleapis.com/update-delta/"
++           "hfnkpimlhhgieaddgfemjhofmfblmnib/1/2/3.crxd",
++           "http://redirector.gvt1.com/edgedl/release2/a/b",
++           "http://dl.google.com/release2/a/b",
++           "http://redirector.gvt1.com/edgedl/chromewebstore/h/"
++           "v_pkedcjkdefgpdelpbcmbmeomcjbeemfm.crx",
++       }) {
++    GURL new_url;
++    int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(GURL(spec),
++                                                                 &new_url);
++    EXPECT_EQ(rc, net::OK) << spec;
++    EXPECT_NE(new_url.host(), "redirector.brave.com") << spec;
++    EXPECT_TRUE(new_url.is_empty()) << spec;
++  }
++}
++
++// the Autofill card-art image address is left as Chromium makes it
++// (before: rewritten to static1.brave.com).
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectAutofill) {
++  const GURL url(
++      "https://www.gstatic.com/autofill/virtualcard/icon/capitalone.png");
++  GURL new_url;
++  int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
++  EXPECT_TRUE(new_url.is_empty());
++  EXPECT_EQ(rc, net::OK);
++}
++
++// Google's favicon server address is left as Chromium makes it
++// (before: rewritten to favicons.proxy.brave.com).
++TEST(BraveStaticRedirectNetworkDelegateHelperTest, DontRedirectFavicon) {
++  const GURL url(
++      "https://t0.gstatic.com/faviconV2?client=chrome&nfrp=2&size=32&url="
++      "https://example.org/");
++  GURL new_url;
++  int rc = brave::OnBeforeURLRequest_StaticRedirectWorkForGURL(url, &new_url);
++  EXPECT_TRUE(new_url.is_empty());
+   EXPECT_EQ(rc, net::OK);
+ }
+diff --git a/browser/net/brave_system_request_handler_unittest.cc b/browser/net/brave_system_request_handler_unittest.cc
+index 23acf9c3661db13e89c244bc7b8390150b5ac0e7..93ae7fa2bfe2181e55f2eb9d67470cbe489e950b 100644
+--- a/browser/net/brave_system_request_handler_unittest.cc
++++ b/browser/net/brave_system_request_handler_unittest.cc
+@@ -13,26 +13,16 @@
+ 
+ namespace brave {
+ 
+-TEST(BraveSystemRequestHandlerTest, AddBraveServiceKeyHeaderForBrave) {
+-  GURL url("https://demo.brave.com");
+-  network::ResourceRequest request;
+-
+-  request.url = url;
+-  brave::AddBraveServicesKeyHeader(&request);
+-  auto key = request.headers.GetHeader(kBraveServicesKeyHeader);
+-  ASSERT_TRUE(key);
+-  EXPECT_EQ(*key, BraveServicesKeyForTesting());
+-}
+-
+-TEST(BraveSystemRequestHandlerTest, AddBraveServiceKeyHeaderForBraveSoftware) {
+-  GURL url("https://demo.bravesoftware.com");
+-  network::ResourceRequest request;
+-
+-  request.url = url;
+-  brave::AddBraveServicesKeyHeader(&request);
+-  auto key = request.headers.GetHeader(kBraveServicesKeyHeader);
+-  ASSERT_TRUE(key);
+-  EXPECT_EQ(*key, BraveServicesKeyForTesting());
++// ClearPath: the services key header goes to no host, also not to
++// the engine maker's production and staging service domains.
++TEST(BraveSystemRequestHandlerTest, NoServiceKeyHeaderForEngineMakerHosts) {
++  for (const char* spec :
++       {"https://demo.brave.com", "https://demo.bravesoftware.com"}) {
++    network::ResourceRequest request;
++    request.url = GURL(spec);
++    brave::AddBraveServicesKeyHeader(&request);
++    EXPECT_FALSE(request.headers.GetHeader(kBraveServicesKeyHeader)) << spec;
++  }
+ }
+ 
+ TEST(BraveSystemRequestHandlerTest, DontAddBraveServiceKeyHeader) {
+diff --git a/browser/net/sources.gni b/browser/net/sources.gni
+index 7d91ef7d237c6b664854344ac7b8d2dbc083de7f..fe22538b74de026bd66c2dfff09748ce91f0cd7b 100644
+--- a/browser/net/sources.gni
++++ b/browser/net/sources.gni
+@@ -83,6 +83,7 @@ brave_browser_net_deps = [
+   "//brave/components/brave_shields/core/common",
+   "//brave/components/brave_wallet/common/buildflags",
+   "//brave/components/constants",
++  "//brave/components/web3_protection:browser",
+   "//brave/components/constants:brave_service_key_helper",
+   "//brave/components/geolocation",
+   "//brave/components/query_filter/browser",

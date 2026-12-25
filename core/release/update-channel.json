@@ -1,0 +1,10 @@
+{
+ "_about": "ClearPath Linux production update channel (public information: address, public key). Read and checked by core/packaging/linux/update-channel.sh at every package build.",
+ "status": "activated",
+ "url": "https://clearpath-browser.pages.dev/apt",
+ "suite": "stable",
+ "keyring": "core/release/keys/clearpath-archive-PRODUCTION.gpg",
+ "keyring_sha256": "d218e626366ed718ce3d505665d4a7e3b5dfc889fc766ea7ac34d83f85b42b88",
+ "fingerprint": "CF548790A6895D55F7E23C9ED36363743439F689",
+ "activated_utc": "2026-12-19T17:33:46Z"
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=ClearPath updater: the Updates page's request folder (its own tiny file system)
+Documentation=file:///usr/share/doc/clearpath-updater/README
+# no watcher = no folder: the Updates page then shows no Check now button (nothing would answer it)
+StopWhenUnneeded=yes
+# /run/clearpath-updater/request is writable by every local user, so it is its own small
+# tmpfs (64 KiB, 256 entries): a user filling it can never fill /run. It exists only while the request watcher runs
+# (clearpath-update-request.path RequiresMountsFor it), so with automatic updates off there is no folder at all.
+
+[Mount]
+What=tmpfs
+Where=/run/clearpath-updater/request
+Type=tmpfs
+Options=mode=1733,uid=0,gid=0,size=64k,nr_inodes=256,nosuid,nodev,noexec

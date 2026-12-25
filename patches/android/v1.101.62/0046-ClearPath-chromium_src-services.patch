@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 046/129] ClearPath: chromium_src/services
+
+---
+ chromium_src/services/network/network_service.cc | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/chromium_src/services/network/network_service.cc b/chromium_src/services/network/network_service.cc
+index de7c9d558a1b78e948bf58c03cec944795127d09..f6c1d31a0dc20384af0a1779f36e94856bf5b0d3 100644
+--- a/chromium_src/services/network/network_service.cc
++++ b/chromium_src/services/network/network_service.cc
+@@ -24,10 +24,15 @@ void NetworkService::GetDnsRequestCountsAndReset(
+ }
+ 
+ #if BUILDFLAG(CHROME_KEY_PINNING_SUPPORTED)
++// Brave ignores Google's pin list so that Brave's own host pins stay. ClearPath
++// never contacts Brave's hosts, and its
++// pins that matter are Google's (wallet downloads from the Chrome Web Store):
++// the list from the certificate component replaces the built-in one, so those
++// pins stay enforced after the built-in list's 70 days.
+ void NetworkService::UpdateKeyPinsList(mojom::PinListPtr pin_list,
+                                        base::Time update_time,
+                                        UpdateKeyPinsListCallback callback) {
+-  std::move(callback).Run();
++  UpdateKeyPinsList_Unused(std::move(pin_list), update_time, std::move(callback));
+ }
+ #endif  // BUILDFLAG(CHROME_KEY_PINNING_SUPPORTED)
+ 

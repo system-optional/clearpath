@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 116/129] ClearPath: components/webcompat
+
+---
+ .../content/browser/webcompat_exceptions_service.cc  | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/components/webcompat/content/browser/webcompat_exceptions_service.cc b/components/webcompat/content/browser/webcompat_exceptions_service.cc
+index 4e2c995c29cd3e526ae4b031194cb9c9572c96e0..c59f1227b72c82f682244b90baf38a1d56f6213e 100644
+--- a/components/webcompat/content/browser/webcompat_exceptions_service.cc
++++ b/components/webcompat/content/browser/webcompat_exceptions_service.cc
+@@ -85,11 +85,21 @@ void AddRules(const base::ListValue& include_strings,
+               const base::DictValue& rule_dict,
+               PatternsByWebcompatTypeMap& patterns_by_webcompat_type) {
+   const base::Value* exceptions = rule_dict.Find(kExceptions);
+-  if (exceptions->is_list()) {
++  if (exceptions && exceptions->is_list()) {
+     for (const base::Value& include_string : include_strings) {
++      if (!include_string.is_string()) {
++        DLOG(ERROR) << "Malformed include entry in "
++                    << WEBCOMPAT_EXCEPTIONS_JSON_FILE;
++        continue;
++      }
+       const auto pattern =
+           ContentSettingsPattern::FromString(include_string.GetString());
+       for (const base::Value& exception : exceptions->GetList()) {
++        if (!exception.is_string()) {
++          DLOG(ERROR) << "Malformed exception entry in "
++                      << WEBCOMPAT_EXCEPTIONS_JSON_FILE;
++          continue;
++        }
+         const bool success =
+             AddRule(pattern, exception.GetString(), patterns_by_webcompat_type);
+         if (!success) {

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Prepares the removal of the 3 apt files (see postinst); nothing else.
+set -e
+# Why the 3 apt files are removed here: test packages up to 1.0.0 carried them. dpkg keeps a conffile the new package
+# no longer ships (an obsolete, still active file), so each one is removed here. "1.0.0" = the last version that had them;
+# le-nl also covers re-installing over that test package of the same version. A file the person changed is kept as
+# <file>.dpkg-bak (dpkg-maintscript-helper's rule), never silently deleted. ClearPath updates itself through its own
+# updater (clearpath-updater), independent of Ubuntu's update settings.
+if dpkg-maintscript-helper supports rm_conffile 2>/dev/null; then
+  for f in /etc/apt/sources.list.d/@PKG@.sources /etc/apt/preferences.d/@PKG@ /etc/apt/apt.conf.d/52@PKG@-unattended-upgrades; do
+    dpkg-maintscript-helper rm_conffile "$f" 1.0.0 -- "$@"
+  done
+fi
+exit 0

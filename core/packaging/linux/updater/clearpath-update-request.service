@@ -1,0 +1,15 @@
+[Unit]
+Description=ClearPath updater: take a check request from ClearPath's Updates page
+Documentation=file:///usr/share/doc/clearpath-updater/README
+ConditionPathIsDirectory=/run/clearpath-updater/request
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/clearpath-updater/clearpath-update request
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/clearpath-updater
+TimeoutStartSec=60

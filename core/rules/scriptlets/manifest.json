@@ -1,0 +1,465 @@
+{
+ "_about": "The scriptlet resources (+js(...) rules) ClearPath ships. Verbatim function source from uBlock Origin (GPL-3.0-or-later, licence text in LICENSE-uBlock-Origin.txt), limited to the scriptlets that ClearPath's lists use and their dependencies, never a scriptlet uBlock Origin marks requiresTrust. Made by scriptlets-import.mjs (parses the source, never runs it); reviewed like code; BUILT INTO THE BROWSER by `node rules.mjs resources-cc` (code that runs in pages ships with the browser, never in a data update). rules.mjs keeps a +js rule only when its scriptlet is listed here. Brave injects every scriptlet into the page's main world (uBlock Origin runs the ones marked ubo_world ISOLATED in its content-script world; set-cookie / cookie-remover behave the same there).",
+ "source": {
+  "project": "uBlock Origin",
+  "tag": "1.75.0",
+  "url": "https://github.com/gorhill/uBlock/archive/refs/tags/1.75.0.tar.gz",
+  "tarball_sha256": "a518c7d6e6b3f81d1a738befeb617abba59f93bd6b1e626da079a1003e9db52b",
+  "files": "src/js/resources/*.js, src/js/arglist-parser.js, src/js/jsonpath.js",
+  "license": "GPL-3.0-or-later (Raymond Hill and uBlock Origin contributors)"
+ },
+ "scriptlets_used_by_lists": [
+  "acs.js",
+  "aost.js",
+  "cookie-remover.js",
+  "json-edit.js",
+  "no-fetch-if.js",
+  "no-xhr-if.js",
+  "rmnt.js",
+  "set-cookie.js",
+  "set-local-storage-item.js",
+  "set.js"
+ ],
+ "not_shipped": [],
+ "resources": [
+  {
+   "name": "abort-current-script.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "abort-current-script.fn",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn",
+    "trap-property-access.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "851de96a269f04b2b89c82dbf1cbb671349abae031fdab242367c54b3fb35628",
+   "used_by_lists": false
+  },
+  {
+   "name": "abort-current-script.js",
+   "aliases": [
+    "abort-current-inline-script.js",
+    "acis.js",
+    "acs.js"
+   ],
+   "mime": "application/javascript",
+   "file": "abort-current-script.js",
+   "dependencies": [
+    "abort-current-script.fn",
+    "run-at-html-element.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "31898d8c0e405035d86f53cfab73690bac87ec5b383decc16630f845378c5593",
+   "used_by_lists": true
+  },
+  {
+   "name": "abort-on-stack-trace.js",
+   "aliases": [
+    "aost.js"
+   ],
+   "mime": "application/javascript",
+   "file": "abort-on-stack-trace.js",
+   "dependencies": [
+    "get-exception-token.fn",
+    "matches-stack-trace.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "938aa03f4102d0db95332dc2217248b68917e8ff571c412f46b4ff1058dddec8",
+   "used_by_lists": true
+  },
+  {
+   "name": "collate-fetch-arguments.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "collate-fetch-arguments.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "75aa9c825a7dfe23c9b07b2bc463fe3368f489e7b8344d7820659dc58cc05260",
+   "used_by_lists": false
+  },
+  {
+   "name": "generate-content.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "generate-content.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "e93bb3ff536ad3031956911121e9b20f9bbca536a71a2e52ddbe024e6a503a9a",
+   "used_by_lists": false
+  },
+  {
+   "name": "get-cookie.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "get-cookie.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "3155d9ed665fdde2ee8c8cd1458ca95470988a0fab75a29a71cb21488e555dcd",
+   "used_by_lists": false
+  },
+  {
+   "name": "get-exception-token.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "get-exception-token.fn",
+   "dependencies": [
+    "get-random-token.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "d8e9a5caa0170e3ad3fc39613f6f8a87f2659980aeada46e011063ecd555b584",
+   "used_by_lists": false
+  },
+  {
+   "name": "get-random-token.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "get-random-token.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "5f5eb083d6fb30b86b8822969c802f238dff5736775b1678793a0e71bed4f9e0",
+   "used_by_lists": false
+  },
+  {
+   "name": "get-safe-cookie-values.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "get-safe-cookie-values.fn",
+   "dependencies": [],
+   "ubo_world": "MAIN",
+   "sha256": "a95d88f938cf2bd6de44d2e2a27959ae85d953ddd13f437173f228fbc44d08c7",
+   "used_by_lists": false
+  },
+  {
+   "name": "json-edit.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "json-edit.fn",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "298f3cc8c0db7c5722d5125ac65c95d4c716b6b60aa4ee153b7b83b927c6cdcd",
+   "used_by_lists": false
+  },
+  {
+   "name": "json-edit.js",
+   "aliases": [],
+   "mime": "application/javascript",
+   "file": "json-edit.js",
+   "dependencies": [
+    "json-edit.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "46f48ad4c3f3abc348e16ded178d0311f6a949309a02ace05656c622fd8182bd",
+   "used_by_lists": true
+  },
+  {
+   "name": "jsonpath.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "jsonpath.fn",
+   "dependencies": [],
+   "ubo_world": "MAIN",
+   "sha256": "7c672bf1af2c6182863ae12c27391fb10bb8fe2a07b6c7a30d1ab1f5460c1fe3",
+   "used_by_lists": false
+  },
+  {
+   "name": "match-object-properties.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "match-object-properties.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "6126f1dd4842a57129a7cf39aaf50cde74876460517b4810777a25c83983f393",
+   "used_by_lists": false
+  },
+  {
+   "name": "matches-stack-trace.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "matches-stack-trace.fn",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "b627e83228458b10f04fe629d0125c79d7e548d245b4d43366c1019a05ed406e",
+   "used_by_lists": false
+  },
+  {
+   "name": "parse-properties-to-match.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "parse-properties-to-match.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "ea8bdde7cfcb43536e47034761755e349e069d89c879421c1364fa41f1540173",
+   "used_by_lists": false
+  },
+  {
+   "name": "prevent-fetch.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "prevent-fetch.fn",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "generate-content.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "ba6ba59aef97f574732b530706ab09d48d17cfcf23c5ee30bdebc56a6969a708",
+   "used_by_lists": false
+  },
+  {
+   "name": "prevent-fetch.js",
+   "aliases": [
+    "no-fetch-if.js"
+   ],
+   "mime": "application/javascript",
+   "file": "prevent-fetch.js",
+   "dependencies": [
+    "prevent-fetch.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "78b261950d8564520e42ef0247b1e5e59c8b7d796ad6d619e6376843ccccfa2e",
+   "used_by_lists": true
+  },
+  {
+   "name": "prevent-xhr.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "prevent-xhr.fn",
+   "dependencies": [
+    "generate-content.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "27e92e6f345b6278ca14a2b3ecf3cd18bf9618cba725150959c18ddc9c4c1043",
+   "used_by_lists": false
+  },
+  {
+   "name": "prevent-xhr.js",
+   "aliases": [
+    "no-xhr-if.js"
+   ],
+   "mime": "application/javascript",
+   "file": "prevent-xhr.js",
+   "dependencies": [
+    "prevent-xhr.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "9b7e0dbbf0aaa51b2d879eb5cbc1e7b0e57240d6c7b2ee52141896be54794560",
+   "used_by_lists": true
+  },
+  {
+   "name": "proxy-apply.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "proxy-apply.fn",
+   "dependencies": [],
+   "ubo_world": "MAIN",
+   "sha256": "fdab295ed25de5d050be796ca865e5bfb2772dcbb3594bacdb1e0614c08e19e5",
+   "used_by_lists": false
+  },
+  {
+   "name": "remove-cookie.js",
+   "aliases": [
+    "cookie-remover.js"
+   ],
+   "mime": "application/javascript",
+   "file": "remove-cookie.js",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "ISOLATED",
+   "sha256": "f601dbbff76eac52c96869331503d7aec0115bc4c3a699d03eb1455a0196a734",
+   "used_by_lists": true
+  },
+  {
+   "name": "remove-node-text.js",
+   "aliases": [
+    "rmnt.js"
+   ],
+   "mime": "application/javascript",
+   "file": "remove-node-text.js",
+   "dependencies": [
+    "replace-node-text.fn"
+   ],
+   "ubo_world": "ISOLATED",
+   "sha256": "ae2c3cd20d0fd4bc9dca538fc43e88af077a8de8c9c02300a3b3bee6bdf01577",
+   "used_by_lists": true
+  },
+  {
+   "name": "replace-node-text.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "replace-node-text.fn",
+   "dependencies": [
+    "get-random-token.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "69ea44c3751b576e0e9591bc4493b3197ededbbec6c274e23afbdc6022060d65",
+   "used_by_lists": false
+  },
+  {
+   "name": "run-at-html-element.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "run-at-html-element.fn",
+   "dependencies": [],
+   "ubo_world": "MAIN",
+   "sha256": "84c02e521c027694615fd8586fae69df14352c109be5d936999f0354b608a239",
+   "used_by_lists": false
+  },
+  {
+   "name": "run-at.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "run-at.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "b1d3df167ade31d27230b4ca867f39300028564acce5cf78311b32d4e0d436d9",
+   "used_by_lists": false
+  },
+  {
+   "name": "safe-self.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "safe-self.fn",
+   "dependencies": [],
+   "ubo_world": "MAIN",
+   "sha256": "e38f36edaa9bde643d243a8db3f67a512623b2709955f4add248417cd004ba7f",
+   "used_by_lists": false
+  },
+  {
+   "name": "set-constant.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "set-constant.fn",
+   "dependencies": [
+    "run-at.fn",
+    "safe-self.fn",
+    "validate-constant.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "1da88c33b93336deabd19b8947d61fdaf5ce3e7ebfffcd84e3e684b64d4f8414",
+   "used_by_lists": false
+  },
+  {
+   "name": "set-constant.js",
+   "aliases": [
+    "set.js"
+   ],
+   "mime": "application/javascript",
+   "file": "set-constant.js",
+   "dependencies": [
+    "set-constant.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "0ed84a301f40b577f811a79ac83ec36ec73e5b87bf461b5d5f37873a434ba061",
+   "used_by_lists": true
+  },
+  {
+   "name": "set-cookie.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "set-cookie.fn",
+   "dependencies": [
+    "get-cookie.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "35874ce899110d7aa5f17b364f680a58797d86bf2e05ccf0881da4ce0b5e9178",
+   "used_by_lists": false
+  },
+  {
+   "name": "set-cookie.js",
+   "aliases": [],
+   "mime": "application/javascript",
+   "file": "set-cookie.js",
+   "dependencies": [
+    "get-safe-cookie-values.fn",
+    "safe-self.fn",
+    "set-cookie.fn"
+   ],
+   "ubo_world": "ISOLATED",
+   "sha256": "0f8c2b78b68a4e895072355f8b19e42e6e1ea83b47d3293ad28e1b2789dd9628",
+   "used_by_lists": true
+  },
+  {
+   "name": "set-local-storage-item.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "set-local-storage-item.fn",
+   "dependencies": [
+    "get-safe-cookie-values.fn",
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "d9ca00ee12d988bd5009abc8264385718508601e0bf707c23fadbec18ee3199b",
+   "used_by_lists": false
+  },
+  {
+   "name": "set-local-storage-item.js",
+   "aliases": [],
+   "mime": "application/javascript",
+   "file": "set-local-storage-item.js",
+   "dependencies": [
+    "safe-self.fn",
+    "set-local-storage-item.fn"
+   ],
+   "ubo_world": "ISOLATED",
+   "sha256": "c8abcb74eb5f6692fb45980bd20b5434f6f247d64a0502af2e6acceb58c89bf1",
+   "used_by_lists": true
+  },
+  {
+   "name": "trap-property-access.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "trap-property-access.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "81f16a7627904dbb2c9302dc3ef541a0fe09c1b3518b69a5225767538b7169f6",
+   "used_by_lists": false
+  },
+  {
+   "name": "validate-constant.fn",
+   "aliases": [],
+   "mime": "fn/javascript",
+   "file": "validate-constant.fn",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "ubo_world": "MAIN",
+   "sha256": "ed33c664e2b95ca9f906a510b97bc04cc387df6cd79660b4c2a393879709ebe9",
+   "used_by_lists": false
+  }
+ ]
+}

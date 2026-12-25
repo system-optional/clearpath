@@ -1,0 +1,30 @@
+#!/bin/sh
+# @PKG@-rollback: go back to the ClearPath version installed before this one.
+#   sudo @PKG@-rollback            install the newest version OLDER than this one from the ClearPath repository,
+#                                  and hold it, so automatic updates do not replace it straight away
+#   sudo @PKG@-rollback --resume   let automatic updates install new versions again
+#   @PKG@-rollback --list          the versions the repository offers
+# Your profile is not changed. A profile that a NEWER version already used is refused by the older one (the
+# browser says so); start that older version with a new profile, or resume updates.
+set -e
+PKG=@PKG@
+case "${1:-}" in
+  --list) apt-cache madison "$PKG"; exit 0 ;;
+  --resume)
+    [ "$(id -u)" = 0 ] || { echo "Run it with sudo: sudo $PKG-rollback --resume" >&2; exit 2; }
+    apt-mark unhold "$PKG" >/dev/null; echo "Automatic updates of $PKG are resumed."; exit 0 ;;
+  "") ;;
+  *) echo "usage: sudo $PKG-rollback [--resume|--list]" >&2; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo: sudo $PKG-rollback" >&2; exit 2; }
+CUR=$(dpkg-query -W -f='${Version}' "$PKG")
+PREV=
+for v in $(apt-cache madison "$PKG" | awk -F'|' '{gsub(/ /, "", $2); print $2}'); do
+  dpkg --compare-versions "$v" lt "$CUR" || continue
+  if [ -z "$PREV" ] || dpkg --compare-versions "$v" gt "$PREV"; then PREV=$v; fi
+done
+[ -n "$PREV" ] || { echo "No version older than $CUR is offered by the repository (see $PKG-rollback --list)." >&2; exit 1; }
+echo "Going back from $CUR to $PREV ..."
+apt-get install -y -q --allow-downgrades "$PKG=$PREV"
+apt-mark hold "$PKG" >/dev/null
+echo "$PKG $PREV is installed and held: automatic updates will not replace it. To allow them again: sudo $PKG-rollback --resume"

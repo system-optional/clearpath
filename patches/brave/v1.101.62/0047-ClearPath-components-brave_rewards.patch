@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 047/103] ClearPath: components/brave_rewards
+
+---
+ .../resources/shared/lib/rewards_urls.ts      | 23 -------------------
+ 1 file changed, 23 deletions(-)
+
+diff --git a/components/brave_rewards/resources/shared/lib/rewards_urls.ts b/components/brave_rewards/resources/shared/lib/rewards_urls.ts
+index 4bd88af40ebd9642b5e8e6af741e6eea50363c3a..921fce3cf453eeeea31787abf667974eab581dd5 100644
+--- a/components/brave_rewards/resources/shared/lib/rewards_urls.ts
++++ b/components/brave_rewards/resources/shared/lib/rewards_urls.ts
+@@ -4,31 +4,8 @@
+  * You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ export const termsOfServiceURL = 'https://basicattentiontoken.org/user-terms-of-service'
+-export const privacyPolicyURL = 'https://brave.com/privacy/#rewards'
+ export const settingsURL = 'chrome://rewards'
+ export const connectURL = 'chrome://rewards/#verify'
+ export const resetURL = 'chrome://rewards/#reset'
+ export const switchAccountURL = 'chrome://rewards/switch-account'
+ export const reconnectURL = 'chrome://rewards/reconnect'
+-export const payoutStatusURL = 'https://brave.com/payout-status'
+-export const tippingLearnMoreURL = 'https://support.brave.app/hc/en-us/articles/360021123971-How-do-I-tip-websites-and-Content-Creators-in-Brave-Rewards-'
+-export const contactSupportURL = 'https://community.brave.app/'
+-export const supportedWalletRegionsURL = 'https://support.brave.app/hc/en-us/articles/6539887971469'
+-export const aboutBATURL = 'https://brave.com/rewards'
+-export const rewardsChangesURL = 'https://brave.com/rewards-changes'
+-export const rewardsTourURL = 'https://brave.com/rewards'
+-export const creatorsURL = 'https://creators.brave.com/'
+-export const selfCustodyLearnMoreURL = 'https://brave.com/web3/self-custody-wallet/#the-difference-between-custodial-and-non-custodial-wallets'
+-export const walletCreationDisabledURL = 'https://support.brave.app/hc/en-us/articles/9312922941069'
+-export const resetSupportURL = 'https://support.brave.app/hc/en-us/articles/10007969237901'
+-export const helpURL = 'https://support.brave.app/hc/categories/4404610848781-Brave-Rewards'
+-export const flaggedWalletURL = 'https://support.brave.app/hc/en-us/articles/4494596374925'
+-export const mismatchedCountriesURL = 'https://support.brave.app/hc/en-us/articles/9809690466061'
+-export const mismatchedProviderAccountsURL = 'https://support.brave.app/hc/en-us/articles/360034841711-What-is-a-verified-wallet-'
+-export const braveStatusURL = 'https://status.brave.app/'
+-export const adsLearnMoreURL = 'https://support.brave.app/hc/en-us/articles/360026361072-Brave-Ads-FAQ'
+-export const braveSearchURL = 'https://search.brave.com'
+-export const braveStoreURL = 'https://store.brave.com'
+-export const wdpLearnMoreURL = 'https://brave.com/privacy/browser/#web-discovery-project'
+-export const rewardsUnavailableURL = 'https://support.brave.app/hc/en-us/articles/9053832354957'
+-export const deviceLimitLearnMoreURL = 'https://support.brave.app/hc/en-us/articles/360056508071'

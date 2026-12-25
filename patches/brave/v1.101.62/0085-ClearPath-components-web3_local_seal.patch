@@ -1,0 +1,228 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 085/103] ClearPath: components/web3_local_seal
+
+---
+ components/web3_local_seal/BUILD.gn           |  13 +++
+ components/web3_local_seal/local_seal_rule.h  |  74 ++++++++++++
+ .../local_seal_rule_unittest.cc               | 109 ++++++++++++++++++
+ 3 files changed, 196 insertions(+)
+ create mode 100644 components/web3_local_seal/BUILD.gn
+ create mode 100644 components/web3_local_seal/local_seal_rule.h
+ create mode 100644 components/web3_local_seal/local_seal_rule_unittest.cc
+
+diff --git a/components/web3_local_seal/BUILD.gn b/components/web3_local_seal/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..617a601924d3c2898bdc7890bdd5e72c7ab11a5f
+--- /dev/null
++++ b/components/web3_local_seal/BUILD.gn
+@@ -0,0 +1,13 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++# When the approval key that the
++# system keyring protects is lost or replaced, a ClearPath settings file whose
++# LOCAL seal still matches is unchanged and is believed (no "changed outside
++# ClearPath", nothing held). The rule only: standard C++, no //base. Used by
++# brave/browser/web3 (web3_approval.cc, web3_extension_integrity.cc) and
++# unit-tested in //brave/components/web3_resolver:web3_resolver_unittests.
++source_set("web3_local_seal") {
++  sources = [ "local_seal_rule.h" ]
++}
+diff --git a/components/web3_local_seal/local_seal_rule.h b/components/web3_local_seal/local_seal_rule.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ca26933997645ac7781f4ad5cb63029f180d2d6
+--- /dev/null
++++ b/components/web3_local_seal/local_seal_rule.h
+@@ -0,0 +1,74 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_LOCAL_SEAL_LOCAL_SEAL_RULE_H_
++#define BRAVE_COMPONENTS_WEB3_LOCAL_SEAL_LOCAL_SEAL_RULE_H_
++
++// Every sealed ClearPath settings file carries two seals: the one made with
++// the approval key that the system keyring protects (web3_approval.h), and a
++// LOCAL one made with a key kept in the user-data folder. Only the keyring
++// seal counts while the keyring's own key is intact. When the KEYRING itself
++// made its key anew at this start (it no longer held ClearPath's item: a
++// replaced or reset keyring, ClearPath's own keyring recovery), no keyring
++// seal of an earlier start can match any more. A file whose local seal still
++// matches has not changed since ClearPath saved it: it is believed and sealed
++// again with the new key - nothing held, nothing asked. A file whose local
++// seal also fails (or has none) is held exactly as before.
++//
++// That the keyring's key is new must come from the
++// keyring layer in this process (keyring_key_new), never from a file in the
++// user-data folder alone. A missing or unreadable approval key FILE with an
++// intact keyring (anyone who can write the folder can delete it, and can read
++// the local key there) never lets a local seal count. Where the platform
++// gives no such keyring-layer fact, keyring_key_new is always false and the
++// behaviour is unchanged. The rule alone, no //base: unit-tested
++// without a browser.
++
++namespace web3_local_seal {
++
++struct SealCheck {
++  // The seal made with the keyring-protected approval key matches.
++  bool approval_seal_matches = false;
++  // The approval key (its file, sealed by the keyring) was missing or
++  // unreadable, and had to be made again at this start.
++  bool approval_key_remade = false;
++  // The keyring layer of this process made its own key anew at this start
++  // (it held no ClearPath item). Not derived from any file.
++  bool keyring_key_new = false;
++  // The local key was read from the user-data folder (kept by an earlier
++  // start), not made in this one.
++  bool local_key_kept = false;
++  // The file's local seal matches under that key.
++  bool local_seal_matches = false;
++};
++
++enum class SealVerdict {
++  // The keyring seal matches: the normal path.
++  kApproved,
++  // The keyring's own key is new, the approval key had to be made again, and
++  // the local seal matches: unchanged since ClearPath saved it. Believed, and
++  // sealed again with the new key.
++  kUnchangedAfterKeyLoss,
++  // Neither: changed outside ClearPath (or cannot be told): held as before.
++  kNotApproved,
++};
++
++constexpr SealVerdict CheckSeals(const SealCheck& check) {
++  if (check.approval_seal_matches) {
++    return SealVerdict::kApproved;
++  }
++  if (check.approval_key_remade && check.keyring_key_new &&
++      check.local_key_kept && check.local_seal_matches) {
++    return SealVerdict::kUnchangedAfterKeyLoss;
++  }
++  return SealVerdict::kNotApproved;
++}
++
++constexpr bool IsBelieved(SealVerdict verdict) {
++  return verdict != SealVerdict::kNotApproved;
++}
++
++}  // namespace web3_local_seal
++
++#endif  // BRAVE_COMPONENTS_WEB3_LOCAL_SEAL_LOCAL_SEAL_RULE_H_
+diff --git a/components/web3_local_seal/local_seal_rule_unittest.cc b/components/web3_local_seal/local_seal_rule_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef49ba31f7393a9bfd9e6310e77429b037a719d2
+--- /dev/null
++++ b/components/web3_local_seal/local_seal_rule_unittest.cc
+@@ -0,0 +1,109 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_local_seal/local_seal_rule.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace web3_local_seal {
++namespace {
++
++SealCheck Make(bool approval_seal_matches,
++               bool approval_key_remade,
++               bool keyring_key_new,
++               bool local_key_kept,
++               bool local_seal_matches) {
++  SealCheck check;
++  check.approval_seal_matches = approval_seal_matches;
++  check.approval_key_remade = approval_key_remade;
++  check.keyring_key_new = keyring_key_new;
++  check.local_key_kept = local_key_kept;
++  check.local_seal_matches = local_seal_matches;
++  return check;
++}
++
++// The normal path: the keyring's key is intact and the seal matches.
++TEST(LocalSealRuleTest, NormalPathApproved) {
++  EXPECT_EQ(SealVerdict::kApproved,
++            CheckSeals(Make(true, false, false, true, true)));
++  EXPECT_EQ(SealVerdict::kApproved,
++            CheckSeals(Make(true, false, false, true, false)));
++  EXPECT_EQ(SealVerdict::kApproved,
++            CheckSeals(Make(true, false, false, false, false)));
++}
++
++// The keyring's key is intact: a file whose keyring seal fails is held even
++// when its local seal matches (whoever can write the folder can make one).
++TEST(LocalSealRuleTest, LocalSealNeverBelievedWhileKeyIntact) {
++  EXPECT_EQ(SealVerdict::kNotApproved,
++            CheckSeals(Make(false, false, false, true, true)));
++  EXPECT_EQ(SealVerdict::kNotApproved,
++            CheckSeals(Make(false, false, false, true, false)));
++}
++
++// With the approval key FILE deleted (or made unreadable) while the
++// keyring is intact, a local seal never counts.
++TEST(LocalSealRuleTest, ApprovalKeyFileGoneKeyringIntactIsHeld) {
++  const SealVerdict verdict = CheckSeals(Make(false, true, false, true, true));
++  EXPECT_EQ(SealVerdict::kNotApproved, verdict);
++  EXPECT_FALSE(IsBelieved(verdict));
++}
++
++// A new keyring key alone (the approval key file still reads) proves nothing.
++TEST(LocalSealRuleTest, KeyringNewButApprovalKeyReadIsNormal) {
++  EXPECT_EQ(SealVerdict::kNotApproved,
++            CheckSeals(Make(false, false, true, true, true)));
++}
++
++// The keyring's own key was replaced and the
++// local seal matches: unchanged, believed (and sealed again by the caller).
++TEST(LocalSealRuleTest, KeyringReplacedLocalSealMatchesIsUnchanged) {
++  const SealVerdict verdict = CheckSeals(Make(false, true, true, true, true));
++  EXPECT_EQ(SealVerdict::kUnchangedAfterKeyLoss, verdict);
++  EXPECT_TRUE(IsBelieved(verdict));
++}
++
++// The keyring's key was replaced and the local seal fails (or the file has
++// none): held exactly as before.
++TEST(LocalSealRuleTest, KeyringReplacedLocalSealFailsIsHeld) {
++  const SealVerdict verdict = CheckSeals(Make(false, true, true, true, false));
++  EXPECT_EQ(SealVerdict::kNotApproved, verdict);
++  EXPECT_FALSE(IsBelieved(verdict));
++}
++
++// A local key made at this very start proves nothing about earlier files.
++TEST(LocalSealRuleTest, KeyringReplacedLocalKeyNewIsHeld) {
++  EXPECT_EQ(SealVerdict::kNotApproved,
++            CheckSeals(Make(false, true, true, false, true)));
++  EXPECT_EQ(SealVerdict::kNotApproved,
++            CheckSeals(Make(false, true, true, false, false)));
++}
++
++TEST(LocalSealRuleTest, KeyringReplacedKeyringSealMatchingStaysNormal) {
++  EXPECT_EQ(SealVerdict::kApproved,
++            CheckSeals(Make(true, true, true, true, true)));
++  EXPECT_TRUE(IsBelieved(SealVerdict::kApproved));
++}
++
++// Every one of the 32 combinations: believed only on the two paths above.
++TEST(LocalSealRuleTest, AllCombinations) {
++  int believed = 0;
++  for (int bits = 0; bits < 32; ++bits) {
++    const SealCheck check =
++        Make(bits & 1, bits & 2, bits & 4, bits & 8, bits & 16);
++    const SealVerdict verdict = CheckSeals(check);
++    const bool expected =
++        check.approval_seal_matches ||
++        (check.approval_key_remade && check.keyring_key_new &&
++         check.local_key_kept && check.local_seal_matches);
++    EXPECT_EQ(expected, IsBelieved(verdict)) << bits;
++    believed += IsBelieved(verdict) ? 1 : 0;
++  }
++  EXPECT_EQ(17, believed);  // 16 with the keyring seal, 1 by the local seal
++}
++
++static_assert(CheckSeals(SealCheck{}) == SealVerdict::kNotApproved);
++
++}  // namespace
++}  // namespace web3_local_seal

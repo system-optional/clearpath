@@ -1,0 +1,104 @@
+# Hosts a known-threat list may NOT block as a whole.
+# Large open threat lists sometimes name a whole shared service (an IPFS gateway, a hosting platform) because one
+# page on it was malicious. Blocking such an entry would block every site on that service, including ClearPath's own
+# content gateways. Only the exact host is kept out: a listed host BELOW one of these (evil.vercel.app) stays blocked.
+# Review like code. One host per line.
+# ClearPath's own content gateways and RPC operators (endpoint_config.cc)
+4everland.io
+filebase.io
+blockfrost.dev
+hypha.coop
+orbitor.dev
+perma.online
+turbo-gateway.com
+ariospeedwagon.com
+vilenarios.com
+arweave.net
+ar.io
+publicnode.com
+solana.com
+sentio.xyz
+nodies.app
+blxrbdn.com
+mevblocker.io
+drpc.org
+quiknode.pro
+pocket.network
+solanatracker.io
+solanavibestation.com
+48.club
+blockrazor.xyz
+nownodes.io
+arbitrum.io
+tenderly.co
+thirdweb.com
+blastapi.io
+delegated-ipfs.dev
+# Public IPFS / ENS gateways
+dweb.link
+ipfs.io
+eth.limo
+eth.link
+cloudflare-ipfs.com
+# Shared hosting platforms (their sub-hosts stay blockable)
+github.io
+vercel.app
+pages.dev
+netlify.app
+web.app
+firebaseapp.com
+herokuapp.com
+trycloudflare.com
+workers.dev
+gitbook.io
+webflow.io
+wixsite.com
+blogspot.com
+glitch.me
+onrender.com
+fleek.co
+azurewebsites.net
+cloudfront.net
+amazonaws.com
+000webhostapp.com
+weebly.com
+replit.app
+surge.sh
+# Major sites that an upstream list names by mistake. The builder turns an entry "www.<site>" into "||<site>^", which
+# blocks the WHOLE site and every host below it as a known threat. ScamSniffer's domains.json lists "www.bing.com", which put all of bing.com (bat.bing.com, the
+# Microsoft Ads tag, too) on the known-threat list. Dropping the entry leaves bing.com's tracker hosts to the tracker
+# lists (EasyPrivacy), which already stop them.
+bing.com
+# Large shared services where one bad page must never block the whole host (the threat lists
+# are now downloaded automatically, without a person reviewing each entry). Hosts BELOW these stay blockable.
+github.com
+gist.github.com
+raw.githubusercontent.com
+gist.githubusercontent.com
+objects.githubusercontent.com
+cdn.jsdelivr.net
+unpkg.com
+google.com
+docs.google.com
+drive.google.com
+sites.google.com
+forms.gle
+storage.googleapis.com
+firebasestorage.googleapis.com
+t.me
+telegram.org
+discord.com
+discord.gg
+cdn.discordapp.com
+twitter.com
+x.com
+medium.com
+notion.so
+notion.site
+linktr.ee
+youtube.com
+dropbox.com
+dl.dropboxusercontent.com
+mega.nz
+bit.ly
+tinyurl.com

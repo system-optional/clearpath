@@ -1,0 +1,16 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
+index 1b5c36d..375b129 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
+@@ -93,7 +93,10 @@ public class AboutChromeSettings extends ChromeBaseSettingsFragment
+      * versions are more useful.
+      */
+     public static String getApplicationVersion(Context context, String version) {
+-        if (VersionInfo.isOfficialBuild()) {
++        // ClearPath: the public release (any package outside test.clearpath.*) shows the plain
++        // version line, without the developer-build "(Updated ... ago)" suffix.
++        if (VersionInfo.isOfficialBuild()
++                || !context.getPackageName().startsWith("test.clearpath.")) {
+             return version;
+         }
+ 

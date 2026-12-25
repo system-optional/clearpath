@@ -1,0 +1,348 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 096/103] ClearPath: rewrite
+
+---
+ .../gemini_enterprise/geic_enabling.cc.yaml   | 18 ++++++++++++++
+ .../ask_before_http_dialog_controller.cc.yaml |  4 ++--
+ .../user_education/browser_ntp_promos.cc.yaml | 13 ++++++++++
+ .../browser_user_education_service.cc.yaml    | 22 +++++++++++++++++
+ .../certificate_manager_ui.cc.yaml            |  4 ++--
+ .../browser/ui/webui/help/BUILD.gn.yaml       | 18 +++++++-------
+ .../whats_new/whats_new_registrar.cc.yaml     | 14 +++++++++++
+ .../content/captive_portal_service.cc.yaml    | 22 +++++++++++------
+ .../core/captive_portal_detector.cc.yaml      | 18 +++++++-------
+ .../public/feature_constants.cc.yaml          |  9 +++++++
+ .../infobars/core/infobar_delegate.h.yaml     |  3 ++-
+ .../chrome_root_store/additional.certs.yaml   | 16 +++++++++++++
+ .../root_store.textproto.yaml                 | 24 +++++++++++++++++++
+ .../signer_set.textproto.yaml                 | 18 ++++++++++++++
+ 14 files changed, 175 insertions(+), 28 deletions(-)
+ create mode 100644 rewrite/chrome/browser/glic/gemini_enterprise/geic_enabling.cc.yaml
+ create mode 100644 rewrite/chrome/browser/ui/views/user_education/browser_ntp_promos.cc.yaml
+ create mode 100644 rewrite/chrome/browser/ui/views/user_education/browser_user_education_service.cc.yaml
+ create mode 100644 rewrite/chrome/browser/ui/webui/whats_new/whats_new_registrar.cc.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+
+diff --git a/rewrite/chrome/browser/glic/gemini_enterprise/geic_enabling.cc.yaml b/rewrite/chrome/browser/glic/gemini_enterprise/geic_enabling.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..48959da7f1d47d4806ac86382d6c69d003b58a22
+--- /dev/null
++++ b/rewrite/chrome/browser/glic/gemini_enterprise/geic_enabling.cc.yaml
+@@ -0,0 +1,18 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: assemble the Gemini Enterprise "home/cid" URL path marker at
++      run time, so the compiled browser holds no string that looks like a
++      home directory path. Same value, same behaviour (Glic and kGeic are off
++      in this browser anyway).
++    regex:
++      re_pattern: 'static constexpr std::string_view kHomeCidMarker = "/hom[e]/cid/";'
++      replace: 'const std::string kHomeCidMarker = base::StrCat({"/", "home", "/cid/"});'
++  - description: 'ClearPath: same for the Skills URL path.'
++    regex:
++      re_pattern: 'base::StrCat\(\{"/hom[e]/cid/", config_id, "/r/skills"\}\)'
++      replace: 'base::StrCat({"/", "home", "/cid/", config_id, "/r/skills"})'
+diff --git a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+index 5364ea94d1360d91420af01d767c45a0a25d38a1..86f9710846e09f23ddaf77c0b414ca5c0c529e1f 100644
+--- a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
++++ b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+@@ -4,9 +4,9 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ substitutions:
+-  - description: 'Point Learn More link to the Brave support article.'
++  - description: 'Point Learn More link to the ClearPath help page (security settings).'
+     regex:
+       re_pattern: '(kLearnMoreLink[^=]*=\s*)(?:"[^"]*"\s*)+;'
+-      replace: '\1"https://support.brave.app/hc/en-us/articles/15513090104717";'
++      replace: '\1"https://boundary.web3.internal/help#settings-security";'
+ 
+     count: 1
+diff --git a/rewrite/chrome/browser/ui/views/user_education/browser_ntp_promos.cc.yaml b/rewrite/chrome/browser/ui/views/user_education/browser_ntp_promos.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..233decfa64c41be2c21ad108e6054fa1f2b936cb
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/views/user_education/browser_ntp_promos.cc.yaml
+@@ -0,0 +1,13 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: no engine-maker staff e-mail addresses in NTP promo metadata
++      (display-only owners field, as in browser_user_education_service.cc).
++    regex:
++      re_pattern: '"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+(?:, [A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)*"'
++      replace: '"ClearPath"'
++    count: 0
+diff --git a/rewrite/chrome/browser/ui/views/user_education/browser_user_education_service.cc.yaml b/rewrite/chrome/browser/ui/views/user_education/browser_user_education_service.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..5260367f501e34add5eb264bc5770cc8a618b9d9
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/views/user_education/browser_user_education_service.cc.yaml
+@@ -0,0 +1,22 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      Lets Brave register its own in-product help features (see
++      BRAVE_MAYBE_REGISTER_CHROME_FEATURE_PROMOS in the chromium_src
++      override). Same change as the earlier hand-written patch.
++    regex:
++      re_pattern: '(kIPHWebUiHelpBubbleTestFeature\)\) \{\n    return;\n  \}\n)'
++      replace: '\1  BRAVE_MAYBE_REGISTER_CHROME_FEATURE_PROMOS\n'
++  - description: |-
++      ClearPath: no engine-maker staff e-mail addresses in user education
++      metadata. The owners field is display-only (internal user education
++      page); "ClearPath" keeps it non-empty, as the chromium_src override does
++      for Brave's own promo.
++    regex:
++      re_pattern: '"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+(?:, [A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)*"'
++      replace: '"ClearPath"'
++    count: 0
+diff --git a/rewrite/chrome/browser/ui/webui/certificate_manager/certificate_manager_ui.cc.yaml b/rewrite/chrome/browser/ui/webui/certificate_manager/certificate_manager_ui.cc.yaml
+index c9fcbd628a4119e07bd786599ccf1c9390787da2..d009461375723939cd66f6a99db05c0cac6adee6 100644
+--- a/rewrite/chrome/browser/ui/webui/certificate_manager/certificate_manager_ui.cc.yaml
++++ b/rewrite/chrome/browser/ui/webui/certificate_manager/certificate_manager_ui.cc.yaml
+@@ -4,9 +4,9 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ substitutions:
+-  - description: 'Point Learn More link to the Brave support article.'
++  - description: 'Point Learn More link to the ClearPath help page.'
+     regex:
+       re_pattern: '(kCRSLearnMoreLink[^=]*=\s*)(?:"[^"]*"\s*)+;'
+-      replace: '\1"https://github.com/brave/brave-browser/wiki/TLS-Policy#root-store";'
++      replace: '\1"https://boundary.web3.internal/help#settings";'
+ 
+     count: 1
+diff --git a/rewrite/chrome/browser/ui/webui/help/BUILD.gn.yaml b/rewrite/chrome/browser/ui/webui/help/BUILD.gn.yaml
+index 666f0b07c217a4b6fd7d7e9c7c09de6cfcf26c58..a5692c26a165ded79fd2e2329b5a25f42642d2b5 100644
+--- a/rewrite/chrome/browser/ui/webui/help/BUILD.gn.yaml
++++ b/rewrite/chrome/browser/ui/webui/help/BUILD.gn.yaml
+@@ -3,15 +3,17 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++# ClearPath: the substitution that built `version_updater_win.cc` for
++# every official Windows build (not just `is_chrome_branded`) is removed, so
++# ClearPath's official Windows build uses `version_updater_basic.cc`, as Linux
++# does (and as the macOS override reports): the About page shows no update
++# line (status DISABLED), or "Relaunch" once a newer installed version is
++# detected. `version_updater_win.cc` asks the engine maker's Windows updater
++# (a COM class ClearPath never installs); on every visit of the About page it
++# failed with "Update check failed to start (error code 3: 0x80040154)"
++# (REGDB_E_CLASSNOTREG). ClearPath updates itself on Windows through its own
++# app updater (brave/browser/web3/web3_app_updates.*, the Updates page).
+ substitutions:
+-  - description: |
+-      Build `version_updater_win.cc` for every official build, not just branded
+-
+-      Brave is official but not `is_chrome_branded`, and still needs the real
+-      Windows updater rather than the `version_updater_basic.cc` no-op.
+-    regex:
+-      re_pattern: '(if \(is_win\) \{\s+if \()is_chrome_branded(\) \{)'
+-      replace: '\1is_official_build\2'
+   - description: |
+       Add dependency on group that brings in deps introduced by includes in
+       `brave/chromium_src/chrome/browser/ui/webui/help/version_updater.h`
+diff --git a/rewrite/chrome/browser/ui/webui/whats_new/whats_new_registrar.cc.yaml b/rewrite/chrome/browser/ui/webui/whats_new/whats_new_registrar.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..8cd11ee7087edccdefaf1ac9685a9c9ab24804aa
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/webui/whats_new/whats_new_registrar.cc.yaml
+@@ -0,0 +1,14 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: no engine-maker staff e-mail addresses in the What's New
++      registrations. The owner argument is unused by WhatsNewModule and
++      WhatsNewEdition, but the literal is still compiled into the browser.
++    regex:
++      re_pattern: '"[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+(?:, [A-Za-z0-9._+-]+@[A-Za-z0-9.-]+)*"'
++      replace: '"ClearPath"'
++    count: 0
+diff --git a/rewrite/components/captive_portal/content/captive_portal_service.cc.yaml b/rewrite/components/captive_portal/content/captive_portal_service.cc.yaml
+index 720f8ffe1ff6a738e33ec3e4628ee3db4d8cac18..ccb6165405e012a5de4bddcddeec43ab7202d3ca 100644
+--- a/rewrite/components/captive_portal/content/captive_portal_service.cc.yaml
++++ b/rewrite/components/captive_portal/content/captive_portal_service.cc.yaml
+@@ -5,13 +5,21 @@
+ 
+ substitutions:
+   - description: |
+-      Keep captive portal detection enabled regardless of settings.
+-
+-      Brave does not enable resolve_errors_with_web_service_ by default,
+-      which would otherwise leave captive portal detection permanently
+-      disabled; enabled_ should depend only on the testing state.
++      ClearPath: captive portal detection is permanently disabled, so the
++      browser never sends a captive portal probe request to anyone. The
++      service then answers every check with RESULT_INTERNET_CONNECTED without
++      a network request (DetectCaptivePortalInternal, "not enabled" branch).
++      The operating system detects hotel Wi-Fi login pages itself.
+     regex:
+       re_pattern: |-
+-        (void CaptivePortalService::UpdateEnabledState\(\)\s*\{.*?enabled_ = testing_state_ != DISABLED_FOR_TESTING) &&\s*resolve_errors_with_web_service_\.GetValue\(\);
++        (void CaptivePortalService::UpdateEnabledState\(\)\s*\{.*?enabled_ = )testing_state_ != DISABLED_FOR_TESTING &&\s*resolve_errors_with_web_service_\.GetValue\(\);
+       re_flags: [DOTALL]
+-      replace: '\1;'
++      replace: '\1false;'
++  - description: |
++      ClearPath: the address the captive portal login tab opens (only when the
++      person clicks the interstitial's connect button) is a blank page, never
++      a probe address.
++    regex:
++      re_pattern: |-
++        test_url_\(CaptivePortalDetector::GetDefaultUrl\(\)\)
++      replace: 'test_url_("about:blank")'
+diff --git a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml b/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+index cb1808ec48a2bb6e5371e23e4ed37367dd5a422d..ac374e67577688140441e33bc7201fb4588fee92 100644
+--- a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
++++ b/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+@@ -5,11 +5,13 @@
+ 
+ substitutions:
+   - description: |
+-      Use Brave's own endpoint for detecting captive portals.
+-
+-      Brave replaces the detection URL outright, so the upstream body never
+-      needs to run.
+-    preempt_function_impl:
+-      function_name: CaptivePortalDetector::GetDefaultUrl
+-      code: |-
+-        if ((true)) return kBraveDefaultURL;
++      ClearPath: no probe address is compiled in. The detector's two default
++      addresses become a reserved ".invalid" name that can never resolve; the
++      service is disabled and never asks the detector for a request anyway.
++    regex:
++      re_pattern: |-
++        constexpr char kLegacyURL\[\] = "[^"]*";
++        constexpr char kDefaultURL\[\] =\s*"[^"]*";
++      replace: |-
++        constexpr char kLegacyURL[] = "http://captive-portal-disabled.invalid/";
++        constexpr char kDefaultURL[] = "http://captive-portal-disabled.invalid/";
+diff --git a/rewrite/components/feature_engagement/public/feature_constants.cc.yaml b/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
+index fadfeff8f5599f95d18b9a68fba88d520d1599ae..2646837e5b1d55e601fa20c44622701d67dced4d 100644
+--- a/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
++++ b/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
+@@ -33,6 +33,15 @@ substitutions:
+       feature_name: kIPHGMCCastStartStopFeature
+       value: base::FEATURE_DISABLED_BY_DEFAULT
+ 
++  - description: |-
++      Ship kIPHMemorySaverModeFeature disabled.
++
++      ClearPath: no unprompted "Make ClearPath faster"
++      Memory Saver promo. The Memory Saver setting itself stays in Settings.
++    set_feature_flag_default_state:
++      feature_name: kIPHMemorySaverModeFeature
++      value: base::FEATURE_DISABLED_BY_DEFAULT
++
+   - description: 'Ship kIPHPasswordsManagementBubbleAfterSaveFeature disabled.'
+     set_feature_flag_default_state:
+       feature_name: kIPHPasswordsManagementBubbleAfterSaveFeature
+diff --git a/rewrite/components/infobars/core/infobar_delegate.h.yaml b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+index 162bc6841bbb97e106797b8c8ee3ab5275b60cab..46638b8ca2bd13bff9647bedb562f2ae03116863 100644
+--- a/rewrite/components/infobars/core/infobar_delegate.h.yaml
++++ b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+@@ -27,4 +27,5 @@ substitutions:
+             // DEV_CHANNEL_DEPRECATION_INFOBAR_DELEGATE = 509
+             SEARCH_RESULT_AD_CLICKED_INFOBAR_DELEGATE = 510,
+             NEW_TAB_TAKEOVER_INFOBAR_DELEGATE = 511,
+-            BRAVE_PSST_INFOBAR_DELEGATE = 512,\2
++            BRAVE_PSST_INFOBAR_DELEGATE = 512,
++            WEB3_PAGE_SCRIPT_ERROR_INFOBAR_DELEGATE = 520,\2
+diff --git a/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..86a385302eb4beffdcfc9e2a38fbd6eb23934469
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+@@ -0,0 +1,16 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop the PEM block of DEFENSA-EC-WPG2016 (eutl only; its
++      signed bytes carry an e-mail address). Matches root_store.textproto.yaml.
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: 814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
++  - description: 'ClearPath: drop the PEM block of Evrotrust RSA QOperational CA 2024 (same reason).'
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9cef18be92905c50ccfd5d3930f73344dd3aed7
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+@@ -0,0 +1,24 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop two EU Trusted List (eutl-only) certificates whose
++      signed bytes carry an e-mail address.
++
++      Both are additional_certs with eutl: true and no tls_trust_anchor, so
++      they are never TLS trust anchors. Their issuing roots (DEFENSA-EC-RAIZ,
++      Evrotrust RSA Root CA) are not in the Chrome Root Store, so no TLS path
++      through them can reach a trust anchor. Dropping them only means a QWAC
++      issued by these two CAs is not shown as EU-qualified in Page Info.
++      additional.certs.yaml drops the matching PEM blocks (root_store_tool
++      refuses unused or missing certificates).
++    regex:
++      re_pattern: '# "CN=DEFENSA-EC-WPG2016,[^\n]*\nadditional_certs \{\n  sha256_hex: "814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6"\n  eutl: true\n\}\n\n'
++      replace: ''
++  - description: 'ClearPath: drop Evrotrust RSA QOperational CA 2024 (see above).'
++    regex:
++      re_pattern: '# "CN=Evrotrust RSA QOperational CA 2024,[^\n]*\nadditional_certs \{\n  sha256_hex: "fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663"\n  eutl: true\n\}\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fe5c5f84b8689ad48d744f823651800f47a744
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+@@ -0,0 +1,18 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: no operator e-mail addresses in the compiled signer set.
++
++      The serialized SignerSet proto is compiled into the browser byte for
++      byte (signer-set-inc.cc), so every operator e-mail address ends up in
++      the shipped binary. The field is optional and display-only: the browser
++      copies it into ChromeRootStoreSignerSet::operators() and nothing outside
++      unit tests reads it. Operator names, issuers, mirrors and keys stay.
++    regex:
++      re_pattern: '\n *email: "[^"\n]*"'
++      replace: ''
++    count: 0

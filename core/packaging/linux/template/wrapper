@@ -1,0 +1,16 @@
+#!/bin/sh
+# Launcher of @PRODUCT@.
+#
+# The browser keeps its data in its own folder (~/.config/@PKG@), which the
+# browser itself also uses when it is started without this script. It never
+# touches the profile of an installed Brave or Chrome, nor that of the other
+# local build: a build refuses to open a profile it did not write.
+#
+# This script must never add --no-sandbox or any other flag that weakens the
+# sandbox, and it adds no test switch: those are ignored outside a profile
+# made by the test harness anyway.
+HERE=/opt/@PKG@
+# Desktop identity: window class and desktop-entry name of this package.
+# (Not a security setting; the browser sets the same itself.)
+export CHROME_DESKTOP=@PKG@.desktop
+exec "$HERE/clearpath" --class=@PKG@ "$@"

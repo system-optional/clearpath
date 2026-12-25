@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 042/129] ClearPath: chromium_src/content
+
+---
+ .../browser/renderer_host/navigation_controller_impl.cc     | 3 ++-
+ .../content/browser/renderer_host/navigation_entry_impl.cc  | 6 +++---
+ chromium_src/content/public/common/url_constants.h          | 4 ++++
+ 3 files changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc b/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
+index e8911b29255f798f5a7e931e75eeb37816ba3086..eb234073926ebeaeb98b122437ebddba2041afcd 100644
+--- a/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
++++ b/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
+@@ -11,7 +11,8 @@ namespace {
+ // We want to rewrite brave -> chrome, but without setting the virtual url to
+ // brave
+ void MaybeRewriteVirtualURL(GURL* virtual_url) {
+-  if (virtual_url && virtual_url->SchemeIs(content::kBraveUIScheme)) {
++  if (virtual_url && (virtual_url->SchemeIs(content::kBraveUIScheme) ||
++                      virtual_url->SchemeIs(content::kClearPathUIScheme))) {
+     GURL::Replacements replacements;
+     replacements.SetSchemeStr(content::kChromeUIScheme);
+     *virtual_url = virtual_url->ReplaceComponents(replacements);
+diff --git a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+index 48eff15b5d2f77025d480a4f0490d1cfe8d57258..665bff2ba86849fdd4949044df0fb78ece098f90 100644
+--- a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
++++ b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+@@ -28,7 +28,7 @@ const std::u16string& NavigationEntryImpl::GetTitleForDisplay() const {
+   // "brave://host". Convert it for display.
+   if (title_.empty() && !cached_display_title_.empty()) {
+     static constexpr char16_t kChromePrefix[] = u"chrome://";
+-    static constexpr char16_t kBravePrefix[] = u"brave://";
++    static constexpr char16_t kBravePrefix[] = u"clearpath://";
+     if (cached_display_title_.starts_with(kChromePrefix)) {
+       cached_display_title_.replace(0, std::size(kChromePrefix) - 1,
+                                     kBravePrefix);
+@@ -39,8 +39,8 @@ const std::u16string& NavigationEntryImpl::GetTitleForDisplay() const {
+ 
+ // Virtual url should never be set to brave
+ void NavigationEntryImpl::SetVirtualURL(const GURL& url) {
+-  DCHECK(!url.SchemeIs(kBraveUIScheme))
+-      << "Virtual URL should not use brave:// scheme";
++  DCHECK(!url.SchemeIs(kBraveUIScheme) && !url.SchemeIs(kClearPathUIScheme))
++      << "Virtual URL should not use brave:// or clearpath:// scheme";
+   SetVirtualURL_ChromiumImpl(url);
+ }
+ 
+diff --git a/chromium_src/content/public/common/url_constants.h b/chromium_src/content/public/common/url_constants.h
+index fc9b7116f2f9e6506b1de71dc498e39067001a71..7c55e920ab6c10fd9a83b2e45c94928057e470ac 100644
+--- a/chromium_src/content/public/common/url_constants.h
++++ b/chromium_src/content/public/common/url_constants.h
+@@ -19,6 +19,10 @@ inline constexpr char kChromeUIScheme[] = "chrome";
+ 
+ namespace content {
+ inline constexpr char kBraveUIScheme[] = "brave";
++// The browser's own pages are shown
++// as clearpath://; clearpath:// and brave:// typed are both accepted and both
++// mean chrome:// (the same rewrite, the same WebUI checks).
++inline constexpr char kClearPathUIScheme[] = "clearpath";
+ }
+ 
+ #endif  // BRAVE_CHROMIUM_SRC_CONTENT_PUBLIC_COMMON_URL_CONSTANTS_H_

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=@PRODUCT@
+Comment=Web3-only browser. @BUILD_KIND@@NOT_A_RELEASE@
+Keywords=web3;sns;ens;dapp;
+Exec=/usr/bin/@PKG@ %U
+Terminal=false
+Icon=@PKG@
+Categories=Network;
+StartupWMClass=@PKG@

@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 025/129] ClearPath: browser/profiles
+
+---
+ browser/profiles/brave_profile_manager.cc | 37 +++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/browser/profiles/brave_profile_manager.cc b/browser/profiles/brave_profile_manager.cc
+index 4b1e9c7dbf6b10f41597827bed9d314511d17a14..b57aad71575d398a3254845e6de605b7b1098d33 100644
+--- a/browser/profiles/brave_profile_manager.cc
++++ b/browser/profiles/brave_profile_manager.cc
+@@ -5,6 +5,9 @@
+ 
+ #include "brave/browser/profiles/brave_profile_manager.h"
+ 
++#include "brave/browser/web3/web3_extension_advisory.h"
++#include "extensions/buildflags/buildflags.h"
++
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -40,10 +43,12 @@
+ #include "chrome/browser/ssl/https_first_mode_settings_tracker.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/common/pref_names.h"
++#include "components/autofill/core/common/autofill_prefs.h"
+ #include "components/bookmarks/common/bookmark_pref_names.h"
+ #include "components/gcm_driver/gcm_buildflags.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/signin/public/base/signin_pref_names.h"
++#include "build/build_config.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "net/base/features.h"
+ 
+@@ -219,6 +224,34 @@ void BraveProfileManager::InitProfileUserPrefs(Profile* profile) {
+ 
+   ProfileManager::InitProfileUserPrefs(profile);
+ 
++#if BUILDFLAG(IS_ANDROID)
++  // ClearPath: saved payment methods, addresses /
++  // contact info, the other "saved info" kinds and background play are removed
++  // on the phone, so they are off at every start, also when an older build had
++  // them switched on (their settings screens are gone too). Passwords are not
++  // touched.
++  if (PrefService* clearpath_prefs = profile->GetPrefs()) {
++    for (const char* removed :
++         {autofill::prefs::kAutofillCreditCardEnabled,
++          autofill::prefs::kAutofillPaymentCvcStorage,
++          autofill::prefs::kAutofillPaymentCardBenefits,
++          autofill::prefs::kAutofillProfileEnabled,
++          autofill::prefs::kAutofillAiIdentityEntitiesEnabled,
++          autofill::prefs::kAutofillAiShoppingEntitiesEnabled,
++          autofill::prefs::kAutofillAiTravelEntitiesEnabled,
++          // Autofill services: a third-party autofill service would bring
++          // address / card filling back, so it stays off (its row and screen
++          // are removed).
++          autofill::prefs::kAutofillUsingPlatformAutofill,
++          // Background play (its Media screen is removed).
++          kBackgroundVideoPlaybackEnabled}) {
++      if (clearpath_prefs->FindPreference(removed)) {
++        clearpath_prefs->SetBoolean(removed, false);
++      }
++    }
++  }
++#endif  // BUILDFLAG(IS_ANDROID)
++
+   brave::SetDefaultSearchVersion(profile, profile->IsNewProfile());
+   brave::SetDefaultThirdPartyCookieBlockValue(profile);
+   perf::MaybeEnableBraveFeaturesPrefsForPerfTesting(profile);
+@@ -245,6 +278,10 @@ void BraveProfileManager::DoFinalInitForServices(Profile* profile,
+   MigrateHttpsUpgradeSettings(profile);
+ 
+   ProfileManager::DoFinalInitForServices(profile, go_off_the_record);
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++  // ClearPath's extension advisory applies to every profile.
++  web3::Web3ExtensionAdvisory::Get()->AttachProfile(profile);
++#endif
+   // Mirror the upstream guard so Brave services aren't created for profiles
+   // that have keyed services disabled (System Profile).
+   if (!do_final_services_init_ ||

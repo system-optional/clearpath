@@ -1,0 +1,19 @@
+! ClearPath compatibility and policy exceptions.
+! One narrow exception per line, each with the reason and the evidence.
+! An exception here weakens blocking for everyone: never add a whole vendor,
+! never add a rule without a stated policy reason or a measured breakage.
+!
+! POLICY: error telemetry and payment
+! services are REPORTED on the Privacy & Trust page, not blocked by default.
+! EasyPrivacy stops these four hosts (measured). Other products of the same vendors are not affected.
+!
+! Sentry error reporting: the SDK files and the endpoint errors are sent to.
+! EasyPrivacy: ||sentry.io^$third-party  ||sentry-cdn.com^$third-party  /?sentry_key=
+@@||sentry.io^
+@@||sentry-cdn.com^
+! Stripe: fraud-signal and telemetry hosts used by Stripe.js during a payment.
+! EasyPrivacy: ||m.stripe.com^$third-party,domain=~stripe.network  ||r.stripe.com^$ping,script,xmlhttprequest
+@@||m.stripe.com^
+@@||r.stripe.com^
+!
+! WALLETS: no exception was needed.

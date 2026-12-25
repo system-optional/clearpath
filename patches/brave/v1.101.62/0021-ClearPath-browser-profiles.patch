@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 021/103] ClearPath: browser/profiles
+
+---
+ browser/profiles/brave_profile_manager.cc | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/browser/profiles/brave_profile_manager.cc b/browser/profiles/brave_profile_manager.cc
+index 4b1e9c7dbf6b10f41597827bed9d314511d17a14..81cfc02b7318df7a4cf7763b61b9b7b540f856d1 100644
+--- a/browser/profiles/brave_profile_manager.cc
++++ b/browser/profiles/brave_profile_manager.cc
+@@ -5,6 +5,9 @@
+ 
+ #include "brave/browser/profiles/brave_profile_manager.h"
+ 
++#include "brave/browser/web3/web3_extension_advisory.h"
++#include "extensions/buildflags/buildflags.h"
++
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -245,6 +248,10 @@ void BraveProfileManager::DoFinalInitForServices(Profile* profile,
+   MigrateHttpsUpgradeSettings(profile);
+ 
+   ProfileManager::DoFinalInitForServices(profile, go_off_the_record);
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++  // ClearPath's extension advisory applies to every profile.
++  web3::Web3ExtensionAdvisory::Get()->AttachProfile(profile);
++#endif
+   // Mirror the upstream guard so Brave services aren't created for profiles
+   // that have keyed services disabled (System Profile).
+   if (!do_final_services_init_ ||

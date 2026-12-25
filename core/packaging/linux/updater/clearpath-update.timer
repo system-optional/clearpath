@@ -1,0 +1,11 @@
+[Unit]
+Description=ClearPath updater: check for verified ClearPath updates (hourly, and after start-up)
+
+[Timer]
+OnBootSec=5min
+OnCalendar=hourly
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

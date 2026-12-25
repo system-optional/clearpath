@@ -1,0 +1,7 @@
+# ClearPath's own updater (clearpath-updater). It installs verified updates of ClearPath ONLY, from ClearPath's
+# signed channel; it does not use or change Ubuntu's update settings.
+# Automatic updates are OFF until you switch them on:  sudo clearpath-update on   (off again: sudo clearpath-update off).
+# AUTO_UPDATE=no also stops every check even while switched on (sudo clearpath-update rollback pauses them; sudo clearpath-update resume ends that).
+AUTO_UPDATE=yes
+# While ClearPath is running, a downloaded update waits for it to be closed, at most this many hours.
+MAX_DEFER_HOURS=24

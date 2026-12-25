@@ -1,0 +1,3436 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 115/129] ClearPath: components/web3_wallet_bridge
+
+---
+ components/web3_wallet_bridge/BUILD.gn        | 124 ++++
+ .../clearpath/wallet/MobileWalletSession.java | 631 ++++++++++++++++++
+ .../clearpath/wallet/MwaLocalTransport.java   | 358 ++++++++++
+ .../wallet/NativeWalletVerifier.java          |  53 ++
+ .../clearpath/wallet/PinnedMwaWallet.java     | 161 +++++
+ .../clearpath/wallet/WalletAppIdentity.java   |  63 ++
+ .../clearpath/wallet/WalletAppLauncher.java   | 121 ++++
+ .../wallet/WalletDocumentBridge.java          | 329 +++++++++
+ .../clearpath/wallet/WalletLinkPolicy.java    |  45 ++
+ .../clearpath/wallet/WalletNativeUi.java      | 196 ++++++
+ .../clearpath/wallet/WalletRequest.java       | 144 ++++
+ .../clearpath/wallet/WalletSdkLog.java        |  14 +
+ .../res/layout/clearpath_wallet_consent.xml   |  27 +
+ .../android/res/values/strings.xml            |  14 +
+ .../native/native_wallet_verifier_android.cc  |  74 ++
+ .../native/wallet_signature_verifier.cc       |  20 +
+ .../native/wallet_signature_verifier.h        |  31 +
+ .../native/wallet_transaction_verifier.cc     | 238 +++++++
+ .../public/mojom/mobile_wallet.mojom          |  79 +++
+ .../renderer/generate_wallet_script.py        |  27 +
+ .../renderer/mobile_wallet_provider.cc        | 270 ++++++++
+ .../renderer/mobile_wallet_provider.h         |  76 +++
+ .../renderer/wallet_standard.js               | 149 +++++
+ 23 files changed, 3244 insertions(+)
+ create mode 100644 components/web3_wallet_bridge/BUILD.gn
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MobileWalletSession.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MwaLocalTransport.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/NativeWalletVerifier.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/PinnedMwaWallet.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppIdentity.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppLauncher.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletDocumentBridge.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletLinkPolicy.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletNativeUi.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletRequest.java
+ create mode 100644 components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletSdkLog.java
+ create mode 100644 components/web3_wallet_bridge/android/res/layout/clearpath_wallet_consent.xml
+ create mode 100644 components/web3_wallet_bridge/android/res/values/strings.xml
+ create mode 100644 components/web3_wallet_bridge/native/native_wallet_verifier_android.cc
+ create mode 100644 components/web3_wallet_bridge/native/wallet_signature_verifier.cc
+ create mode 100644 components/web3_wallet_bridge/native/wallet_signature_verifier.h
+ create mode 100644 components/web3_wallet_bridge/native/wallet_transaction_verifier.cc
+ create mode 100644 components/web3_wallet_bridge/public/mojom/mobile_wallet.mojom
+ create mode 100644 components/web3_wallet_bridge/renderer/generate_wallet_script.py
+ create mode 100644 components/web3_wallet_bridge/renderer/mobile_wallet_provider.cc
+ create mode 100644 components/web3_wallet_bridge/renderer/mobile_wallet_provider.h
+ create mode 100644 components/web3_wallet_bridge/renderer/wallet_standard.js
+
+diff --git a/components/web3_wallet_bridge/BUILD.gn b/components/web3_wallet_bridge/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..69b4a4676b42a53159845c6cdb7d940d13c593dc
+--- /dev/null
++++ b/components/web3_wallet_bridge/BUILD.gn
+@@ -0,0 +1,124 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++assert(is_android)
++import("//build/config/android/rules.gni")
++import("//mojo/public/tools/bindings/mojom.gni")
++import("//third_party/jni_zero/jni_zero.gni")
++
++mojom("mojom") {
++  sources = [ "public/mojom/mobile_wallet.mojom" ]
++  generate_java = true
++}
++
++_wallet_java = "android/java/org/chromium/clearpath/wallet"
++
++android_resources("wallet_resources") {
++  sources = [
++    "android/res/layout/clearpath_wallet_consent.xml",
++    "android/res/values/strings.xml",
++  ]
++  custom_package = "org.chromium.clearpath.wallet"
++}
++
++android_library("sdk_logging_java") {
++  sources = [ "$_wallet_java/WalletSdkLog.java" ]
++}
++
++generate_jni("jni_headers") {
++  sources = [
++    "$_wallet_java/NativeWalletVerifier.java",
++    "$_wallet_java/WalletDocumentBridge.java",
++  ]
++}
++
++android_library("java") {
++  resources_package = "org.chromium.clearpath.wallet"
++  sources = [
++    "$_wallet_java/MobileWalletSession.java",
++    "$_wallet_java/MwaLocalTransport.java",
++    "$_wallet_java/NativeWalletVerifier.java",
++    "$_wallet_java/PinnedMwaWallet.java",
++    "$_wallet_java/WalletAppIdentity.java",
++    "$_wallet_java/WalletAppLauncher.java",
++    "$_wallet_java/WalletDocumentBridge.java",
++    "$_wallet_java/WalletLinkPolicy.java",
++    "$_wallet_java/WalletNativeUi.java",
++    "$_wallet_java/WalletRequest.java",
++  ]
++  srcjar_deps = [ ":jni_headers" ]
++  deps = [
++    ":wallet_resources",
++    "//brave/components/web3_ui:java",
++    "//base:base_java",
++    "//base:library_loader_java",
++    "//brave/third_party/android_deps/clearpath_mwa:clientlib_java",
++    "//brave/third_party/android_deps/clearpath_mwa:common_java",
++    "//build/android:build_java",
++    "//content/public/android:content_java",
++    "//third_party/jni_zero:jni_zero_java",
++    "//ui/android:ui_no_recycler_view_java",
++  ]
++}
++
++source_set("wallet_verifier") {
++  sources = [
++    "native/native_wallet_verifier_android.cc",
++    "native/wallet_signature_verifier.cc",
++    "native/wallet_signature_verifier.h",
++    "native/wallet_transaction_verifier.cc",
++  ]
++  deps = [
++    ":jni_headers",
++    "//base",
++    "//third_party/boringssl",
++  ]
++}
++
++action("wallet_standard_script") {
++  script = "renderer/generate_wallet_script.py"
++  inputs = [
++    "renderer/wallet_standard.js",
++    "//brave/app/theme/default_100_percent/brave/product_logo_32.png",
++  ]
++  outputs = [ "$target_gen_dir/renderer/wallet_standard_script.h" ]
++  args = [
++    "--script",
++    rebase_path(inputs[0], root_build_dir),
++    "--icon",
++    rebase_path(inputs[1], root_build_dir),
++    "--output",
++    rebase_path(outputs[0], root_build_dir),
++  ]
++}
++
++source_set("renderer") {
++  sources = [
++    "renderer/mobile_wallet_provider.cc",
++    "renderer/mobile_wallet_provider.h",
++  ]
++  deps = [
++    ":wallet_standard_script",
++    "//base",
++    "//third_party/blink/public:blink",
++    "//third_party/blink/public/common",
++  ]
++  public_deps = [
++    ":mojom",
++    "//content/public/common",
++    "//content/public/renderer",
++    "//gin",
++    "//mojo/public/cpp/bindings",
++    "//v8",
++  ]
++}
++
++# One focused entry point for the actual SDK/JNI/Mojo compiler and validators.
++# This does not build or sign an APK and is not a runtime acceptance test.
++group("compile_checks") {
++  testonly = true
++  deps = [
++    ":java",
++    ":mojom",
++    ":renderer",
++    ":wallet_verifier",
++  ]
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MobileWalletSession.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MobileWalletSession.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8609efee23fa3237515d6615c1e0497493508e42
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MobileWalletSession.java
+@@ -0,0 +1,631 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import java.net.URI;
++import java.util.Arrays;
++import java.util.HashMap;
++import java.util.Map;
++import java.util.Objects;
++
++/** Document-owned local MWA operations. Browser consent/origin validation precedes this boundary. */
++public final class MobileWalletSession implements AutoCloseable {
++    public interface Dispatcher extends WalletRequest.Scheduler {
++        // Always enqueue on the creating thread, even when invoked on that thread.
++        void post(Runnable task);
++    }
++    public interface Reply<T> {
++        void success(T value);
++        void failure(WalletRequest.Result reason);
++    }
++    public interface Transport extends AutoCloseable {
++        void open(Reply<Void> reply);
++        default void getCapabilities(Reply<Capabilities> reply) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++        }
++        void authorize(String origin, String chain, String token, Reply<Authorization> reply);
++        default void authorize(String origin, String chain, String token, byte[] expectedAccount,
++                Reply<Authorization> reply) {
++            authorize(origin, chain, token, reply);
++        }
++        void signMessage(byte[] message, byte[] publicKey, Reply<SignedMessage> reply);
++        default void signTransaction(byte[] transaction, Reply<SignedTransaction> reply) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++        }
++        default void signMessages(byte[][] messages, byte[] publicKey, Reply<SignedMessages> reply) {
++            if (messages.length != 1) { reply.failure(WalletRequest.Result.UNAVAILABLE); return; }
++            signMessage(messages[0], publicKey, new Reply<SignedMessage>() {
++                @Override public void success(SignedMessage value) {
++                    reply.success(new SignedMessages(new SignedMessage[] {value}));
++                }
++                @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++            });
++        }
++        default void signTransactions(byte[][] transactions, Reply<SignedTransactions> reply) {
++            if (transactions.length != 1) { reply.failure(WalletRequest.Result.UNAVAILABLE); return; }
++            signTransaction(transactions[0], new Reply<SignedTransaction>() {
++                @Override public void success(SignedTransaction value) {
++                    reply.success(new SignedTransactions(new byte[][] {value.transaction}));
++                }
++                @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++            });
++        }
++        @Override void close();
++    }
++    public interface Factory { Transport create(); }
++    /** Supplied by the browser's audited Ed25519 verifier. No signing keys enter the browser. */
++    public interface Verifier {
++        boolean verify(byte[] publicKey, byte[] message, byte[] signature);
++        default boolean canSignTransaction(byte[] publicKey, byte[] transaction) { return false; }
++        default boolean verifyTransaction(byte[] publicKey, byte[] requested, byte[] signed) {
++            return false;
++        }
++    }
++    public interface Listener {
++        void complete(WalletRequest.Result result, byte[] publicKey, byte[] signature);
++    }
++    public interface TransactionListener {
++        void complete(WalletRequest.Result result, byte[] publicKey, byte[] signedTransaction);
++    }
++    public interface BatchListener {
++        void complete(WalletRequest.Result result, byte[] publicKey, byte[][] signaturesOrTransactions);
++    }
++    public static final class Authorization {
++        private final String token;
++        private final byte[] publicKey;
++        private final int chains;
++        private final int features;
++        public Authorization(String token, byte[] publicKey) {
++            this(token, publicKey, 0, 3);
++        }
++        // Zero chains means the transport only established the requested chain
++        // (legacy/missing chain metadata), never permission for every network.
++        public Authorization(String token, byte[] publicKey, int chains, int features) {
++            if (chains < 0 || chains > 7 || features < 0 || features > 3) {
++                throw new IllegalArgumentException("Invalid account authorization");
++            }
++            this.token = Objects.requireNonNull(token);
++            this.publicKey = Objects.requireNonNull(publicKey).clone();
++            this.chains = chains;
++            this.features = features;
++        }
++    }
++    public static final class SignedMessage {
++        private final byte[] publicKey;
++        private final byte[] message;
++        private final byte[] signature;
++        public SignedMessage(byte[] publicKey, byte[] message, byte[] signature) {
++            this.publicKey = Objects.requireNonNull(publicKey).clone();
++            this.message = Objects.requireNonNull(message).clone();
++            this.signature = Objects.requireNonNull(signature).clone();
++        }
++    }
++    public static final class SignedTransaction {
++        private final byte[] transaction;
++        public SignedTransaction(byte[] transaction) {
++            this.transaction = Objects.requireNonNull(transaction).clone();
++        }
++    }
++    public static final class SignedMessages {
++        private final SignedMessage[] messages;
++        public SignedMessages(SignedMessage[] messages) {
++            this.messages = Objects.requireNonNull(messages).clone();
++        }
++    }
++    public static final class SignedTransactions {
++        private final byte[][] transactions;
++        public SignedTransactions(byte[][] transactions) {
++            this.transactions = copyRows(Objects.requireNonNull(transactions));
++        }
++    }
++    /** Immutable intersection of the selected wallet's capabilities and our verified formats. */
++    public static final class Capabilities {
++        public final boolean signMessages;
++        public final boolean legacyTransactions;
++        public final boolean versionZeroTransactions;
++        public final boolean versionOneTransactions;
++        public final int maxMessages;
++        public final int maxTransactions;
++        public Capabilities(boolean messages, boolean legacy, boolean versionZero, boolean versionOne) {
++            this(messages, legacy, versionZero, versionOne, MAX_BATCH_ITEMS, MAX_BATCH_ITEMS);
++        }
++        public Capabilities(boolean messages, boolean legacy, boolean versionZero, boolean versionOne,
++                int maxMessages, int maxTransactions) {
++            if (maxMessages < 1 || maxMessages > MAX_BATCH_ITEMS
++                    || maxTransactions < 1 || maxTransactions > MAX_BATCH_ITEMS) {
++                throw new IllegalArgumentException("Invalid wallet request limits");
++            }
++            signMessages = messages;
++            legacyTransactions = legacy;
++            versionZeroTransactions = versionZero;
++            versionOneTransactions = versionOne;
++            this.maxMessages = maxMessages;
++            this.maxTransactions = maxTransactions;
++        }
++        // Called only after native structural/signer preflight. This bounded
++        // format discriminator is not a transaction parser or trust decision.
++        public boolean supportsTransaction(byte[] transaction) {
++            if (transaction == null || transaction.length == 0) return false;
++            if ((transaction[0] & 0xff) == 0x81) return versionOneTransactions;
++            int signatures = transaction[0] & 0xff;
++            if (signatures == 0 || signatures > 127) return false;
++            int message = 1 + signatures * 64;
++            if (message >= transaction.length) return false;
++            int header = transaction[message] & 0xff;
++            if (header == 0x80) return versionZeroTransactions;
++            return header < 0x80 && legacyTransactions;
++        }
++    }
++    private static final int MAX_MESSAGE_BYTES = 64 * 1024;
++    private static final int MAX_TRANSACTION_BYTES = 4096;
++    public static final int MAX_BATCH_ITEMS = 16;
++    public static final int MAX_BATCH_BYTES = 256 * 1024;
++    private final Thread mOwner = Thread.currentThread();
++    private final Dispatcher mDispatcher;
++    private final Factory mFactory;
++    private final Verifier mVerifier;
++    private final WalletRequest mRequests;
++    private final String mOrigin;
++    private final String mChain;
++    private Operation mPending;
++    private boolean mClosed;
++    private final Map<String, String> mTokens = new HashMap<>();
++    private byte[] mAccount;
++    private Capabilities mCapabilities;
++    private int mAuthorizedChains;
++
++    private static final class Operation {
++        final WalletRequest.Kind kind;
++        final byte[] message;
++        final Listener listener;
++        boolean transaction;
++        Transport transport;
++        long id;
++        long deadline;
++        byte[] publicKey;
++        byte[] signature;
++        byte[] signedTransaction;
++        Capabilities capabilities;
++        String chain;
++        Batch batch;
++        Operation(WalletRequest.Kind kind, byte[] message, Listener listener) {
++            this.kind = kind;
++            this.message = message == null ? null : message.clone();
++            this.listener = Objects.requireNonNull(listener);
++        }
++    }
++    private static final class Batch {
++        final byte[][] approved;
++        byte[][] signed;
++        Batch(byte[][] approved) { this.approved = copyRows(approved); }
++    }
++
++    private static byte[][] copyRows(byte[][] rows) {
++        byte[][] result = new byte[rows.length][];
++        for (int index = 0; index < rows.length; ++index) {
++            result[index] = rows[index] == null ? null : rows[index].clone();
++        }
++        return result;
++    }
++
++    private static boolean validChain(String chain) {
++        return "solana:mainnet".equals(chain) || "solana:devnet".equals(chain)
++                || "solana:testnet".equals(chain);
++    }
++
++    static int chainBit(String chain) {
++        if ("solana:mainnet".equals(chain)) return 1;
++        if ("solana:devnet".equals(chain)) return 2;
++        if ("solana:testnet".equals(chain)) return 4;
++        return 0;
++    }
++
++    public MobileWalletSession(String browserVerifiedOrigin, String chain, Dispatcher dispatcher,
++            Factory factory, Verifier verifier) {
++        URI uri = URI.create(browserVerifiedOrigin);
++        if (!"https".equals(uri.getScheme()) || uri.getHost() == null
++                || uri.getRawUserInfo() != null || uri.getRawQuery() != null
++                || uri.getRawFragment() != null || !uri.getRawPath().isEmpty()
++                || uri.getPort() < -1 || uri.getPort() > 65535) {
++            throw new IllegalArgumentException("Expected a browser-verified HTTPS origin");
++        }
++        if (!validChain(chain)) {
++            throw new IllegalArgumentException("Unsupported Solana chain");
++        }
++        mOrigin = browserVerifiedOrigin;
++        mChain = chain;
++        mDispatcher = Objects.requireNonNull(dispatcher);
++        mFactory = Objects.requireNonNull(factory);
++        mVerifier = Objects.requireNonNull(verifier);
++        mRequests = new WalletRequest(dispatcher);
++    }
++
++    public void connect(boolean userActivated, boolean browserConsent, Listener listener) {
++        connectOnChain(mChain, userActivated, browserConsent, listener);
++    }
++
++    public void connectOnChain(String chain, boolean userActivated, boolean browserConsent, Listener listener) {
++        checkThread();
++        if (!userActivated || !browserConsent) {
++            listener.complete(WalletRequest.Result.REJECTED, null, null);
++            return;
++        }
++        if (!validChain(chain)) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        Operation op = new Operation(WalletRequest.Kind.CONNECT, null, listener);
++        op.chain = chain;
++        begin(op);
++    }
++
++    public void signMessage(byte[] message, byte[] requestedAccount, boolean userActivated,
++            boolean browserConsent, Listener listener) {
++        checkThread();
++        if (!userActivated || !browserConsent || mAccount == null
++                || !Arrays.equals(mAccount, requestedAccount)) {
++            listener.complete(WalletRequest.Result.REJECTED, null, null);
++            return;
++        }
++        if (message == null || message.length == 0 || message.length > MAX_MESSAGE_BYTES) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        begin(new Operation(WalletRequest.Kind.SIGN, message, listener));
++    }
++
++    public void signTransaction(byte[] transaction, byte[] requestedAccount, boolean userActivated,
++            boolean browserConsent, TransactionListener listener) {
++        checkThread();
++        if (!userActivated || !browserConsent || mAccount == null
++                || !Arrays.equals(mAccount, requestedAccount)) {
++            listener.complete(WalletRequest.Result.REJECTED, null, null);
++            return;
++        }
++        if (transaction == null || transaction.length == 0
++                || transaction.length > MAX_TRANSACTION_BYTES) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        byte[] approved = transaction.clone();
++        try {
++            if (!mVerifier.canSignTransaction(mAccount.clone(), approved)) {
++                listener.complete(WalletRequest.Result.FAILED, null, null);
++                return;
++            }
++        } catch (RuntimeException error) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        Operation op = new Operation(WalletRequest.Kind.SIGN, approved,
++                (result, account, signed) -> listener.complete(result, account, signed));
++        op.transaction = true;
++        begin(op);
++    }
++
++    public void signMessages(byte[][] messages, byte[] account, String chain, boolean userActivated,
++            boolean browserConsent, BatchListener listener) {
++        beginBatch(messages, account, chain, false, userActivated, browserConsent, listener);
++    }
++
++    public void signTransactions(byte[][] transactions, byte[] account, String chain, boolean userActivated,
++            boolean browserConsent, BatchListener listener) {
++        beginBatch(transactions, account, chain, true, userActivated, browserConsent, listener);
++    }
++
++    private void beginBatch(byte[][] payloads, byte[] account, String chain, boolean transaction,
++            boolean userActivated, boolean browserConsent, BatchListener listener) {
++        checkThread();
++        if (!userActivated || !browserConsent || mAccount == null || !Arrays.equals(account, mAccount)) {
++            listener.complete(WalletRequest.Result.REJECTED, null, null);
++            return;
++        }
++        byte[][] approved = validChain(chain) ? boundedPayloads(payloads, transaction) : null;
++        if (approved == null) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        try {
++            if (transaction) {
++                for (byte[] payload : approved) {
++                    if (!mVerifier.canSignTransaction(mAccount.clone(), payload)) {
++                        listener.complete(WalletRequest.Result.FAILED, null, null);
++                        return;
++                    }
++                }
++            }
++        } catch (RuntimeException error) {
++            listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        Batch batch = new Batch(approved);
++        Operation op = new Operation(WalletRequest.Kind.SIGN, null,
++                (result, key, ignored) -> listener.complete(result, key,
++                        result == WalletRequest.Result.SIGNED ? copyRows(batch.signed) : null));
++        op.chain = chain;
++        op.transaction = transaction;
++        op.batch = batch;
++        begin(op);
++    }
++
++    private static byte[][] boundedPayloads(byte[][] payloads, boolean transaction) {
++        if (payloads == null || payloads.length == 0 || payloads.length > MAX_BATCH_ITEMS) return null;
++        byte[][] copied = new byte[payloads.length][];
++        int total = 0;
++        for (int index = 0; index < payloads.length; ++index) {
++            byte[] payload = payloads[index];
++            if (payload == null || payload.length == 0
++                    || payload.length > (transaction ? MAX_TRANSACTION_BYTES : MAX_MESSAGE_BYTES)) return null;
++            total += payload.length;
++            if (total > MAX_BATCH_BYTES) return null;
++            copied[index] = payload.clone();
++        }
++        return copied;
++    }
++
++    private void signBatch(Operation op) {
++        try {
++            if (op.transaction) {
++                op.transport.signTransactions(copyRows(op.batch.approved), reply(op, response -> {
++                    if (response == null || response.transactions.length != op.batch.approved.length) {
++                        finish(op, WalletRequest.Result.FAILED);
++                        return;
++                    }
++                    for (int index = 0; index < response.transactions.length; ++index) {
++                        byte[] signed = response.transactions[index];
++                        if (signed == null || signed.length != op.batch.approved[index].length
++                                || !mVerifier.verifyTransaction(op.publicKey, op.batch.approved[index], signed)) {
++                            finish(op, WalletRequest.Result.FAILED);
++                            return;
++                        }
++                    }
++                    op.batch.signed = copyRows(response.transactions);
++                    finish(op, WalletRequest.Result.SIGNED);
++                }));
++            } else {
++                op.transport.signMessages(copyRows(op.batch.approved), op.publicKey.clone(), reply(op, response -> {
++                    if (response == null || response.messages.length != op.batch.approved.length) {
++                        finish(op, WalletRequest.Result.FAILED);
++                        return;
++                    }
++                    byte[][] signatures = new byte[response.messages.length][];
++                    for (int index = 0; index < response.messages.length; ++index) {
++                        SignedMessage signed = response.messages[index];
++                        if (signed == null || !Arrays.equals(signed.publicKey, op.publicKey)
++                                || !Arrays.equals(signed.message, op.batch.approved[index])
++                                || signed.signature.length != 64
++                                || !mVerifier.verify(op.publicKey, op.batch.approved[index], signed.signature)) {
++                            finish(op, WalletRequest.Result.FAILED);
++                            return;
++                        }
++                        signatures[index] = signed.signature.clone();
++                    }
++                    op.batch.signed = signatures;
++                    finish(op, WalletRequest.Result.SIGNED);
++                }));
++            }
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private void begin(Operation op) {
++        if (mClosed || mPending != null) {
++            op.listener.complete(WalletRequest.Result.FAILED, null, null);
++            return;
++        }
++        if (op.chain == null) op.chain = mChain;
++        mPending = op;
++        op.deadline = mDispatcher.nowMillis() + 120_000;
++        op.id = mRequests.begin(op.kind, () -> release(op), result -> {
++            if (result != WalletRequest.Result.CONNECTED && result != WalletRequest.Result.SIGNED) {
++                clearAuthorization();
++                op.publicKey = null;
++                op.signature = null;
++                op.signedTransaction = null;
++            }
++            op.listener.complete(result, op.publicKey,
++                    op.transaction ? op.signedTransaction : op.signature);
++        });
++        // Timer setup can fail and synchronously finish or replace this request.
++        if (mPending != op || mClosed) return;
++        try {
++            op.transport = Objects.requireNonNull(mFactory.create());
++            // Document destruction can also occur while the factory is creating
++            // its transport, before release() can see the returned resource.
++            if (mPending != op || mClosed) {
++                op.transport.close();
++                return;
++            }
++            op.transport.open(reply(op, ignored -> capabilities(op)));
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private void capabilities(Operation op) {
++        try {
++            op.transport.getCapabilities(reply(op, value -> {
++                if (value == null) {
++                    finish(op, WalletRequest.Result.FAILED);
++                    return;
++                }
++                if (op.batch != null) {
++                    if (op.batch.approved.length > (op.transaction ? value.maxTransactions : value.maxMessages)) {
++                        finish(op, WalletRequest.Result.UNAVAILABLE);
++                        return;
++                    }
++                    for (byte[] payload : op.batch.approved) {
++                        if (op.transaction ? !value.supportsTransaction(payload) : !value.signMessages) {
++                            finish(op, WalletRequest.Result.UNAVAILABLE);
++                            return;
++                        }
++                    }
++                }
++                if (op.kind == WalletRequest.Kind.SIGN
++                        && op.batch == null
++                        && (op.transaction ? !value.supportsTransaction(op.message) : !value.signMessages)) {
++                    finish(op, WalletRequest.Result.UNAVAILABLE);
++                    return;
++                }
++                op.capabilities = value;
++                authorize(op);
++            }));
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private void authorize(Operation op) {
++        try {
++            op.transport.authorize(mOrigin, op.chain, mTokens.get(op.chain),
++                    op.kind == WalletRequest.Kind.SIGN ? mAccount.clone() : null, reply(op, authorization -> {
++                if (authorization == null || authorization.token.isEmpty()
++                        || authorization.token.length() > 8192 || authorization.publicKey.length != 32
++                        || (op.kind == WalletRequest.Kind.SIGN
++                                && !Arrays.equals(mAccount, authorization.publicKey))) {
++                    finish(op, WalletRequest.Result.FAILED);
++                    return;
++                }
++                final int chains = authorization.chains == 0 ? chainBit(op.chain) : authorization.chains;
++                if ((chains & chainBit(op.chain)) == 0) {
++                    finish(op, WalletRequest.Result.REJECTED);
++                    return;
++                }
++                Capabilities negotiated = op.capabilities;
++                op.capabilities = new Capabilities(
++                        negotiated.signMessages && (authorization.features & 1) != 0,
++                        negotiated.legacyTransactions && (authorization.features & 2) != 0,
++                        negotiated.versionZeroTransactions && (authorization.features & 2) != 0,
++                        negotiated.versionOneTransactions && (authorization.features & 2) != 0,
++                        negotiated.maxMessages, negotiated.maxTransactions);
++                // Recheck after authorize: account-specific grants can be narrower
++                // than get_capabilities, including on every reauthorization.
++                if (op.kind == WalletRequest.Kind.SIGN) {
++                    byte[][] approved = op.batch == null ? new byte[][] {op.message} : op.batch.approved;
++                    for (byte[] payload : approved) {
++                        if (op.transaction ? !op.capabilities.supportsTransaction(payload)
++                                           : !op.capabilities.signMessages) {
++                            finish(op, WalletRequest.Result.REJECTED);
++                            return;
++                        }
++                    }
++                }
++                mAuthorizedChains = chains;
++                mTokens.put(op.chain, authorization.token);
++                mAccount = authorization.publicKey.clone();
++                mCapabilities = op.capabilities;
++                op.publicKey = mAccount.clone();
++                if (op.kind == WalletRequest.Kind.CONNECT) {
++                    finish(op, WalletRequest.Result.CONNECTED);
++                } else {
++                    sign(op);
++                }
++            }));
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private void sign(Operation op) {
++        if (op.batch != null) {
++            signBatch(op);
++            return;
++        }
++        if (op.transaction) {
++            signTransaction(op);
++            return;
++        }
++        try {
++            op.transport.signMessage(op.message.clone(), op.publicKey.clone(), reply(op, signed -> {
++                if (signed == null || !Arrays.equals(signed.message, op.message)
++                        || !Arrays.equals(signed.publicKey, op.publicKey) || signed.signature.length != 64
++                        || !mVerifier.verify(op.publicKey, op.message, signed.signature)) {
++                    finish(op, WalletRequest.Result.FAILED);
++                    return;
++                }
++                op.signature = signed.signature.clone();
++                finish(op, WalletRequest.Result.SIGNED);
++            }));
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private void signTransaction(Operation op) {
++        try {
++            op.transport.signTransaction(op.message.clone(), reply(op, signed -> {
++                if (signed == null || signed.transaction.length != op.message.length
++                        || !mVerifier.verifyTransaction(
++                                op.publicKey, op.message, signed.transaction)) {
++                    finish(op, WalletRequest.Result.FAILED);
++                    return;
++                }
++                op.signedTransaction = signed.transaction.clone();
++                finish(op, WalletRequest.Result.SIGNED);
++            }));
++        } catch (RuntimeException error) {
++            finish(op, WalletRequest.Result.FAILED);
++        }
++    }
++
++    private interface Success<T> { void run(T value); }
++    private <T> Reply<T> reply(Operation op, Success<T> success) {
++        // A misbehaving transport cannot advance a protocol phase twice.
++        java.util.concurrent.atomic.AtomicBoolean completed = new java.util.concurrent.atomic.AtomicBoolean();
++        return new Reply<T>() {
++            @Override public void success(T value) {
++                if (!completed.compareAndSet(false, true)) return;
++                mDispatcher.post(() -> {
++                    if (mPending != op || mClosed) return;
++                    if (mDispatcher.nowMillis() >= op.deadline) {
++                        finish(op, WalletRequest.Result.TIMED_OUT);
++                        return;
++                    }
++                    try { success.run(value); }
++                    catch (RuntimeException error) { finish(op, WalletRequest.Result.FAILED); }
++                });
++            }
++            @Override public void failure(WalletRequest.Result reason) {
++                if (!completed.compareAndSet(false, true)) return;
++                mDispatcher.post(() -> {
++                    if (mPending != op || mClosed) return;
++                    if (reason == null || reason == WalletRequest.Result.CONNECTED
++                            || reason == WalletRequest.Result.SIGNED) reasonInvalid();
++                    else finish(op, reason);
++                });
++            }
++            private void reasonInvalid() { finish(op, WalletRequest.Result.FAILED); }
++        };
++    }
++
++    private void finish(Operation op, WalletRequest.Result result) {
++        if (mPending == op) mRequests.finish(op.id, result);
++    }
++    private void release(Operation op) {
++        // Invalidate before close: the SDK may synchronously finish a cancelled future.
++        mPending = null;
++        if (op.transport != null) op.transport.close();
++    }
++    private void clearAuthorization() {
++        mTokens.clear();
++        mCapabilities = null;
++        mAuthorizedChains = 0;
++        if (mAccount != null) Arrays.fill(mAccount, (byte) 0);
++        mAccount = null;
++    }
++    /** Browser provider uses this after connection; null after cancellation/failure/disconnect. */
++    public int authorizedChains() { checkThread(); return mAuthorizedChains; }
++    public Capabilities capabilities() { checkThread(); return mCapabilities; }
++    public void onBrowserPaused() { checkThread(); mRequests.onBrowserPaused(); }
++    public void onBrowserResumed() { checkThread(); mRequests.onBrowserResumed(); }
++    /** Navigation, tab loss, renderer loss and Incognito teardown destroy this document's session. */
++    @Override public void close() {
++        checkThread();
++        mClosed = true;
++        clearAuthorization();
++        mRequests.close();
++    }
++    private void checkThread() {
++        if (Thread.currentThread() != mOwner) throw new IllegalStateException("Wrong wallet owner thread");
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MwaLocalTransport.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MwaLocalTransport.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..42674229f989e437bc7a401ee6e2c647054d3184
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/MwaLocalTransport.java
+@@ -0,0 +1,358 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import android.content.Intent;
++import android.net.Uri;
++
++import com.solana.mobilewalletadapter.clientlib.protocol.JsonRpc20Client.JsonRpc20RemoteException;
++import com.solana.mobilewalletadapter.clientlib.protocol.MobileWalletAdapterClient;
++import com.solana.mobilewalletadapter.clientlib.scenario.LocalAssociationIntentCreator;
++import com.solana.mobilewalletadapter.clientlib.scenario.LocalAssociationScenario;
++import com.solana.mobilewalletadapter.common.ProtocolContract;
++import com.solana.mobilewalletadapter.common.protocol.SessionProperties;
++import com.solana.mobilewalletadapter.common.util.NotifyOnCompleteFuture;
++
++import java.io.IOException;
++import java.util.Arrays;
++import java.util.Objects;
++import java.util.concurrent.CancellationException;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/** The pinned Java MWA client; only local associations, no remote endpoint or relay. */
++public final class MwaLocalTransport implements MobileWalletSession.Transport {
++    /** Browser-owned foreground Activity launcher; false means no installed compatible app. */
++    public interface Launcher {
++        boolean launch(Intent association);
++        // Rechecked on the browser owner thread before any authorization token
++        // or signing request is sent. Unpinned launchers fail closed.
++        default boolean isSameWallet() { return false; }
++    }
++
++    @Override public void getCapabilities(MobileWalletSession.Reply<MobileWalletSession.Capabilities> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        try {
++            observe(mClient.getCapabilities(),
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.GetCapabilitiesResult>() {
++                        @Override public void success(MobileWalletAdapterClient.GetCapabilitiesResult value) {
++                            if (value == null || value.supportedOptionalFeatures == null
++                                    || value.supportedTransactionVersions == null
++                                    || value.maxTransactionsPerSigningRequest < 0
++                                    || value.maxMessagesPerSigningRequest < 0) {
++                                reply.failure(WalletRequest.Result.FAILED);
++                                return;
++                            }
++                            boolean legacyProtocol = mScenario.getSession().getSessionProperties().protocolVersion
++                                    == SessionProperties.ProtocolVersion.LEGACY;
++                            // sign_messages is mandatory in MWA 1.x/2.0 and need
++                            // not appear in the optional feature list.
++                            boolean messages = true;
++                            boolean transactions = legacyProtocol || Arrays.asList(value.supportedOptionalFeatures)
++                                    .contains(ProtocolContract.FEATURE_ID_SIGN_TRANSACTIONS);
++                            boolean legacy = false;
++                            boolean zero = false;
++                            boolean one = false;
++                            for (Object version : value.supportedTransactionVersions) {
++                                if ("legacy".equals(version)) legacy = true;
++                                if (version instanceof Integer) {
++                                    if (((Integer) version) == 0) zero = true;
++                                    if (((Integer) version) == 1) one = true;
++                                }
++                            }
++                            reply.success(new MobileWalletSession.Capabilities(messages,
++                                    transactions && legacy, transactions && zero, transactions && one,
++                                    boundedLimit(value.maxMessagesPerSigningRequest),
++                                    boundedLimit(value.maxTransactionsPerSigningRequest)));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) {
++            reply.failure(WalletRequest.Result.FAILED);
++        }
++    }
++    private final Launcher mLauncher;
++    private final LocalAssociationScenario mScenario;
++    private final AtomicBoolean mClosed = new AtomicBoolean();
++    private volatile MobileWalletAdapterClient mClient;
++    private boolean mStarted;
++
++    public MwaLocalTransport(Launcher launcher) {
++        mLauncher = Objects.requireNonNull(launcher);
++        // RPC replies are bounded independently of the document's overall deadline.
++        mScenario = new LocalAssociationScenario(60_000);
++    }
++
++    @Override public void open(MobileWalletSession.Reply<Void> reply) {
++        if (mStarted || mClosed.get()) throw new IllegalStateException("Association already used");
++        mStarted = true;
++        // A null endpoint prevents wallet-controlled HTTPS prefixes and browser fallback.
++        Intent intent = LocalAssociationIntentCreator.createAssociationIntent(
++                null, mScenario.getPort(), mScenario.getSession());
++        if (!mLauncher.launch(intent)) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        observe(mScenario.start(), new MobileWalletSession.Reply<MobileWalletAdapterClient>() {
++            @Override public void success(MobileWalletAdapterClient client) {
++                mClient = client;
++                reply.success(null);
++            }
++            @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++        });
++    }
++
++    @SuppressWarnings({"deprecation", "removal"}) // Actual negotiated legacy cluster API.
++    @Override public void authorize(String origin, String chain, String token,
++            MobileWalletSession.Reply<MobileWalletSession.Authorization> reply) {
++        authorize(origin, chain, token, null, reply);
++    }
++
++    @SuppressWarnings({"deprecation", "removal"}) // Actual negotiated legacy cluster API.
++    @Override public void authorize(String origin, String chain, String token, byte[] expectedAccount,
++            MobileWalletSession.Reply<MobileWalletSession.Authorization> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        Uri identity = Uri.parse(origin);
++        try {
++            NotifyOnCompleteFuture<MobileWalletAdapterClient.AuthorizationResult> authorization;
++            if (mScenario.getSession().getSessionProperties().protocolVersion
++                    == SessionProperties.ProtocolVersion.LEGACY) {
++                if (token != null) {
++                    authorization = mClient.reauthorize(identity, null, origin, token);
++                } else {
++                    String cluster;
++                    switch (chain) {
++                        case "solana:mainnet": cluster = "mainnet-beta"; break;
++                        case "solana:devnet": cluster = "devnet"; break;
++                        case "solana:testnet": cluster = "testnet"; break;
++                        default: throw new IllegalArgumentException("Unsupported chain");
++                    }
++                    authorization = mClient.authorize(identity, null, origin, cluster);
++                }
++            } else {
++                authorization = mClient.authorize(identity, null, origin, chain, token, null, null, null);
++            }
++            observe(authorization,
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.AuthorizationResult>() {
++                        @Override public void success(MobileWalletAdapterClient.AuthorizationResult value) {
++                            if (value == null || value.accounts == null || value.accounts.length == 0
++                                    || value.accounts.length > 64) {
++                                reply.failure(WalletRequest.Result.FAILED);
++                                return;
++                            }
++                            byte[] selected = null;
++                            int selectedChains = 0;
++                            int selectedFeatures = 0;
++                            for (MobileWalletAdapterClient.AuthorizationResult.AuthorizedAccount account : value.accounts) {
++                                if (account == null || account.publicKey == null || account.publicKey.length != 32) {
++                                    reply.failure(WalletRequest.Result.FAILED);
++                                    return;
++                                }
++                                if ((account.chains == null || Arrays.asList(account.chains).contains(chain))
++                                        && (expectedAccount == null || Arrays.equals(expectedAccount, account.publicKey))
++                                        && selected == null) {
++                                    if ((account.chains != null && account.chains.length > 64)
++                                            || (account.features != null && account.features.length > 64)) {
++                                        reply.failure(WalletRequest.Result.FAILED); return;
++                                    }
++                                    int chains = 0;
++                                    if (account.chains != null) for (String id : account.chains) {
++                                        if (id == null || id.length() > 128) {
++                                            reply.failure(WalletRequest.Result.FAILED); return;
++                                        }
++                                        chains |= MobileWalletSession.chainBit(id);
++                                    }
++                                    int features = account.features == null ? 3 : 0;
++                                    if (account.features != null) for (String id : account.features) {
++                                        if (id == null || id.length() > 128) {
++                                            reply.failure(WalletRequest.Result.FAILED); return;
++                                        }
++                                        if ("solana:signMessages".equals(id)) features |= 1;
++                                        if ("solana:signTransactions".equals(id)) features |= 2;
++                                    }
++                                    selected = account.publicKey;
++                                    selectedChains = chains;
++                                    selectedFeatures = features;
++                                }
++                            }
++                            if (selected == null) { reply.failure(WalletRequest.Result.REJECTED); return; }
++                            reply.success(new MobileWalletSession.Authorization(
++                                    value.authToken, selected, selectedChains, selectedFeatures));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) {
++            reply.failure(WalletRequest.Result.FAILED);
++        }
++    }
++
++    @Override public void signMessage(byte[] message, byte[] publicKey,
++            MobileWalletSession.Reply<MobileWalletSession.SignedMessage> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        try {
++            observe(mClient.signMessagesDetached(new byte[][] {message}, new byte[][] {publicKey}),
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.SignMessagesResult>() {
++                        @Override public void success(MobileWalletAdapterClient.SignMessagesResult value) {
++                            if (value == null || value.messages == null || value.messages.length != 1) {
++                                reply.failure(WalletRequest.Result.FAILED);
++                                return;
++                            }
++                            MobileWalletAdapterClient.SignMessagesResult.SignedMessage signed = value.messages[0];
++                            if (signed == null || signed.addresses == null || signed.addresses.length != 1
++                                    || signed.signatures == null || signed.signatures.length != 1
++                                    || signed.message == null || signed.addresses[0] == null
++                                    || signed.signatures[0] == null || signed.addresses[0].length != 32
++                                    || signed.signatures[0].length != 64 || signed.message.length != message.length) {
++                                reply.failure(WalletRequest.Result.FAILED);
++                                return;
++                            }
++                            reply.success(new MobileWalletSession.SignedMessage(
++                                    signed.addresses[0], signed.message, signed.signatures[0]));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) {
++            reply.failure(WalletRequest.Result.FAILED);
++        }
++    }
++
++    @SuppressWarnings({"deprecation", "removal"}) // Optional sign_transactions RPC in pinned MWA.
++    @Override public void signTransaction(byte[] transaction,
++            MobileWalletSession.Reply<MobileWalletSession.SignedTransaction> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) {
++            reply.failure(WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        try {
++            observe(mClient.signTransactions(new byte[][] {transaction}),
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.SignPayloadsResult>() {
++                        @Override public void success(MobileWalletAdapterClient.SignPayloadsResult value) {
++                            if (value == null || value.signedPayloads == null
++                                    || value.signedPayloads.length != 1 || value.signedPayloads[0] == null
++                                    || value.signedPayloads[0].length != transaction.length) {
++                                reply.failure(WalletRequest.Result.FAILED);
++                                return;
++                            }
++                            reply.success(new MobileWalletSession.SignedTransaction(value.signedPayloads[0]));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) {
++            reply.failure(WalletRequest.Result.FAILED);
++        }
++    }
++
++    @Override public void signMessages(byte[][] messages, byte[] publicKey,
++            MobileWalletSession.Reply<MobileWalletSession.SignedMessages> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) { reply.failure(WalletRequest.Result.UNAVAILABLE); return; }
++        try {
++            observe(mClient.signMessagesDetached(messages, new byte[][] {publicKey}),
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.SignMessagesResult>() {
++                        @Override public void success(MobileWalletAdapterClient.SignMessagesResult value) {
++                            if (value == null || value.messages == null || value.messages.length != messages.length) {
++                                reply.failure(WalletRequest.Result.FAILED); return;
++                            }
++                            MobileWalletSession.SignedMessage[] signed = new MobileWalletSession.SignedMessage[messages.length];
++                            for (int index = 0; index < messages.length; ++index) {
++                                MobileWalletAdapterClient.SignMessagesResult.SignedMessage row = value.messages[index];
++                                if (row == null || row.addresses == null || row.addresses.length != 1
++                                        || row.addresses[0] == null || row.addresses[0].length != 32
++                                        || row.signatures == null || row.signatures.length != 1
++                                        || row.signatures[0] == null || row.signatures[0].length != 64
++                                        || row.message == null || row.message.length != messages[index].length) {
++                                    reply.failure(WalletRequest.Result.FAILED); return;
++                                }
++                                signed[index] = new MobileWalletSession.SignedMessage(
++                                        row.addresses[0], row.message, row.signatures[0]);
++                            }
++                            reply.success(new MobileWalletSession.SignedMessages(signed));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) { reply.failure(WalletRequest.Result.FAILED); }
++    }
++
++    @SuppressWarnings({"deprecation", "removal"}) // Optional sign_transactions RPC.
++    @Override public void signTransactions(byte[][] transactions,
++            MobileWalletSession.Reply<MobileWalletSession.SignedTransactions> reply) {
++        if (mClosed.get() || mClient == null) throw new IllegalStateException("Association unavailable");
++        if (!mLauncher.isSameWallet()) { reply.failure(WalletRequest.Result.UNAVAILABLE); return; }
++        try {
++            observe(mClient.signTransactions(transactions),
++                    new MobileWalletSession.Reply<MobileWalletAdapterClient.SignPayloadsResult>() {
++                        @Override public void success(MobileWalletAdapterClient.SignPayloadsResult value) {
++                            if (value == null || value.signedPayloads == null || value.signedPayloads.length != transactions.length) {
++                                reply.failure(WalletRequest.Result.FAILED); return;
++                            }
++                            for (int index = 0; index < transactions.length; ++index) {
++                                if (value.signedPayloads[index] == null
++                                        || value.signedPayloads[index].length != transactions[index].length) {
++                                    reply.failure(WalletRequest.Result.FAILED); return;
++                                }
++                            }
++                            reply.success(new MobileWalletSession.SignedTransactions(value.signedPayloads));
++                        }
++                        @Override public void failure(WalletRequest.Result reason) { reply.failure(reason); }
++                    });
++        } catch (IOException error) { reply.failure(WalletRequest.Result.FAILED); }
++    }
++
++    private static int boundedLimit(int sdkLimit) {
++        return sdkLimit == 0 ? MobileWalletSession.MAX_BATCH_ITEMS
++                : Math.min(sdkLimit, MobileWalletSession.MAX_BATCH_ITEMS);
++    }
++
++    private <T> void observe(NotifyOnCompleteFuture<T> future, MobileWalletSession.Reply<T> reply) {
++        future.notifyOnComplete(done -> {
++            if (mClosed.get()) return;
++            try {
++                // Never block a wallet/SDK callback thread, including an invalid early notification.
++                T value = done.get(0, TimeUnit.MILLISECONDS);
++                if (!mClosed.get()) reply.success(value);
++            } catch (CancellationException error) {
++                reply.failure(WalletRequest.Result.CANCELLED);
++            } catch (TimeoutException error) {
++                reply.failure(WalletRequest.Result.TIMED_OUT);
++            } catch (InterruptedException error) {
++                Thread.currentThread().interrupt();
++                reply.failure(WalletRequest.Result.FAILED);
++            } catch (ExecutionException error) {
++                Throwable cause = error.getCause();
++                WalletRequest.Result result = WalletRequest.Result.FAILED;
++                if (cause instanceof TimeoutException) result = WalletRequest.Result.TIMED_OUT;
++                if (cause instanceof JsonRpc20RemoteException) {
++                    int code = ((JsonRpc20RemoteException) cause).code;
++                    if (code == ProtocolContract.ERROR_AUTHORIZATION_FAILED
++                            || code == ProtocolContract.ERROR_NOT_SIGNED) {
++                        result = WalletRequest.Result.REJECTED;
++                    }
++                }
++                reply.failure(result);
++            } catch (RuntimeException error) {
++                reply.failure(WalletRequest.Result.FAILED);
++            }
++        });
++    }
++
++    @Override public void close() {
++        if (mClosed.compareAndSet(false, true)) {
++            mClient = null;
++            mScenario.close();
++        }
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/NativeWalletVerifier.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/NativeWalletVerifier.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..6afd6c54e3bdd2f46df0fbd24fd4103c89aff542
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/NativeWalletVerifier.java
+@@ -0,0 +1,53 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import org.jni_zero.JNINamespace;
++import org.jni_zero.NativeMethods;
++
++import org.chromium.base.library_loader.LibraryLoader;
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++
++/** Browser-owned verification of wallet responses against the approved message and account. */
++@JNINamespace("clearpath_wallet")
++@NullMarked
++public final class NativeWalletVerifier implements MobileWalletSession.Verifier {
++    private static final int MAX_MESSAGE_BYTES = 64 * 1024;
++    private static final int MAX_TRANSACTION_BYTES = 4096;
++
++    @Override
++    public boolean verify(byte @Nullable [] publicKey, byte @Nullable [] message,
++            byte @Nullable [] signature) {
++        if (publicKey == null || publicKey.length != 32 || message == null
++                || message.length > MAX_MESSAGE_BYTES || signature == null
++                || signature.length != 64 || !LibraryLoader.getInstance().isProcessInitialized()) {
++            return false;
++        }
++        return NativeWalletVerifierJni.get().verify(publicKey, message, signature);
++    }
++
++    @Override
++    public boolean canSignTransaction(byte @Nullable [] publicKey, byte @Nullable [] transaction) {
++        return publicKey != null && publicKey.length == 32 && transaction != null
++                && transaction.length > 0 && transaction.length <= MAX_TRANSACTION_BYTES
++                && LibraryLoader.getInstance().isProcessInitialized()
++                && NativeWalletVerifierJni.get().canSignTransaction(publicKey, transaction);
++    }
++
++    @Override
++    public boolean verifyTransaction(byte @Nullable [] publicKey, byte @Nullable [] requested,
++            byte @Nullable [] signed) {
++        return publicKey != null && publicKey.length == 32 && requested != null
++                && requested.length > 0 && requested.length <= MAX_TRANSACTION_BYTES
++                && signed != null && signed.length == requested.length
++                && LibraryLoader.getInstance().isProcessInitialized()
++                && NativeWalletVerifierJni.get().verifyTransaction(publicKey, requested, signed);
++    }
++
++    @NativeMethods
++    interface Natives {
++        boolean verify(byte[] publicKey, byte[] message, byte[] signature);
++        boolean canSignTransaction(byte[] publicKey, byte[] transaction);
++        boolean verifyTransaction(byte[] publicKey, byte[] requested, byte[] signedTransaction);
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/PinnedMwaWallet.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/PinnedMwaWallet.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..82cc7fc28fa2e0d2703a21571efca861d65f8928
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/PinnedMwaWallet.java
+@@ -0,0 +1,161 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import android.app.Activity;
++import android.content.ActivityNotFoundException;
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ActivityInfo;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.content.pm.Signature;
++import android.net.Uri;
++import android.os.Looper;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Objects;
++import java.util.Set;
++import java.util.function.BooleanSupplier;
++import java.util.function.Supplier;
++
++/** Browser-owned local MWA chooser entries and explicit app launch, with no browser/store fallback. */
++public final class PinnedMwaWallet implements MwaLocalTransport.Launcher {
++    public static final class Candidate {
++        public final String label;
++        public final String packageName;
++        private final ComponentName mComponent;
++        private final WalletAppIdentity mIdentity;
++
++        private Candidate(ComponentName component, String label, byte[][] certificates) {
++            mComponent = component;
++            this.label = label;
++            packageName = component.getPackageName();
++            mIdentity = new WalletAppIdentity(component.flattenToString(), certificates);
++        }
++    }
++
++    private final Candidate mSelected;
++    private final Supplier<Activity> mActivity;
++    private final BooleanSupplier mDocumentForeground;
++    private final BooleanSupplier mDocumentCurrent;
++
++    /** Call only with the candidate explicitly selected in the browser-owned chooser. */
++    public PinnedMwaWallet(Candidate selected, Supplier<Activity> activity,
++            BooleanSupplier documentForeground, BooleanSupplier documentCurrent) {
++        mSelected = Objects.requireNonNull(selected);
++        mActivity = Objects.requireNonNull(activity);
++        mDocumentForeground = Objects.requireNonNull(documentForeground);
++        mDocumentCurrent = Objects.requireNonNull(documentCurrent);
++    }
++
++    /** Local PackageManager discovery. The browser UI must show label AND package name. */
++    @SuppressWarnings("deprecation") // API 29-32 use integer PackageManager flags.
++    public static List<Candidate> discover(Context context) {
++        requireMainThread();
++        PackageManager manager = context.getPackageManager();
++        Intent query = association(Uri.parse("solana-wallet:/v1/associate/local"));
++        List<Candidate> candidates = new ArrayList<>();
++        Set<ComponentName> seen = new HashSet<>();
++        for (ResolveInfo resolved : manager.queryIntentActivities(query, PackageManager.MATCH_DEFAULT_ONLY)) {
++            ActivityInfo activity = resolved.activityInfo;
++            if (activity == null || !activity.exported || !activity.enabled
++                    || activity.applicationInfo == null || !activity.applicationInfo.enabled
++                    || context.getPackageName().equals(activity.packageName)) continue;
++            ComponentName component = new ComponentName(activity.packageName, activity.name);
++            if (!seen.add(component)) continue;
++            try {
++                candidates.add(new Candidate(component, resolved.loadLabel(manager).toString(),
++                        certificates(manager, activity.packageName)));
++            } catch (PackageManager.NameNotFoundException | IllegalArgumentException | SecurityException error) {
++                // App disappeared or its signing identity could not be established.
++            }
++        }
++        return Collections.unmodifiableList(candidates);
++    }
++
++    @Override
++    @SuppressWarnings("deprecation")
++    public boolean launch(Intent association) {
++        requireMainThread();
++        if (!mDocumentForeground.getAsBoolean() || !mDocumentCurrent.getAsBoolean()) return false;
++        Activity activity = mActivity.get();
++        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
++        Uri data = association == null ? null : association.getData();
++        if (data == null || !"solana-wallet".equals(data.getScheme())
++                || data.getAuthority() != null || data.getFragment() != null
++                || !"/v1/associate/local".equals(data.getPath())) return false;
++        // Keep only the native SDK's local URI. No incoming extras, selector,
++        // referrer, flags, ClipData, grant or HTTPS endpoint can survive.
++        Intent target = association(data).setComponent(mSelected.mComponent);
++        PackageManager manager = activity.getPackageManager();
++        try {
++            if (!mSelected.mIdentity.matches(mSelected.mComponent.flattenToString(),
++                    certificates(manager, mSelected.packageName))) return false;
++            ActivityInfo info = manager.getActivityInfo(mSelected.mComponent, 0);
++            if (!info.exported || !info.enabled || info.applicationInfo == null
++                    || !info.applicationInfo.enabled) return false;
++            // Recheck the installed activity still handles this actual association.
++            boolean handles = false;
++            for (ResolveInfo resolved : manager.queryIntentActivities(association(data),
++                    PackageManager.MATCH_DEFAULT_ONLY)) {
++                ActivityInfo candidate = resolved.activityInfo;
++                if (candidate != null && mSelected.mComponent.equals(
++                        new ComponentName(candidate.packageName, candidate.name))) handles = true;
++            }
++            if (!handles || !mDocumentForeground.getAsBoolean() || !mDocumentCurrent.getAsBoolean()) return false;
++            activity.startActivity(target);
++            return true;
++        } catch (PackageManager.NameNotFoundException | ActivityNotFoundException
++                | SecurityException | IllegalArgumentException error) {
++            return false;
++        }
++    }
++
++    @Override
++    public boolean isSameWallet() {
++        requireMainThread();
++        if (!mDocumentCurrent.getAsBoolean()) return false;
++        Activity activity = mActivity.get();
++        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
++        try {
++            return mSelected.mIdentity.matches(mSelected.mComponent.flattenToString(),
++                    certificates(activity.getPackageManager(), mSelected.packageName));
++        } catch (PackageManager.NameNotFoundException | IllegalArgumentException | SecurityException error) {
++            return false;
++        }
++    }
++
++    private static Intent association(Uri data) {
++        return new Intent(Intent.ACTION_VIEW, data).addCategory(Intent.CATEGORY_BROWSABLE);
++    }
++
++    @SuppressWarnings("deprecation")
++    private static byte[][] certificates(PackageManager manager, String packageName)
++            throws PackageManager.NameNotFoundException {
++        PackageInfo info = manager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES);
++        if (info.signingInfo == null) throw new IllegalArgumentException("Wallet signer unavailable");
++        // Pin CURRENT signers, not historical rotation certificates. A changed
++        // signer requires a fresh document/chooser/authorization, never token reuse.
++        Signature[] signers = info.signingInfo.getApkContentsSigners();
++        if (signers == null || signers.length == 0 || signers.length > 8) {
++            throw new IllegalArgumentException("Wallet signer unavailable");
++        }
++        byte[][] result = new byte[signers.length][];
++        for (int index = 0; index < signers.length; ++index) {
++            if (signers[index] == null) throw new IllegalArgumentException("Missing wallet signer");
++            result[index] = signers[index].toByteArray();
++        }
++        return result;
++    }
++
++    private static void requireMainThread() {
++        if (Looper.myLooper() != Looper.getMainLooper()) {
++            throw new IllegalStateException("Wallet launch must use the browser UI thread");
++        }
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppIdentity.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppIdentity.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..489232e22cc8e75408471e57ea52250c0fb084cb
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppIdentity.java
+@@ -0,0 +1,63 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.util.Arrays;
++import java.util.Objects;
++
++/** Public installed-app identity pinned for one document, never an authorization token. */
++public final class WalletAppIdentity {
++    private final String mComponent;
++    private final String[] mSigners;
++
++    public WalletAppIdentity(String component, byte[][] currentSignerCertificates) {
++        mComponent = Objects.requireNonNull(component);
++        if (component.isEmpty() || component.length() > 1024) {
++            throw new IllegalArgumentException("Invalid wallet component");
++        }
++        mSigners = fingerprints(currentSignerCertificates);
++    }
++
++    public boolean matches(String component, byte[][] currentSignerCertificates) {
++        if (!mComponent.equals(component)) return false;
++        try {
++            return Arrays.equals(mSigners, fingerprints(currentSignerCertificates));
++        } catch (IllegalArgumentException | NullPointerException error) {
++            return false;
++        }
++    }
++
++    private static String[] fingerprints(byte[][] certificates) {
++        if (certificates == null || certificates.length == 0 || certificates.length > 8) {
++            throw new IllegalArgumentException("Missing or excessive wallet signers");
++        }
++        String[] result = new String[certificates.length];
++        try {
++            MessageDigest digest = MessageDigest.getInstance("SHA-256");
++            final char[] hex = "0123456789abcdef".toCharArray();
++            for (int index = 0; index < certificates.length; ++index) {
++                byte[] certificate = certificates[index];
++                if (certificate == null || certificate.length == 0 || certificate.length > 16384) {
++                    throw new IllegalArgumentException("Invalid wallet signer certificate");
++                }
++                byte[] hash = digest.digest(certificate);
++                char[] text = new char[hash.length * 2];
++                for (int byteIndex = 0; byteIndex < hash.length; ++byteIndex) {
++                    text[byteIndex * 2] = hex[(hash[byteIndex] & 0xff) >>> 4];
++                    text[byteIndex * 2 + 1] = hex[hash[byteIndex] & 15];
++                }
++                result[index] = new String(text);
++            }
++        } catch (NoSuchAlgorithmException impossible) {
++            throw new AssertionError("Required SHA-256 unavailable", impossible);
++        }
++        Arrays.sort(result);
++        for (int index = 1; index < result.length; ++index) {
++            if (result[index].equals(result[index - 1])) {
++                throw new IllegalArgumentException("Duplicate wallet signer");
++            }
++        }
++        return result;
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppLauncher.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppLauncher.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..988a78e31514faed5cd9007c1367b86062067174
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletAppLauncher.java
+@@ -0,0 +1,121 @@
++/* Copyright 2026 The ClearPath Authors.
++ * Use of this source code is governed by the Mozilla Public License, v. 2.0. */
++package org.chromium.clearpath.wallet;
++
++import android.app.Activity;
++import android.content.ActivityNotFoundException;
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.net.Uri;
++import android.os.Build;
++
++import org.chromium.base.ContextUtils;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.Set;
++
++/** App-only handoff. Never fetches a URL, starts a browser, or uses a store/web fallback. */
++public final class WalletAppLauncher {
++    public enum Result { LAUNCHED, UNAVAILABLE, REFUSED }
++
++    private WalletAppLauncher() {}
++
++    @SuppressWarnings("deprecation") // Android 10-12 use the int PackageManager flags API.
++    public static Result launch(Context context, String value, boolean userGesture,
++            boolean mainFrame, boolean foreground) {
++        return launch(context, value, userGesture, mainFrame, foreground, null);
++    }
++
++    @SuppressWarnings("deprecation")
++    public static Result launch(Context context, String value, boolean userGesture,
++            boolean mainFrame, boolean foreground, String preferredPackage) {
++        if (!userGesture || !mainFrame || !foreground || !WalletLinkPolicy.isWalletLink(value)) {
++            return Result.REFUSED;
++        }
++        Activity activity = ContextUtils.activityFromContext(context);
++        if (!available(activity)) return Result.REFUSED;
++        // Build from data only. No renderer-supplied flags, extras, selector, component,
++        // ClipData, referrer, grant, or browser_fallback_url survives the handoff.
++        // Normalize the scheme so "HTTPS:" inside an intent: URI meets the https rules.
++        Uri uri = Uri.parse(value).normalizeScheme();
++        boolean https = "https".equals(uri.getScheme());
++        Intent base = new Intent(Intent.ACTION_VIEW, uri);
++        base.addCategory(Intent.CATEGORY_BROWSABLE);
++        PackageManager manager = context.getPackageManager();
++        Set<String> browsers = new HashSet<>();
++        // Same host-free browser query used by Chromium/Android's browser role.
++        // URI resolution is local PackageManager work, never an HTTP request.
++        for (String scheme : new String[] {"http", "https"}) {
++            Intent query = new Intent(Intent.ACTION_VIEW, Uri.fromParts(scheme, "", null))
++                    .addCategory(Intent.CATEGORY_BROWSABLE);
++            for (ResolveInfo browser : manager.queryIntentActivities(query,
++                    PackageManager.MATCH_ALL | PackageManager.MATCH_DEFAULT_ONLY
++                            | PackageManager.MATCH_DIRECT_BOOT_AWARE
++                            | PackageManager.MATCH_DIRECT_BOOT_UNAWARE)) {
++                if (browser.activityInfo != null) browsers.add(browser.activityInfo.packageName);
++            }
++        }
++        ArrayList<Intent> candidates = new ArrayList<>();
++        Set<ComponentName> seen = new HashSet<>();
++        for (ResolveInfo info : manager.queryIntentActivities(base,
++                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.GET_RESOLVED_FILTER)) {
++            if (info.activityInfo == null || !info.activityInfo.exported
++                    || !info.activityInfo.enabled
++                    || context.getPackageName().equals(info.activityInfo.packageName)) continue;
++            // Wallets such as MetaMask also register as a
++            // generic http/https browser for their in-app dapp browser. The browser rule protects https
++            // wallet links (a browser would load them as an ordinary website), so it applies to https only.
++            // A custom wallet scheme (metamask:, wc:, trust:, solana-wallet:) goes only to an app whose
++            // matched filter names that scheme itself; plain browsers do not declare these schemes.
++            if (https) {
++                if (browsers.contains(info.activityInfo.packageName)) continue;
++            } else if (info.filter == null || base.getScheme() == null
++                    || !info.filter.hasDataScheme(base.getScheme())) {
++                continue;
++            }
++            if (preferredPackage != null && !preferredPackage.equals(info.activityInfo.packageName)) continue;
++            if (https && (info.filter == null || info.filter.countDataAuthorities() == 0)) continue;
++            if (https) {  // A wildcard host is a web handler, not a wallet link owner.
++                boolean wildcard = false;
++                for (int a = 0; a < info.filter.countDataAuthorities(); a++) {
++                    String h = info.filter.getDataAuthority(a).getHost();
++                    if (h == null || h.isEmpty() || h.startsWith("*")) { wildcard = true; break; }
++                }
++                if (wildcard) continue;
++            }
++            ComponentName component = new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
++            if (!seen.add(component)) continue;
++            Intent target = new Intent(base).setComponent(component);
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++                target.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER);
++            }
++            candidates.add(target);
++        }
++        if (candidates.isEmpty()) return Result.UNAVAILABLE;
++        Intent launch = candidates.remove(0);
++        if (!candidates.isEmpty()) {
++            Intent chooser = Intent.createChooser(launch, null);
++            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, candidates.toArray(new Intent[0]));
++            launch = chooser;
++        }
++        if (ContextUtils.activityFromContext(context) != activity || !available(activity)) {
++            return Result.REFUSED;
++        }
++        try {
++            // The validated foreground Activity owns this handoff and its Back return.
++            activity.startActivity(launch);
++            return Result.LAUNCHED;
++        } catch (ActivityNotFoundException | SecurityException exception) {
++            return Result.UNAVAILABLE;
++        }
++    }
++
++    private static boolean available(Activity activity) {
++        return activity != null && !activity.isFinishing() && !activity.isDestroyed()
++                && activity.hasWindowFocus();
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletDocumentBridge.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletDocumentBridge.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d50adda4b15c2b564b991fe5b5bc1a91540a49b
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletDocumentBridge.java
+@@ -0,0 +1,329 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import android.app.Activity;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.SystemClock;
++
++import org.jni_zero.CalledByNative;
++import org.jni_zero.JNINamespace;
++import org.jni_zero.NativeMethods;
++
++import org.chromium.base.ActivityState;
++import org.chromium.content_public.browser.WebContents;
++import org.chromium.ui.base.WindowAndroid;
++
++/** Native document/opaque-handle bridge. It never accepts a renderer origin or pointer. */
++@JNINamespace("clearpath_wallet")
++public final class WalletDocumentBridge implements WindowAndroid.ActivityStateObserver {
++    private static final int NONE = 0;
++    private static final int CONSENT = 1;
++    private static final int CHOOSER = 2;
++    private static final int ASSOCIATION = 3;
++    private static final int DELIVERY = 4;
++    private final WebContents mContents;
++    private final WindowAndroid mWindow;
++    private final String mDocument;
++    private final String mOrigin;
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private final WalletNativeUi mUi;
++    private String mRequest;
++    private MobileWalletSession mSession;
++    private Runnable mReady;
++    private int mStage;
++    private int mAction;
++    private int mExpectedRows;
++    private boolean mResumed;
++    private boolean mDestroyed;
++
++    @CalledByNative
++    static WalletDocumentBridge create(WebContents contents, String document, String origin,
++            boolean privateSession, boolean runsWeb2Code) {
++        requireUi();
++        if (contents == null) return null;
++        WindowAndroid window = contents.getTopLevelNativeWindow();
++        if (window == null || document == null || document.isEmpty() || document.length() > 128
++                || origin == null || origin.length() > 2048 || contents.isDestroyed()) return null;
++        WalletDocumentBridge bridge = new WalletDocumentBridge(contents, window, document, origin,
++                privateSession, runsWeb2Code);
++        if (!bridge.current(true)) { bridge.destroy(); return null; }
++        return bridge;
++    }
++
++    private WalletDocumentBridge(WebContents contents, WindowAndroid window, String document,
++            String origin, boolean privateSession, boolean runsWeb2Code) {
++        mContents = contents;
++        mWindow = window;
++        mDocument = document;
++        mOrigin = origin;
++        mResumed = window.getActivityState() == ActivityState.RESUMED;
++        mUi = new WalletNativeUi(this::activity, () -> current(true), origin, privateSession, runsWeb2Code);
++        window.addActivityStateObserver(this);
++    }
++
++    private Activity activity() { return mWindow.getActivity().get(); }
++
++    private boolean current(boolean foreground) {
++        Activity activity = activity();
++        return !mDestroyed && !mContents.isDestroyed() && activity != null
++                && !activity.isFinishing() && !activity.isDestroyed()
++                && mContents.getTopLevelNativeWindow() == mWindow && (!foreground || mResumed)
++                && WalletDocumentBridgeJni.get().isCurrent(mDocument, foreground);
++    }
++
++    private boolean begin(String request, int stage) {
++        if (mRequest != null || request == null || request.isEmpty() || request.length() > 128
++                || !current(true)) return false;
++        mRequest = request;
++        mStage = stage;
++        return true;
++    }
++
++    @CalledByNative
++    void askConsent(String request, boolean canPersist) {
++        requireUi();
++        if (!begin(request, CONSENT)) {
++            WalletDocumentBridgeJni.get().onConsent(mDocument, request, false, false);
++            return;
++        }
++        if (!mUi.askConsent(canPersist, (allowed, remember) -> consent(request, allowed, remember))) {
++            consent(request, false, false);
++        }
++    }
++
++    private void consent(String request, boolean allowed, boolean remember) {
++        if (!matches(request, CONSENT)) return;
++        boolean valid = current(true);
++        clearPending();
++        WalletDocumentBridgeJni.get().onConsent(mDocument, request, valid && allowed, valid && allowed && remember);
++    }
++
++    @CalledByNative
++    void execute(String request, int action, int chain, byte[] account, byte[][] payloads) {
++        requireUi();
++        if (!begin(request, action == 0 ? CHOOSER : ASSOCIATION)) {
++            failure(request, WalletRequest.Result.UNAVAILABLE);
++            return;
++        }
++        String network = chain(chain);
++        mAction = action;
++        mExpectedRows = payloads == null ? 0 : payloads.length;
++        if (network == null || (action != 0 && action != 2 && action != 3)) {
++            complete(request, WalletRequest.Result.FAILED, null, new byte[0][]);
++            return;
++        }
++        if (action == 0) {
++            if (account != null || payloads == null || payloads.length != 0) {
++                complete(request, WalletRequest.Result.FAILED, null, new byte[0][]);
++                return;
++            }
++            // Discovery happens only after native activation and browser consent.
++            if (!mUi.chooseWallet(PinnedMwaWallet.discover(activity()), selected -> {
++                if (!matches(request, CHOOSER)) return;
++                if (selected == null || !current(true)) {
++                    complete(request, WalletRequest.Result.CANCELLED, null, new byte[0][]);
++                    return;
++                }
++                if (mSession != null) mSession.close();
++                PinnedMwaWallet pinned = new PinnedMwaWallet(selected, this::activity,
++                        () -> current(true), () -> current(false));
++                mSession = new MobileWalletSession(mOrigin, network, dispatcher(),
++                        () -> new MwaLocalTransport(pinned), new NativeWalletVerifier());
++                mStage = ASSOCIATION;
++                mSession.connectOnChain(network, true, true,
++                        (result, key, ignored) -> complete(request, result, key, new byte[0][]));
++            })) complete(request, WalletRequest.Result.UNAVAILABLE, null, new byte[0][]);
++            return;
++        }
++        if (mSession == null || account == null || account.length != 32) {
++            complete(request, WalletRequest.Result.UNAVAILABLE, null, new byte[0][]);
++            return;
++        }
++        byte[][] bounded = copyPayloads(payloads, action == 3);
++        if (bounded == null || bounded.length == 0) {
++            complete(request, WalletRequest.Result.FAILED, null, new byte[0][]);
++            return;
++        }
++        MobileWalletSession.BatchListener done = (result, key, bytes) -> complete(request, result, key, bytes);
++        if (action == 2) mSession.signMessages(bounded, account.clone(), network, true, true, done);
++        else mSession.signTransactions(bounded, account.clone(), network, true, true, done);
++    }
++
++    private void complete(String request, WalletRequest.Result result, byte[] key, byte[][] payloads) {
++        requireUi();
++        if (mDestroyed || !request.equals(mRequest)) return;
++        boolean success = result == WalletRequest.Result.CONNECTED || result == WalletRequest.Result.SIGNED;
++        MobileWalletSession.Capabilities capabilities = success && mSession != null ? mSession.capabilities() : null;
++        byte[] account = success && key != null && key.length == 32 ? key.clone() : null;
++        byte[][] output = success ? copyReply(payloads) : new byte[0][];
++        if (success && ((mAction == 0) != (result == WalletRequest.Result.CONNECTED))) output = null;
++        if (success && (account == null || capabilities == null || output == null)) {
++            result = WalletRequest.Result.FAILED;
++            account = null;
++            output = new byte[0][];
++            capabilities = null;
++        }
++        final WalletRequest.Result delivered = result;
++        final byte[] returnedAccount = account;
++        final byte[][] returnedBytes = output;
++        final int flags = capabilities == null ? 0 : (capabilities.signMessages ? 1 : 0)
++                | (capabilities.legacyTransactions ? 2 : 0) | (capabilities.versionZeroTransactions ? 4 : 0)
++                | (capabilities.versionOneTransactions ? 8 : 0);
++        final int chains = capabilities == null ? 0 : mSession.authorizedChains();
++        final int messages = capabilities == null ? 0 : capabilities.maxMessages;
++        final int transactions = capabilities == null ? 0 : capabilities.maxTransactions;
++        mStage = DELIVERY;
++        mReady = () -> {
++            if (!request.equals(mRequest)) return;
++            if (!current(true)) { lost(); return; }
++            clearPending();
++            WalletDocumentBridgeJni.get().onResult(mDocument, request, nativeResult(delivered), returnedAccount,
++                    returnedBytes, flags, messages, transactions, chains);
++        };
++        if (current(true)) mReady.run();
++        else if (!current(false)) lost();
++        // Otherwise wait only for Activity resume; the native outer deadline
++        // still cancels this one bounded result. There is no request queue.
++    }
++
++    // Explicit JNI wire values. Reordering/extending the enum must never turn
++    // cancellation/failure into success at the native document boundary.
++    private static int nativeResult(WalletRequest.Result result) {
++        switch (result) {
++            case CONNECTED: return 0;
++            case SIGNED: return 1;
++            case CANCELLED: return 2;
++            case REJECTED: return 3;
++            case UNAVAILABLE: return 4;
++            case TIMED_OUT: return 5;
++            case FAILED: return 6;
++            default: return 6;
++        }
++    }
++
++    private void failure(String request, WalletRequest.Result result) {
++        WalletDocumentBridgeJni.get().onResult(mDocument, request, nativeResult(result), null, new byte[0][], 0, 0, 0, 0);
++    }
++
++    private static byte[][] copyPayloads(byte[][] values, boolean transaction) {
++        if (values == null || values.length > MobileWalletSession.MAX_BATCH_ITEMS) return null;
++        byte[][] copy = new byte[values.length][];
++        int total = 0;
++        for (int index = 0; index < values.length; ++index) {
++            byte[] value = values[index];
++            if (value == null || value.length == 0 || value.length > (transaction ? 4096 : 64 * 1024)
++                    || value.length > MobileWalletSession.MAX_BATCH_BYTES - total) return null;
++            total += value.length;
++            copy[index] = value.clone();
++        }
++        return copy;
++    }
++
++    private byte[][] copyReply(byte[][] values) {
++        if (values == null || values.length != mExpectedRows) return null;
++        if (mAction == 0) return values.length == 0 ? new byte[0][] : null;
++        if (mAction == 2) for (byte[] value : values) if (value == null || value.length != 64) return null;
++        return copyPayloads(values, mAction == 3);
++    }
++
++    private boolean matches(String request, int stage) {
++        return !mDestroyed && request.equals(mRequest) && mStage == stage;
++    }
++
++    private void clearPending() { mRequest = null; mReady = null; mStage = NONE; }
++
++    private MobileWalletSession.Dispatcher dispatcher() {
++        return new MobileWalletSession.Dispatcher() {
++            @Override public long nowMillis() { return SystemClock.elapsedRealtime(); }
++            @Override public void post(Runnable task) {
++                if (!mHandler.post(task)) throw new IllegalStateException("Browser UI unavailable");
++            }
++            @Override public WalletRequest.Cancellation after(long delay, Runnable task) {
++                if (!mHandler.postDelayed(task, delay)) throw new IllegalStateException("Browser UI unavailable");
++                return () -> mHandler.removeCallbacks(task);
++            }
++        };
++    }
++
++    @CalledByNative
++    boolean mayRemainHiddenForWallet() {
++        requireUi();
++        return !mDestroyed && !mResumed && (mStage == ASSOCIATION || mStage == DELIVERY);
++    }
++
++    @CalledByNative
++    void storageResult(int result) {
++        requireUi();
++        if (result == 1 || result == 3) mUi.permissionNotSaved();
++    }
++
++    @CalledByNative
++    void cancel() {
++        requireUi();
++        clearPending();
++        mUi.cancel();
++        MobileWalletSession session = mSession;
++        mSession = null;
++        if (session != null) session.close();
++    }
++
++    private void lost() {
++        if (mDestroyed) return;
++        cancel();
++        WalletDocumentBridgeJni.get().onLost(mDocument);
++    }
++
++    @CalledByNative
++    void destroy() {
++        requireUi();
++        if (mDestroyed) return;
++        mDestroyed = true;
++        cancel();
++        mUi.close();
++        mWindow.removeActivityStateObserver(this);
++    }
++
++    @Override public void onActivityPaused() {
++        mResumed = false;
++        if (mStage == CONSENT || mStage == CHOOSER) { lost(); return; }
++        if (mSession != null) mSession.onBrowserPaused();
++    }
++
++    @Override public void onActivityResumed() {
++        mResumed = true;
++        if (!current(false)) { lost(); return; }
++        if (mSession != null) mSession.onBrowserResumed();
++        if (mReady != null) mReady.run();
++    }
++
++    @Override public void onActivityTopResumedChanged(boolean resumed) {
++        if (resumed) onActivityResumed();
++        else onActivityPaused();
++    }
++
++    @Override public void onActivityStopped() { mResumed = false; }
++    @Override public void onActivityDestroyed() { lost(); destroy(); }
++
++    private static String chain(int value) {
++        switch (value) {
++            case 0: return "solana:mainnet";
++            case 1: return "solana:devnet";
++            case 2: return "solana:testnet";
++            default: return null;
++        }
++    }
++
++    private static void requireUi() {
++        if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("Browser UI thread required");
++    }
++
++    @NativeMethods
++    interface Natives {
++        boolean isCurrent(String document, boolean foreground);
++        void onConsent(String document, String request, boolean allowed, boolean remember);
++        void onResult(String document, String request, int result, byte[] account, byte[][] payloads,
++                int flags, int maxMessages, int maxTransactions, int authorizedChains);
++        void onLost(String document);
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletLinkPolicy.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletLinkPolicy.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..674559783b5ea8ecc01fb37872b76eeab762a631
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletLinkPolicy.java
+@@ -0,0 +1,45 @@
++/* Copyright 2026 The ClearPath Authors.
++ * Use of this source code is governed by the Mozilla Public License, v. 2.0. */
++package org.chromium.clearpath.wallet;
++
++import java.net.URI;
++import java.net.URISyntaxException;
++import java.util.Locale;
++
++/** Reviewed app-link destinations only. This grants no browser network access or signing consent. */
++public final class WalletLinkPolicy {
++    private WalletLinkPolicy() {}
++
++    public static boolean isWalletLink(String value) {
++        if (value == null || value.length() > 16_384 || value.indexOf('\\') >= 0) return false;
++        try {
++            URI uri = new URI(value);
++            String scheme = uri.getScheme();
++            if (scheme == null) return false;
++            scheme = scheme.toLowerCase(Locale.ROOT);
++            if (scheme.equals("wc") || scheme.equals("metamask")
++                    || scheme.equals("solana-wallet")) {
++                return !uri.getRawSchemeSpecificPart().isEmpty();
++            }
++            if (scheme.equals("trust")) {
++                return "wc".equals(uri.getHost()) && uri.getRawUserInfo() == null
++                        && uri.getPort() == -1
++                        && (uri.getRawPath().isEmpty() || uri.getRawPath().equals("/"));
++            }
++            if (!scheme.equals("https") || uri.getRawUserInfo() != null
++                    || uri.getPort() != -1 || uri.getHost() == null) return false;
++            String host = uri.getHost().toLowerCase(Locale.ROOT);
++            String path = uri.getRawPath();
++            if (host.equals("link.trustwallet.com")) {
++                return "/wc".equals(path) || "/wc/".equals(path);
++            }
++            if (host.equals("link.metamask.io") || host.equals("metamask.app.link")) {
++                return path != null && path.startsWith("/");
++            }
++            return (host.equals("phantom.app") || host.equals("phantom.com")
++                    || host.equals("solflare.com")) && path != null && path.startsWith("/ul/");
++        } catch (URISyntaxException exception) {
++            return false;
++        }
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletNativeUi.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletNativeUi.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1fe72c148c7046986a750cc41a28920088268fd4
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletNativeUi.java
+@@ -0,0 +1,196 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.os.Looper;
++import android.view.LayoutInflater;
++import android.view.View;
++import android.widget.CheckBox;
++import android.widget.TextView;
++import android.widget.Toast;
++
++import org.chromium.clearpath.ui.TrustedDialogInput;
++import org.chromium.clearpath.ui.ScrollableNativeDialog;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Objects;
++import java.util.function.BooleanSupplier;
++import java.util.function.Supplier;
++
++/** Native browser dialogs, owned by a verified document, never a renderer DOM. */
++public final class WalletNativeUi implements AutoCloseable {
++    public interface Consent { void complete(boolean allowed, boolean remember); }
++    public interface Choice { void complete(PinnedMwaWallet.Candidate selected); }
++
++    private final Supplier<Activity> mActivity;
++    private final BooleanSupplier mDocumentForeground;
++    private final String mBrowserOrigin;
++    private final boolean mPrivateSession;
++    private final boolean mRunsWeb2Code;
++    private AlertDialog mDialog;
++    private Activity mDialogActivity;
++    private Runnable mCancelled;
++    private long mGeneration;
++    private boolean mClosed;
++
++    /** browserOrigin comes exclusively from the native verified-document gate. */
++    public WalletNativeUi(Supplier<Activity> activity, BooleanSupplier documentForeground,
++            String browserOrigin, boolean privateSession, boolean runsWeb2Code) {
++        mActivity = Objects.requireNonNull(activity);
++        mDocumentForeground = Objects.requireNonNull(documentForeground);
++        mBrowserOrigin = Objects.requireNonNull(browserOrigin);
++        mPrivateSession = privateSession;
++        mRunsWeb2Code = runsWeb2Code;
++    }
++
++    /** False means no UI was shown and no callback will run. There is no UI queue. */
++    public boolean askConsent(boolean canPersist, Consent done) {
++        requireUiThread();
++        Objects.requireNonNull(done);
++        Activity activity = ready();
++        if (activity == null) return false;
++        long generation = ++mGeneration;
++        String message = activity.getString(R.string.clearpath_wallet_consent_body, mBrowserOrigin);
++        if (mPrivateSession) message += "\n\n" + activity.getString(R.string.clearpath_wallet_private);
++        if (mRunsWeb2Code) message += "\n\n" + activity.getString(R.string.clearpath_wallet_web2);
++        AlertDialog.Builder builder = ScrollableNativeDialog.builder(activity);
++        View content = LayoutInflater.from(builder.getContext())
++                .inflate(R.layout.clearpath_wallet_consent, null);
++        TextView body = content.findViewById(R.id.clearpath_wallet_consent_body);
++        body.setText(message);
++        CheckBox remember = content.findViewById(R.id.clearpath_wallet_remember);
++        TrustedDialogInput.protect(remember);
++        remember.setVisibility(canPersist && !mPrivateSession ? View.VISIBLE : View.GONE);
++        builder.setTitle(R.string.clearpath_wallet_consent_title)
++                .setView(content)
++                .setPositiveButton(R.string.clearpath_wallet_allow,
++                        (dialog, which) -> finish(generation, () -> done.complete(true,
++                                canPersist && !mPrivateSession && remember.isChecked())))
++                .setNegativeButton(android.R.string.cancel,
++                        (dialog, which) -> finish(generation, () -> done.complete(false, false)));
++        return show(activity, builder, generation, () -> done.complete(false, false));
++    }
++
++    /** Caller performs local discovery only after browser consent and activation. */
++    public boolean chooseWallet(List<PinnedMwaWallet.Candidate> candidates, Choice done) {
++        requireUiThread();
++        Objects.requireNonNull(done);
++        Activity activity = ready();
++        if (activity == null) return false;
++        List<PinnedMwaWallet.Candidate> choices = new ArrayList<>(candidates);
++        if (choices.isEmpty() || choices.size() > 128) return false;
++        String[] labels = new String[choices.size()];
++        for (int index = 0; index < choices.size(); ++index) {
++            PinnedMwaWallet.Candidate candidate = Objects.requireNonNull(choices.get(index));
++            labels[index] = activity.getString(R.string.clearpath_wallet_app_entry,
++                    label(candidate.label, activity), candidate.packageName);
++        }
++        long generation = ++mGeneration;
++        AlertDialog.Builder builder = ScrollableNativeDialog.builder(activity)
++                .setTitle(R.string.clearpath_wallet_choose_title)
++                .setItems(labels, (dialog, which) -> finish(generation,
++                        () -> done.complete(choices.get(which))))
++                .setNegativeButton(android.R.string.cancel,
++                        (dialog, which) -> finish(generation, () -> done.complete(null)));
++        return show(activity, builder, generation, () -> done.complete(null));
++    }
++
++    /** Persistence failures are visible without exposing implementation details. */
++    public void permissionNotSaved() {
++        requireUiThread();
++        Activity activity = mActivity.get();
++        if (!mClosed && mDocumentForeground.getAsBoolean() && activity != null
++                && !activity.isFinishing() && !activity.isDestroyed()) {
++            Toast.makeText(activity, R.string.clearpath_wallet_not_saved, Toast.LENGTH_LONG).show();
++        }
++    }
++
++    private boolean show(Activity activity, AlertDialog.Builder builder, long generation, Runnable cancelled) {
++        if (ready() != activity) return false;
++        try {
++            mCancelled = cancelled;
++            mDialogActivity = activity;
++            mDialog = builder.create();
++            mDialog.setCanceledOnTouchOutside(false);
++            mDialog.setOnDismissListener(dialog -> finish(generation, cancelled));
++            mDialog.show();
++            TrustedDialogInput.protect(mDialog.getButton(AlertDialog.BUTTON_POSITIVE));
++            TrustedDialogInput.protect(mDialog.getButton(AlertDialog.BUTTON_NEGATIVE));
++            TrustedDialogInput.protect(mDialog.getListView());
++            return true;
++        } catch (RuntimeException unavailable) {
++            cancel();
++            return false;
++        }
++    }
++
++    private void finish(long generation, Runnable done) {
++        requireUiThread();
++        if (mClosed || generation != mGeneration) return;
++        // Capture focus before dismissing; an old callback may not approve
++        // merely because the underlying Activity regains focus after dismissal.
++        AlertDialog dialog = mDialog;
++        Activity activity = mDialogActivity;
++        boolean focused = TrustedDialogInput.focused(dialog);
++        // Invalidate before dismissing: Android can reenter the dismiss listener.
++        ++mGeneration;
++        Runnable cancelled = mCancelled;
++        mDialog = null;
++        mDialogActivity = null;
++        mCancelled = null;
++        if (dialog != null) dialog.dismiss();
++        // Dialog focus owns approval; Activity focus normally belongs to the
++        // modal window. Its original live owner must still match after dismissal.
++        if (focused && activity != null && activity == mActivity.get()
++                && !activity.isFinishing() && !activity.isDestroyed()
++                && mDocumentForeground.getAsBoolean()) done.run();
++        else if (cancelled != null) cancelled.run();
++    }
++
++    private Activity ready() {
++        if (mClosed || mDialog != null || !mDocumentForeground.getAsBoolean()) return null;
++        Activity activity = mActivity.get();
++        return activity == null || activity.isFinishing() || activity.isDestroyed()
++                || !activity.hasWindowFocus() ? null : activity;
++    }
++
++    private static String label(String input, Activity activity) {
++        StringBuilder safe = new StringBuilder();
++        if (input != null) {
++            for (int offset = 0; offset < input.length() && safe.length() < 80;) {
++                int value = input.codePointAt(offset);
++                offset += Character.charCount(value);
++                if (!Character.isISOControl(value) && !(value >= 0x202a && value <= 0x202e)
++                        && !(value >= 0x2066 && value <= 0x2069) && value != 0x200e && value != 0x200f
++                        && value != 0x061c) safe.appendCodePoint(value);
++            }
++        }
++        String text = safe.toString().trim();
++        return text.isEmpty() ? activity.getString(R.string.clearpath_wallet_app) : text;
++    }
++
++    /** Native cancellation: closes UI without delivering an obsolete approval. */
++    public void cancel() {
++        requireUiThread();
++        ++mGeneration;
++        AlertDialog dialog = mDialog;
++        mDialog = null;
++        mDialogActivity = null;
++        mCancelled = null;
++        if (dialog != null) dialog.dismiss();
++    }
++
++    @Override public void close() {
++        requireUiThread();
++        mClosed = true;
++        cancel();
++    }
++
++    private static void requireUiThread() {
++        if (Looper.myLooper() != Looper.getMainLooper()) {
++            throw new IllegalStateException("Wallet dialogs require the browser UI thread");
++        }
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletRequest.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletRequest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..35cc9394da642c66d343968b6c3532a3e7799a8b
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletRequest.java
+@@ -0,0 +1,144 @@
++/* Copyright 2026 The ClearPath Authors.
++ * Use of this source code is governed by the Mozilla Public License, v. 2.0. */
++package org.chromium.clearpath.wallet;
++
++import java.util.Objects;
++
++/** One document's wallet requests. All calls, including scheduled tasks, use the owner thread. */
++public final class WalletRequest implements AutoCloseable {
++    public enum Kind { CONNECT, SIGN }
++    public enum Result { CONNECTED, SIGNED, CANCELLED, REJECTED, UNAVAILABLE, TIMED_OUT, FAILED }
++
++    public interface Cancellation { void cancel(); }
++    public interface Scheduler {
++        long nowMillis();
++        // Enqueue on the owner thread; never invoke inline.
++        Cancellation after(long delayMillis, Runnable task);
++    }
++    public interface Listener { void complete(Result result); }
++
++    private static final long REQUEST_TIMEOUT_MS = 120_000;
++    private static final long RETURN_GRACE_MS = 1_000;
++    private final Thread mOwner = Thread.currentThread();
++    private final Scheduler mScheduler;
++    private long mSequence;
++    private Pending mPending;
++    private boolean mClosed;
++
++    private static final class Pending {
++        final long id;
++        final Kind kind;
++        final long deadline;
++        final Runnable release;
++        final Listener listener;
++        Cancellation timeout;
++        Cancellation returned;
++        boolean leftBrowser;
++
++        Pending(long id, Kind kind, long deadline, Runnable release, Listener listener) {
++            this.id = id;
++            this.kind = kind;
++            this.deadline = deadline;
++            this.release = release;
++            this.listener = listener;
++        }
++    }
++
++    public WalletRequest(Scheduler scheduler) {
++        mScheduler = Objects.requireNonNull(scheduler);
++    }
++
++    /** No queue. Timer unavailability completes FAILED; contract violations still throw. */
++    public long begin(Kind kind, Runnable release, Listener listener) {
++        checkThread();
++        if (mClosed || mPending != null) throw new IllegalStateException("Wallet request unavailable");
++        Pending pending = new Pending(++mSequence, Objects.requireNonNull(kind),
++                mScheduler.nowMillis() + REQUEST_TIMEOUT_MS,
++                Objects.requireNonNull(release), Objects.requireNonNull(listener));
++        mPending = pending;
++        try {
++            pending.timeout = Objects.requireNonNull(mScheduler.after(REQUEST_TIMEOUT_MS,
++                    () -> finish(pending.id, Result.TIMED_OUT)));
++        } catch (RuntimeException exception) {
++            finish(pending.id, Result.FAILED);
++        }
++        return pending.id;
++    }
++
++    /** Only a transport-validated response may report CONNECTED or SIGNED. */
++    public boolean finish(long id, Result result) {
++        checkThread();
++        Objects.requireNonNull(result);
++        Pending pending = mPending;
++        if (pending == null || pending.id != id) return false;
++        if ((result == Result.CONNECTED && pending.kind != Kind.CONNECT)
++                || (result == Result.SIGNED && pending.kind != Kind.SIGN)) {
++            throw new IllegalArgumentException("Wallet response does not match request");
++        }
++        if (mScheduler.nowMillis() >= pending.deadline) result = Result.TIMED_OUT;
++        // Invalidate before cleanup or callbacks: both can re-enter or deliver a late response.
++        mPending = null;
++        // A broken timer handle must not skip transport cleanup or its one reply.
++        if (!cancel(pending.timeout)) result = Result.FAILED;
++        if (!cancel(pending.returned)) result = Result.FAILED;
++        try {
++            pending.release.run();
++        } catch (RuntimeException exception) {
++            result = Result.FAILED;
++        }
++        pending.listener.complete(result);
++        return true;
++    }
++
++    private static boolean cancel(Cancellation cancellation) {
++        try {
++            if (cancellation != null) cancellation.cancel();
++            return true;
++        } catch (RuntimeException exception) {
++            return false;
++        }
++    }
++
++    public void onBrowserPaused() {
++        checkThread();
++        Pending pending = mPending;
++        if (pending != null) {
++            pending.leftBrowser = true;
++            Cancellation returned = pending.returned;
++            pending.returned = null;
++            if (!cancel(returned)) finish(pending.id, Result.FAILED);
++        }
++    }
++
++    /** Back/cancel in a wallet need not produce a protocol callback. Bound that case too. */
++    public void onBrowserResumed() {
++        checkThread();
++        Pending pending = mPending;
++        if (pending == null) return;
++        if (mScheduler.nowMillis() >= pending.deadline) {
++            finish(pending.id, Result.TIMED_OUT);
++        } else if (pending.leftBrowser && pending.returned == null) {
++            pending.leftBrowser = false;
++            try {
++                pending.returned = Objects.requireNonNull(mScheduler.after(RETURN_GRACE_MS,
++                        () -> finish(pending.id, Result.CANCELLED)));
++            } catch (RuntimeException exception) {
++                finish(pending.id, Result.FAILED);
++            }
++        }
++    }
++
++    /** Call on navigation, renderer loss, tab close, private-session end or activity destruction. */
++    @Override
++    public void close() {
++        checkThread();
++        mClosed = true;
++        if (mPending != null) finish(mPending.id, Result.CANCELLED);
++    }
++
++    private void checkThread() {
++        if (Thread.currentThread() != mOwner) {
++            throw new IllegalStateException("Wallet callback must use its owner thread");
++        }
++    }
++}
+diff --git a/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletSdkLog.java b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletSdkLog.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..954c680fa560e0556b5f203046266ef818557ed7
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/java/org/chromium/clearpath/wallet/WalletSdkLog.java
+@@ -0,0 +1,14 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.wallet;
++
++/** SDK-only logging sink. RPC parameters, exception details and keys must never reach logcat. */
++public final class WalletSdkLog {
++    private WalletSdkLog() {}
++    public static int v(String unusedTag, String unusedMessage) { return 0; }
++    public static int d(String unusedTag, String unusedMessage) { return 0; }
++    public static int i(String unusedTag, String unusedMessage) { return 0; }
++    public static int w(String unusedTag, String unusedMessage) { return 0; }
++    public static int e(String unusedTag, String unusedMessage) { return 0; }
++    public static int w(String unusedTag, String unusedMessage, Throwable unusedError) { return 0; }
++    public static int e(String unusedTag, String unusedMessage, Throwable unusedError) { return 0; }
++}
+diff --git a/components/web3_wallet_bridge/android/res/layout/clearpath_wallet_consent.xml b/components/web3_wallet_bridge/android/res/layout/clearpath_wallet_consent.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..039417418d9cbf9cc0c441acd383f6737ee834b3
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/res/layout/clearpath_wallet_consent.xml
+@@ -0,0 +1,27 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright 2026 The ClearPath Authors. MPL-2.0. -->
++<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:paddingStart="24dp"
++    android:paddingEnd="24dp"
++    android:paddingTop="12dp"
++    android:paddingBottom="12dp">
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="vertical">
++        <TextView
++            android:id="@+id/clearpath_wallet_consent_body"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:textAppearance="?android:attr/textAppearanceMedium"
++            android:textIsSelectable="true" />
++        <CheckBox
++            android:id="@+id/clearpath_wallet_remember"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp"
++            android:text="@string/clearpath_wallet_remember" />
++    </LinearLayout>
++</ScrollView>
+diff --git a/components/web3_wallet_bridge/android/res/values/strings.xml b/components/web3_wallet_bridge/android/res/values/strings.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..750eaa4d01581778db3c8e12b4d16aa675efe066
+--- /dev/null
++++ b/components/web3_wallet_bridge/android/res/values/strings.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright 2026 The ClearPath Authors. MPL-2.0. -->
++<resources>
++    <string name="clearpath_wallet_consent_title">ClearPath wallet connection</string>
++    <string name="clearpath_wallet_consent_body">Allow %1$s to ask an installed Solana wallet to connect and sign?\n\nYour wallet will ask you to approve requests. Review the details there. ClearPath never holds your wallet’s signing keys.</string>
++    <string name="clearpath_wallet_allow">Allow</string>
++    <string name="clearpath_wallet_remember">Remember this site’s permission for this profile</string>
++    <string name="clearpath_wallet_private">Private session: this approval will not be saved.</string>
++    <string name="clearpath_wallet_web2">This verified site also runs Web2 code. Only approve requests you understand.</string>
++    <string name="clearpath_wallet_choose_title">Choose your Solana wallet</string>
++    <string name="clearpath_wallet_app_entry">%1$s\n%2$s</string>
++    <string name="clearpath_wallet_app">Wallet app</string>
++    <string name="clearpath_wallet_not_saved">Allowed for now. This permission could not be saved.</string>
++</resources>
+diff --git a/components/web3_wallet_bridge/native/native_wallet_verifier_android.cc b/components/web3_wallet_bridge/native/native_wallet_verifier_android.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..91476e486853b1a6898924353b8a2448f7e1edc6
+--- /dev/null
++++ b/components/web3_wallet_bridge/native/native_wallet_verifier_android.cc
+@@ -0,0 +1,74 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include <vector>
++
++#include "base/android/jni_array.h"
++#include "brave/components/web3_wallet_bridge/jni_headers/NativeWalletVerifier_jni.h"
++#include "wallet_signature_verifier.h"
++
++namespace clearpath_wallet {
++
++static bool JNI_NativeWalletVerifier_Verify(
++    JNIEnv* env,
++    const jni_zero::JavaRef<jbyteArray>& public_key,
++    const jni_zero::JavaRef<jbyteArray>& message,
++    const jni_zero::JavaRef<jbyteArray>& signature) {
++  if (public_key.is_null() || message.is_null() || signature.is_null() ||
++      env->GetArrayLength(public_key.obj()) != 32 ||
++      env->GetArrayLength(signature.obj()) != 64 ||
++      env->GetArrayLength(message.obj()) >
++          static_cast<jsize>(kMaxWalletMessageBytes)) {
++    return false;
++  }
++  std::vector<uint8_t> key_bytes;
++  std::vector<uint8_t> message_bytes;
++  std::vector<uint8_t> signature_bytes;
++  base::android::JavaByteArrayToByteVector(env, public_key, &key_bytes);
++  base::android::JavaByteArrayToByteVector(env, message, &message_bytes);
++  base::android::JavaByteArrayToByteVector(env, signature, &signature_bytes);
++  if (env->ExceptionCheck()) {
++    return false;
++  }
++  return VerifyWalletMessage(key_bytes, message_bytes, signature_bytes);
++}
++
++static bool JNI_NativeWalletVerifier_CanSignTransaction(
++    JNIEnv* env,
++    const jni_zero::JavaRef<jbyteArray>& public_key,
++    const jni_zero::JavaRef<jbyteArray>& transaction) {
++  if (public_key.is_null() || transaction.is_null() ||
++      env->GetArrayLength(public_key.obj()) != 32 ||
++      env->GetArrayLength(transaction.obj()) == 0 ||
++      env->GetArrayLength(transaction.obj()) >
++          static_cast<jsize>(kMaxWalletTransactionBytes)) return false;
++  std::vector<uint8_t> key_bytes;
++  std::vector<uint8_t> transaction_bytes;
++  base::android::JavaByteArrayToByteVector(env, public_key, &key_bytes);
++  base::android::JavaByteArrayToByteVector(env, transaction, &transaction_bytes);
++  return !env->ExceptionCheck() && CanSignWalletTransaction(key_bytes, transaction_bytes);
++}
++
++static bool JNI_NativeWalletVerifier_VerifyTransaction(
++    JNIEnv* env,
++    const jni_zero::JavaRef<jbyteArray>& public_key,
++    const jni_zero::JavaRef<jbyteArray>& requested,
++    const jni_zero::JavaRef<jbyteArray>& signed_transaction) {
++  if (public_key.is_null() || requested.is_null() || signed_transaction.is_null() ||
++      env->GetArrayLength(public_key.obj()) != 32 ||
++      env->GetArrayLength(requested.obj()) == 0 ||
++      env->GetArrayLength(requested.obj()) >
++          static_cast<jsize>(kMaxWalletTransactionBytes) ||
++      env->GetArrayLength(requested.obj()) !=
++          env->GetArrayLength(signed_transaction.obj())) return false;
++  std::vector<uint8_t> key_bytes;
++  std::vector<uint8_t> requested_bytes;
++  std::vector<uint8_t> signed_bytes;
++  base::android::JavaByteArrayToByteVector(env, public_key, &key_bytes);
++  base::android::JavaByteArrayToByteVector(env, requested, &requested_bytes);
++  base::android::JavaByteArrayToByteVector(env, signed_transaction, &signed_bytes);
++  return !env->ExceptionCheck() &&
++         VerifyWalletTransaction(key_bytes, requested_bytes, signed_bytes);
++}
++
++}  // namespace clearpath_wallet
++
++DEFINE_JNI(NativeWalletVerifier)
+diff --git a/components/web3_wallet_bridge/native/wallet_signature_verifier.cc b/components/web3_wallet_bridge/native/wallet_signature_verifier.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..fba19af1c15e2e43f64730fe3323c68ce3de8f85
+--- /dev/null
++++ b/components/web3_wallet_bridge/native/wallet_signature_verifier.cc
+@@ -0,0 +1,20 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include "wallet_signature_verifier.h"
++
++#include <openssl/curve25519.h>
++
++namespace clearpath_wallet {
++
++bool VerifyWalletMessage(std::span<const uint8_t> public_key,
++                         std::span<const uint8_t> message,
++                         std::span<const uint8_t> signature) {
++  if (public_key.size() != ED25519_PUBLIC_KEY_LEN ||
++      signature.size() != ED25519_SIGNATURE_LEN ||
++      message.size() > kMaxWalletMessageBytes) {
++    return false;
++  }
++  return ED25519_verify(message.data(), message.size(), signature.data(),
++                        public_key.data()) == 1;
++}
++
++}  // namespace clearpath_wallet
+diff --git a/components/web3_wallet_bridge/native/wallet_signature_verifier.h b/components/web3_wallet_bridge/native/wallet_signature_verifier.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d48ef40d298575b8dc33f34851d02cef5a29935
+--- /dev/null
++++ b/components/web3_wallet_bridge/native/wallet_signature_verifier.h
+@@ -0,0 +1,31 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#ifndef CLEARPATH_INTEGRATION_WALLET_SIGNATURE_VERIFIER_H_
++#define CLEARPATH_INTEGRATION_WALLET_SIGNATURE_VERIFIER_H_
++
++#include <cstddef>
++#include <cstdint>
++#include <span>
++
++namespace clearpath_wallet {
++
++inline constexpr size_t kMaxWalletMessageBytes = 64 * 1024;
++inline constexpr size_t kMaxWalletTransactionBytes = 4096;
++
++// Verification only. The browser never receives a wallet signing key.
++bool VerifyWalletMessage(std::span<const uint8_t> public_key,
++                         std::span<const uint8_t> message,
++                         std::span<const uint8_t> signature);
++
++// Structural checks for legacy, v0 and v1 wire transactions, including a unique
++// signer slot for this account. Does not simulate or broadcast a transaction.
++bool CanSignWalletTransaction(std::span<const uint8_t> public_key,
++                              std::span<const uint8_t> transaction);
++
++// Only the selected account's signature may change. All message bytes and all
++// other signatures must remain exactly as requested.
++bool VerifyWalletTransaction(std::span<const uint8_t> public_key,
++                             std::span<const uint8_t> requested,
++                             std::span<const uint8_t> signed_transaction);
++
++}  // namespace clearpath_wallet
++#endif
+diff --git a/components/web3_wallet_bridge/native/wallet_transaction_verifier.cc b/components/web3_wallet_bridge/native/wallet_transaction_verifier.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..95532070ef63cca87c3d58393c9291f27f490ff5
+--- /dev/null
++++ b/components/web3_wallet_bridge/native/wallet_transaction_verifier.cc
+@@ -0,0 +1,238 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include "wallet_signature_verifier.h"
++
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <optional>
++
++#include <openssl/curve25519.h>
++
++namespace clearpath_wallet {
++namespace {
++
++constexpr size_t kLegacyTransactionBytes = 1232;
++
++class Reader {
++ public:
++  explicit Reader(std::span<const uint8_t> bytes) : bytes_(bytes) {}
++
++  bool Byte(uint8_t& value) {
++    if (remaining() == 0) return false;
++    value = bytes_[position_++];
++    return true;
++  }
++
++  bool Little16(uint16_t& value) {
++    uint8_t low, high;
++    if (!Byte(low) || !Byte(high)) return false;
++    value = low | (uint16_t{high} << 8);
++    return true;
++  }
++
++  bool Little32(uint32_t& value) {
++    uint16_t low, high;
++    if (!Little16(low) || !Little16(high)) return false;
++    value = low | (uint32_t{high} << 16);
++    return true;
++  }
++
++  bool Compact16(uint16_t& value) {
++    value = 0;
++    for (size_t digit = 0; digit < 3; ++digit) {
++      uint8_t byte;
++      if (!Byte(byte) || (digit == 2 && (byte & 0xfc) != 0)) return false;
++      value |= uint16_t{static_cast<uint8_t>(byte & 0x7f)} << (7 * digit);
++      if ((byte & 0x80) == 0) {
++        return digit == 0 || byte != 0;  // Reject noncanonical zero padding.
++      }
++    }
++    return false;
++  }
++
++  bool Skip(size_t count) {
++    if (count > remaining()) return false;
++    position_ += count;
++    return true;
++  }
++
++  size_t position() const { return position_; }
++  size_t remaining() const { return bytes_.size() - position_; }
++
++ private:
++  const std::span<const uint8_t> bytes_;
++  size_t position_ = 0;
++};
++
++struct Layout {
++  size_t signature_offset;
++  size_t message_offset;
++  size_t message_size;
++  size_t signer_index;
++};
++
++bool Same(std::span<const uint8_t> first, std::span<const uint8_t> second) {
++  return first.size() == second.size() &&
++         std::equal(first.begin(), first.end(), second.begin());
++}
++
++std::optional<size_t> FindSigner(std::span<const uint8_t> key,
++                               std::span<const uint8_t> transaction,
++                               size_t offset,
++                               size_t accounts,
++                               uint8_t required,
++                               uint8_t readonly_signed,
++                               uint8_t readonly_unsigned) {
++  if (required == 0 || required > accounts || readonly_signed >= required ||
++      readonly_unsigned > accounts - required || accounts > 256 ||
++      offset > transaction.size() || accounts > (transaction.size() - offset) / 32) {
++    return std::nullopt;
++  }
++  std::optional<size_t> signer;
++  for (size_t i = 0; i < accounts; ++i) {
++    const auto current = transaction.subspan(offset + i * 32, 32);
++    for (size_t previous = 0; previous < i; ++previous) {
++      if (Same(current, transaction.subspan(offset + previous * 32, 32))) {
++        return std::nullopt;
++      }
++    }
++    if (i < required && Same(key, current)) signer = i;
++  }
++  return signer;
++}
++
++std::optional<Layout> ParseLegacyOrV0(std::span<const uint8_t> key,
++                                    std::span<const uint8_t> bytes) {
++  if (bytes.size() > kLegacyTransactionBytes) return std::nullopt;
++  Reader reader(bytes);
++  uint16_t signatures;
++  if (!reader.Compact16(signatures) || signatures == 0 || signatures > 127) {
++    return std::nullopt;
++  }
++  const size_t signature_offset = reader.position();
++  if (!reader.Skip(size_t{signatures} * 64)) return std::nullopt;
++  const size_t message_offset = reader.position();
++  uint8_t required, readonly_signed, readonly_unsigned;
++  if (!reader.Byte(required)) return std::nullopt;
++  bool version_zero = false;
++  if ((required & 0x80) != 0) {
++    if (required != 0x80 || !reader.Byte(required)) return std::nullopt;
++    version_zero = true;
++  }
++  uint16_t accounts;
++  if (!reader.Byte(readonly_signed) || !reader.Byte(readonly_unsigned) ||
++      !reader.Compact16(accounts) || signatures != required) return std::nullopt;
++  auto signer = FindSigner(key, bytes, reader.position(), accounts, required,
++                           readonly_signed, readonly_unsigned);
++  if (!signer || !reader.Skip(size_t{accounts} * 32) || !reader.Skip(32)) {
++    return std::nullopt;
++  }
++
++  uint16_t instructions;
++  if (!reader.Compact16(instructions)) return std::nullopt;
++  int highest_index = -1;
++  for (size_t i = 0; i < instructions; ++i) {
++    uint8_t program;
++    uint16_t account_indices, data_length;
++    if (!reader.Byte(program) || !reader.Compact16(account_indices)) return std::nullopt;
++    highest_index = std::max(highest_index, int{program});
++    for (size_t j = 0; j < account_indices; ++j) {
++      uint8_t index;
++      if (!reader.Byte(index)) return std::nullopt;
++      highest_index = std::max(highest_index, int{index});
++    }
++    if (!reader.Compact16(data_length) || !reader.Skip(data_length)) return std::nullopt;
++  }
++
++  size_t loaded_accounts = 0;
++  if (version_zero) {
++    uint16_t lookups;
++    if (!reader.Compact16(lookups)) return std::nullopt;
++    for (size_t i = 0; i < lookups; ++i) {
++      uint16_t writable, readonly;
++      if (!reader.Skip(32) || !reader.Compact16(writable) || !reader.Skip(writable) ||
++          !reader.Compact16(readonly) || !reader.Skip(readonly)) return std::nullopt;
++      loaded_accounts += size_t{writable} + readonly;
++      if (loaded_accounts + accounts > 256) return std::nullopt;
++    }
++  }
++  if (reader.remaining() != 0 ||
++      highest_index >= static_cast<int>(accounts + loaded_accounts)) return std::nullopt;
++  return Layout{signature_offset, message_offset, bytes.size() - message_offset, *signer};
++}
++
++std::optional<Layout> ParseV1(std::span<const uint8_t> key,
++                            std::span<const uint8_t> bytes) {
++  if (bytes.size() < 4) return std::nullopt;
++  const uint8_t required = bytes[1];
++  if (required == 0 || size_t{required} * 64 > bytes.size() - 4) return std::nullopt;
++  const size_t signature_offset = bytes.size() - size_t{required} * 64;
++  Reader reader(bytes.first(signature_offset));
++  uint8_t version, header_required, readonly_signed, readonly_unsigned;
++  uint32_t config;
++  uint8_t instructions, accounts;
++  if (!reader.Byte(version) || version != 0x81 || !reader.Byte(header_required) ||
++      header_required != required ||
++      !reader.Byte(readonly_signed) || !reader.Byte(readonly_unsigned) ||
++      !reader.Little32(config) || (config & ~uint32_t{0x1f}) != 0 ||
++      ((config & 3) != 0 && (config & 3) != 3) || !reader.Skip(32) ||
++      !reader.Byte(instructions) || instructions > 64 ||
++      !reader.Byte(accounts) || accounts > 96) return std::nullopt;
++  auto signer = FindSigner(key, bytes.first(signature_offset), reader.position(),
++                           accounts, required, readonly_signed, readonly_unsigned);
++  if (!signer || !reader.Skip(size_t{accounts} * 32) ||
++      !reader.Skip(size_t{4} * std::popcount(config))) return std::nullopt;
++
++  struct Instruction {
++    uint8_t accounts;
++    uint16_t data_length;
++  };
++  std::array<Instruction, 64> headers;
++  for (size_t i = 0; i < instructions; ++i) {
++    uint8_t program;
++    if (!reader.Byte(program) || program >= accounts ||
++        !reader.Byte(headers[i].accounts) ||
++        !reader.Little16(headers[i].data_length)) return std::nullopt;
++  }
++  for (size_t i = 0; i < instructions; ++i) {
++    for (size_t j = 0; j < headers[i].accounts; ++j) {
++      uint8_t account;
++      if (!reader.Byte(account) || account >= accounts) return std::nullopt;
++    }
++    if (!reader.Skip(headers[i].data_length)) return std::nullopt;
++  }
++  if (reader.remaining() != 0) return std::nullopt;
++  return Layout{signature_offset, 0, signature_offset, *signer};
++}
++
++std::optional<Layout> Parse(std::span<const uint8_t> key,
++                           std::span<const uint8_t> transaction) {
++  if (key.size() != ED25519_PUBLIC_KEY_LEN || transaction.empty() ||
++      transaction.size() > kMaxWalletTransactionBytes) return std::nullopt;
++  return transaction.front() == 0x81 ? ParseV1(key, transaction)
++                                    : ParseLegacyOrV0(key, transaction);
++}
++
++}  // namespace
++
++bool CanSignWalletTransaction(std::span<const uint8_t> public_key,
++                              std::span<const uint8_t> transaction) {
++  return Parse(public_key, transaction).has_value();
++}
++
++bool VerifyWalletTransaction(std::span<const uint8_t> public_key,
++                             std::span<const uint8_t> requested,
++                             std::span<const uint8_t> signed_transaction) {
++  auto layout = Parse(public_key, requested);
++  if (!layout || requested.size() != signed_transaction.size()) return false;
++  const size_t changed = layout->signature_offset + layout->signer_index * 64;
++  if (!Same(requested.first(changed), signed_transaction.first(changed)) ||
++      !Same(requested.subspan(changed + 64), signed_transaction.subspan(changed + 64))) {
++    return false;
++  }
++  return VerifyWalletMessage(public_key,
++                             requested.subspan(layout->message_offset, layout->message_size),
++                             signed_transaction.subspan(changed, 64));
++}
++
++}  // namespace clearpath_wallet
+diff --git a/components/web3_wallet_bridge/public/mojom/mobile_wallet.mojom b/components/web3_wallet_bridge/public/mojom/mobile_wallet.mojom
+new file mode 100644
+index 0000000000000000000000000000000000000000..0cc91ddd662e80d6dd0c97d07ed41982cbf074b0
+--- /dev/null
++++ b/components/web3_wallet_bridge/public/mojom/mobile_wallet.mojom
+@@ -0,0 +1,79 @@
++// Copyright 2026 The ClearPath Authors. MPL-2.0.
++module clearpath_wallet.mojom;
++
++// The renderer supplies operations and bytes only. Origin, verified-page proof,
++// activation, foreground state, consent and installed app identity are obtained
++// by the browser, never from this message.
++enum WalletAction {
++  kConnect,
++  kDisconnect,
++  kSignMessages,
++  kSignTransactions,
++};
++
++enum WalletChain {
++  kMainnet,
++  kDevnet,
++  kTestnet,
++};
++
++enum WalletError {
++  kSuccess,
++  kRejected,
++  kUnavailable,
++  kInvalidRequest,
++  kBusy,
++  kCancelled,
++  kTimedOut,
++  kFailed,
++};
++
++struct WalletCapabilities {
++  bool sign_messages;
++  bool legacy_transactions;
++  bool version_zero_transactions;
++  bool version_one_transactions;
++  uint32 max_messages_per_request;
++  uint32 max_transactions_per_request;
++};
++
++struct WalletAccount {
++  array<uint8, 32> public_key;
++  WalletChain chain;
++  // Known account-authorized networks only; missing/legacy metadata yields
++  // exactly the requested network, never an inferred all-network grant.
++  array<WalletChain> chains;
++};
++
++struct WalletRequest {
++  WalletAction action;
++  WalletChain chain;
++  array<uint8, 32>? account;
++  // Connect/disconnect require an empty list. Signing uses one native activation
++  // and one bounded operation for the batch. Browser validates individual and
++  // aggregate lengths before JNI or any transport/UI action.
++  array<array<uint8>> payloads;
++  // Silent connect may return an already-connected document account only. It
++  // cannot trigger consent UI, app discovery or an external association.
++  bool silent;
++};
++
++struct WalletResponse {
++  WalletError error;
++  WalletAccount? account;
++  // Message signing returns detached signatures; transaction signing returns
++  // exact approved transactions with the selected account's signature slot set.
++  array<array<uint8>> payloads;
++  WalletCapabilities? capabilities;
++};
++
++interface WalletEvents {
++  ConnectionChanged(WalletAccount? account, WalletCapabilities? capabilities);
++};
++
++interface MobileWallet {
++  // Exposes neither installed wallets nor remembered consent before a user tap.
++  GetAvailability() => (bool available);
++  SetEvents(pending_remote<WalletEvents> events);
++  Request(WalletRequest request) => (WalletResponse response);
++};
+diff --git a/components/web3_wallet_bridge/renderer/generate_wallet_script.py b/components/web3_wallet_bridge/renderer/generate_wallet_script.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b0eeb68d867df49821294d8954fe910dd95b0f6
+--- /dev/null
++++ b/components/web3_wallet_bridge/renderer/generate_wallet_script.py
+@@ -0,0 +1,27 @@
++#!/usr/bin/env python3
++"""Embed the single tested JS source and existing branded icon for Android."""
++import argparse
++import base64
++from pathlib import Path
++
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument('--script', type=Path, required=True)
++parser.add_argument('--icon', type=Path, required=True)
++parser.add_argument('--output', type=Path, required=True)
++args = parser.parse_args()
++source = args.script.read_text(encoding='utf-8')
++icon = args.icon.read_bytes()
++if ')CP_WALLET"' in source or not icon.startswith(b'\x89PNG\r\n\x1a\n') or len(icon) > 65536:
++    raise ValueError('Unexpected wallet script delimiter or branded PNG')
++header = ('// Generated from the tested single Wallet Standard source.\n'
++          '#ifndef CLEARPATH_WALLET_STANDARD_SCRIPT_H_\n'
++          '#define CLEARPATH_WALLET_STANDARD_SCRIPT_H_\n'
++          'namespace clearpath_wallet {\n'
++          'inline constexpr char kWalletStandardScript[] = R"CP_WALLET(' + source + ')CP_WALLET";\n'
++          'inline constexpr char kWalletStandardIcon[] = "data:image/png;base64,' +
++          base64.b64encode(icon).decode('ascii') + '";\n'
++          '}  // namespace clearpath_wallet\n'
++          '#endif  // CLEARPATH_WALLET_STANDARD_SCRIPT_H_\n')
++args.output.parent.mkdir(parents=True, exist_ok=True)
++if not args.output.exists() or args.output.read_text() != header:
++    args.output.write_text(header)
+diff --git a/components/web3_wallet_bridge/renderer/mobile_wallet_provider.cc b/components/web3_wallet_bridge/renderer/mobile_wallet_provider.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..71698625e1469bbceb074c9bd476851257f3982b
+--- /dev/null
++++ b/components/web3_wallet_bridge/renderer/mobile_wallet_provider.cc
+@@ -0,0 +1,270 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include "brave/components/web3_wallet_bridge/renderer/mobile_wallet_provider.h"
++
++#include <algorithm>
++#include <optional>
++#include <utility>
++#include <vector>
++
++#include "base/functional/bind.h"
++#include "base/containers/span.h"
++#include "brave/components/web3_wallet_bridge/renderer/wallet_standard_script.h"
++#include "content/public/common/isolated_world_ids.h"
++#include "content/public/renderer/render_frame.h"
++#include "gin/converter.h"
++#include "gin/array_buffer.h"
++#include "gin/dictionary.h"
++#include "gin/object_template_builder.h"
++#include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
++#include "third_party/blink/public/platform/scheduler/web_agent_group_scheduler.h"
++#include "third_party/blink/public/web/web_document.h"
++#include "third_party/blink/public/web/web_local_frame.h"
++#include "url/gurl.h"
++#include "v8/include/cppgc/allocation.h"
++#include "v8/include/v8-array-buffer.h"
++#include "v8/include/v8-context.h"
++#include "v8/include/v8-cppgc.h"
++#include "v8/include/v8-function.h"
++#include "v8/include/v8-script.h"
++#include "v8/include/v8-typed-array.h"
++#include "v8/include/v8-microtask-queue.h"
++
++namespace clearpath_wallet {
++namespace {
++using Error = mojom::WalletError;
++
++mojom::WalletResponsePtr Failure(Error error) {
++  auto response = mojom::WalletResponse::New();
++  response->error = error;
++  return response;
++}
++
++std::optional<std::vector<uint8_t>> Bytes(v8::Local<v8::Value> value, size_t maximum) {
++  if (!value->IsUint8Array()) return std::nullopt;
++  auto view = value.As<v8::Uint8Array>();
++  const size_t size = view->ByteLength();
++  if (!size || size > maximum || view->GetBuffer()->IsShared()) return std::nullopt;
++  std::vector<uint8_t> bytes(size);
++  if (view->CopyContents(bytes.data(), size) != size) return std::nullopt;
++  return bytes;
++}
++
++v8::Local<v8::Value> ToBytes(v8::Isolate* isolate, base::span<const uint8_t> bytes) {
++  auto buffer = v8::ArrayBuffer::New(isolate, bytes.size());
++  gin::ArrayBuffer(buffer).span().copy_from(bytes);
++  return v8::Uint8Array::New(buffer, 0, bytes.size());
++}
++
++v8::Local<v8::Value> Account(v8::Isolate* isolate, const mojom::WalletAccountPtr& value) {
++  if (!value) return v8::Null(isolate);
++  auto object = gin::Dictionary::CreateEmpty(isolate);
++  object.Set("publicKey", ToBytes(isolate, value->public_key));
++  object.Set("chain", static_cast<int>(value->chain));
++  std::vector<int> chains;
++  for (auto chain : value->chains) chains.push_back(static_cast<int>(chain));
++  object.Set("chains", chains);
++  return gin::ConvertToV8(isolate, object);
++}
++
++v8::Local<v8::Value> Capabilities(v8::Isolate* isolate, const mojom::WalletCapabilitiesPtr& value) {
++  if (!value) return v8::Null(isolate);
++  auto object = gin::Dictionary::CreateEmpty(isolate);
++  object.Set("signMessages", value->sign_messages);
++  object.Set("legacyTransactions", value->legacy_transactions);
++  object.Set("versionZeroTransactions", value->version_zero_transactions);
++  object.Set("versionOneTransactions", value->version_one_transactions);
++  object.Set("maxMessagesPerRequest", value->max_messages_per_request);
++  object.Set("maxTransactionsPerRequest", value->max_transactions_per_request);
++  return gin::ConvertToV8(isolate, object);
++}
++}  // namespace
++
++MobileWalletProvider::MobileWalletProvider(content::RenderFrame* frame) : RenderFrameObserver(frame) {}
++MobileWalletProvider::~MobileWalletProvider() = default;
++
++void MobileWalletProvider::Install(content::RenderFrame* frame) {
++  if (!frame || !frame->IsMainFrame()) return;
++  auto* web = frame->GetWebFrame();
++  if (!web || web->IsProvisional() || !web->GetDocument().IsSecureContext() ||
++      !GURL(web->GetDocument().Url()).SchemeIs("https")) return;
++  auto* isolate = web->GetAgentGroupScheduler()->Isolate();
++  v8::HandleScope scope(isolate);
++  auto context = web->MainWorldScriptContext();
++  if (context.IsEmpty()) return;
++  v8::Context::Scope context_scope(context);
++  auto* provider = cppgc::MakeGarbageCollected<MobileWalletProvider>(
++      isolate->GetCppHeap()->GetAllocationHandle(), frame);
++  provider->isolate_ = isolate;
++  provider->context_.Reset(isolate, context);
++  v8::Local<v8::Object> wrapper;
++  if (!provider->GetWrapper(isolate).ToLocal(&wrapper)) { provider->Cleanup(); return; }
++  provider->installing_.Reset(isolate, wrapper);
++  if (!provider->EnsureConnected()) { provider->Cleanup(); return; }
++  provider->remote_->GetAvailability(base::BindOnce(
++      &MobileWalletProvider::Available, provider->weak_factory_.GetWeakPtr()));
++}
++
++gin::ObjectTemplateBuilder MobileWalletProvider::GetObjectTemplateBuilder(v8::Isolate* isolate) {
++  return gin::Wrappable<MobileWalletProvider>::GetObjectTemplateBuilder(isolate)
++      .SetMethod("request", &MobileWalletProvider::Request)
++      .SetMethod("setEvents", &MobileWalletProvider::SetEvents);
++}
++const gin::WrapperInfo* MobileWalletProvider::wrapper_info() const { return &kWrapperInfo; }
++
++bool MobileWalletProvider::Current() const {
++  if (!render_frame() || context_.IsEmpty() || !render_frame()->IsMainFrame()) {
++    return false;
++  }
++  // Mojo replies and disconnects have no ambient V8 handle scope.
++  v8::HandleScope scope(isolate_);
++  return render_frame()->GetWebFrame()->MainWorldScriptContext() ==
++         context_.Get(isolate_);
++}
++bool MobileWalletProvider::EnsureConnected() {
++  if (!Current()) return false;
++  if (!remote_.is_bound()) {
++    render_frame()->GetBrowserInterfaceBroker().GetInterface(remote_.BindNewPipeAndPassReceiver());
++    remote_.set_disconnect_handler(base::BindOnce(&MobileWalletProvider::Lost, weak_factory_.GetWeakPtr()));
++    if (!events_.IsEmpty()) remote_->SetEvents(receiver_.BindNewPipeAndPassRemote());
++  }
++  return true;
++}
++
++void MobileWalletProvider::Available(bool available) {
++  if (!available || !Current() || installing_.IsEmpty()) { Cleanup(); return; }
++  v8::HandleScope scope(isolate_);
++  auto context = context_.Get(isolate_);
++  v8::Context::Scope context_scope(context);
++  v8::MicrotasksScope microtasks(isolate_, context->GetMicrotaskQueue(), v8::MicrotasksScope::kDoNotRunMicrotasks);
++  v8::TryCatch caught(isolate_);
++  v8::Local<v8::Script> script;
++  v8::Local<v8::Value> factory;
++  if (!v8::Script::Compile(context, gin::StringToV8(isolate_, kWalletStandardScript)).ToLocal(&script) ||
++      !script->Run(context).ToLocal(&factory) || !factory->IsFunction()) { Cleanup(); return; }
++  v8::Local<v8::Value> arguments[] = {installing_.Get(isolate_), gin::StringToV8(isolate_, kWalletStandardIcon)};
++  if (factory.As<v8::Function>()->Call(context, v8::Undefined(isolate_), 2, arguments).IsEmpty()) {
++    Cleanup(); return;
++  }
++  installing_.Reset();
++}
++
++void MobileWalletProvider::SetEvents(gin::Arguments* arguments) {
++  v8::Local<v8::Value> callback;
++  if (!events_.IsEmpty() || !arguments->GetNext(&callback) || !callback->IsFunction() || !EnsureConnected()) return;
++  events_.Reset(isolate_, callback.As<v8::Function>());
++  remote_->SetEvents(receiver_.BindNewPipeAndPassRemote());
++}
++
++v8::Local<v8::Promise> MobileWalletProvider::Request(gin::Arguments* arguments) {
++  auto* isolate = arguments->isolate();
++  auto context = isolate->GetCurrentContext();
++  auto resolver = v8::Promise::Resolver::New(context).ToLocalChecked();
++  auto reject = [&](Error error) {
++    auto object = gin::Dictionary::CreateEmpty(isolate);
++    object.Set("error", static_cast<int>(error));
++    std::ignore = resolver->Resolve(context, gin::ConvertToV8(isolate, object));
++    return resolver->GetPromise();
++  };
++  gin::Dictionary value(isolate);
++  int action = -1, chain = -1;
++  bool silent = false;
++  v8::Local<v8::Value> account, payloads;
++  if (!arguments->GetNext(&value) || !value.Get("action", &action) || action < 0 || action > 3 ||
++      !value.Get("chain", &chain) || chain < 0 || chain > 2 || !value.Get("silent", &silent) ||
++      !value.Get("account", &account) || !value.Get("payloads", &payloads) || !payloads->IsArray()) {
++    return reject(Error::kInvalidRequest);
++  }
++  auto request = mojom::WalletRequest::New();
++  request->action = static_cast<mojom::WalletAction>(action);
++  request->chain = static_cast<mojom::WalletChain>(chain);
++  request->silent = silent;
++  if (!account->IsNull()) {
++    auto key = Bytes(account, 32);
++    if (!key || key->size() != 32) return reject(Error::kInvalidRequest);
++    request->account = std::move(*key);
++  }
++  auto rows = payloads.As<v8::Array>();
++  if (rows->Length() > 16 || ((action < 2) != (rows->Length() == 0)) ||
++      ((action < 2) != !request->account.has_value()) || (silent && action != 0)) return reject(Error::kInvalidRequest);
++  size_t total = 0;
++  for (uint32_t index = 0; index < rows->Length(); ++index) {
++    v8::Local<v8::Value> row;
++    if (!rows->Get(context, index).ToLocal(&row)) return reject(Error::kInvalidRequest);
++    auto copied = Bytes(row, action == 3 ? 4096 : 65536);
++    if (!copied || copied->size() > 262144 - total) return reject(Error::kInvalidRequest);
++    total += copied->size(); request->payloads.push_back(std::move(*copied));
++  }
++  if (!Current() || context != context_.Get(isolate) || !EnsureConnected()) return reject(Error::kUnavailable);
++  if (!pending_.IsEmpty()) {
++    if (action != 1) return reject(Error::kBusy);
++    Reply(call_, Failure(Error::kCancelled));
++  }
++  pending_.Reset(isolate, resolver);
++  const uint64_t call = ++call_;
++  deadline_.Start(FROM_HERE, base::Seconds(125), base::BindOnce(&MobileWalletProvider::Lost, weak_factory_.GetWeakPtr()));
++  remote_->Request(std::move(request), base::BindOnce(&MobileWalletProvider::Reply, weak_factory_.GetWeakPtr(), call));
++  return resolver->GetPromise();
++}
++
++void MobileWalletProvider::Reply(uint64_t call, mojom::WalletResponsePtr response) {
++  if (call != call_ || pending_.IsEmpty()) return;
++  deadline_.Stop();
++  if (!Current()) { pending_.Reset(); return; }
++  if (!response) response = Failure(Error::kFailed);
++  v8::HandleScope scope(isolate_);
++  auto context = context_.Get(isolate_);
++  v8::Context::Scope context_scope(context);
++  v8::MicrotasksScope microtasks(isolate_, context->GetMicrotaskQueue(), v8::MicrotasksScope::kDoNotRunMicrotasks);
++  auto resolver = pending_.Get(isolate_);
++  pending_.Reset();
++  auto object = gin::Dictionary::CreateEmpty(isolate_);
++  object.Set("error", static_cast<int>(response->error));
++  object.Set("account", Account(isolate_, response->account));
++  object.Set("capabilities", Capabilities(isolate_, response->capabilities));
++  auto rows = v8::Array::New(isolate_, response->payloads.size());
++  for (size_t index = 0; index < response->payloads.size(); ++index) {
++    std::ignore = rows->Set(context, index, ToBytes(isolate_, response->payloads[index]));
++  }
++  object.Set("payloads", rows.As<v8::Value>());
++  std::ignore = resolver->Resolve(context, gin::ConvertToV8(isolate_, object));
++}
++
++void MobileWalletProvider::ConnectionChanged(mojom::WalletAccountPtr account,
++                                            mojom::WalletCapabilitiesPtr capabilities) {
++  if (!Current() || events_.IsEmpty()) return;
++  v8::HandleScope scope(isolate_);
++  auto context = context_.Get(isolate_);
++  v8::Context::Scope context_scope(context);
++  v8::MicrotasksScope microtasks(isolate_, context->GetMicrotaskQueue(), v8::MicrotasksScope::kDoNotRunMicrotasks);
++  v8::TryCatch caught(isolate_);
++  v8::Local<v8::Value> args[] = {Account(isolate_, account), Capabilities(isolate_, capabilities)};
++  std::ignore = events_.Get(isolate_)->Call(context, v8::Undefined(isolate_), 2, args);
++}
++
++void MobileWalletProvider::Lost() {
++  remote_.reset(); receiver_.reset();
++  Reply(call_, Failure(Error::kUnavailable));
++  ConnectionChanged(nullptr, nullptr);
++  installing_.Reset();
++}
++void MobileWalletProvider::Cleanup() {
++  weak_factory_.InvalidateWeakPtrs();
++  deadline_.Stop(); remote_.reset(); receiver_.reset();
++  // Do not execute page callbacks while its context is being released.
++  pending_.Reset(); events_.Reset(); installing_.Reset(); context_.Reset();
++  Dispose();
++}
++void MobileWalletProvider::OnDestruct() { Cleanup(); }
++void MobileWalletProvider::WillReleaseScriptContext(v8::Local<v8::Context>, int32_t world_id) {
++  if (world_id == content::ISOLATED_WORLD_ID_GLOBAL) Cleanup();
++}
++
++MobileWalletFrameObserver::MobileWalletFrameObserver(content::RenderFrame* frame) : RenderFrameObserver(frame) {}
++MobileWalletFrameObserver::~MobileWalletFrameObserver() = default;
++void MobileWalletFrameObserver::DidClearWindowObject() { attempted_ = false; }
++void MobileWalletFrameObserver::DidFinishLoad() {
++  if (!attempted_) { attempted_ = true; MobileWalletProvider::Install(render_frame()); }
++}
++void MobileWalletFrameObserver::OnDestruct() { delete this; }
++
++}  // namespace clearpath_wallet
+diff --git a/components/web3_wallet_bridge/renderer/mobile_wallet_provider.h b/components/web3_wallet_bridge/renderer/mobile_wallet_provider.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea64cc1597dba89ba1f2a045d1a2866f0a264a3d
+--- /dev/null
++++ b/components/web3_wallet_bridge/renderer/mobile_wallet_provider.h
+@@ -0,0 +1,76 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#ifndef BRAVE_COMPONENTS_WEB3_WALLET_BRIDGE_RENDERER_MOBILE_WALLET_PROVIDER_H_
++#define BRAVE_COMPONENTS_WEB3_WALLET_BRIDGE_RENDERER_MOBILE_WALLET_PROVIDER_H_
++
++#include <cstdint>
++
++#include "base/memory/weak_ptr.h"
++#include "base/memory/raw_ptr.h"
++#include "base/timer/timer.h"
++#include "brave/components/web3_wallet_bridge/public/mojom/mobile_wallet.mojom.h"
++#include "content/public/renderer/render_frame_observer.h"
++#include "gin/arguments.h"
++#include "gin/wrappable.h"
++#include "mojo/public/cpp/bindings/receiver.h"
++#include "mojo/public/cpp/bindings/remote.h"
++
++namespace clearpath_wallet {
++
++// Main-world JS transport only. Browser document code independently derives all
++// origin, trust, activation, consent, Activity and installed-wallet identity.
++class MobileWalletProvider final : public gin::Wrappable<MobileWalletProvider>,
++                                   public content::RenderFrameObserver,
++                                   public mojom::WalletEvents {
++ public:
++  explicit MobileWalletProvider(content::RenderFrame* frame);
++  ~MobileWalletProvider() override;
++  static constexpr gin::WrapperInfo kWrapperInfo = {{gin::kEmbedderNativeGin},
++                                                    gin::kClearPathWalletProvider};
++  static void Install(content::RenderFrame* frame);
++  gin::ObjectTemplateBuilder GetObjectTemplateBuilder(v8::Isolate* isolate) override;
++  const gin::WrapperInfo* wrapper_info() const override;
++  void ConnectionChanged(mojom::WalletAccountPtr account,
++                         mojom::WalletCapabilitiesPtr capabilities) override;
++
++ private:
++  void Available(bool available);
++  bool Current() const;
++  bool EnsureConnected();
++  void SetEvents(gin::Arguments* arguments);
++  v8::Local<v8::Promise> Request(gin::Arguments* arguments);
++  void Reply(uint64_t call, mojom::WalletResponsePtr response);
++  void Lost();
++  void Cleanup();
++  void OnDestruct() override;
++  void WillReleaseScriptContext(v8::Local<v8::Context> context, int32_t world_id) override;
++
++  raw_ptr<v8::Isolate> isolate_ = nullptr;
++  v8::Global<v8::Context> context_;
++  // Retain the wrapper until eligibility is known; afterwards the JS closure
++  // owns it. No native object is published on window or a renderer global.
++  v8::Global<v8::Object> installing_;
++  v8::Global<v8::Function> events_;
++  v8::Global<v8::Promise::Resolver> pending_;
++  uint64_t call_ = 0;
++  base::OneShotTimer deadline_;
++  mojo::Remote<mojom::MobileWallet> remote_;
++  mojo::Receiver<mojom::WalletEvents> receiver_{this};
++  base::WeakPtrFactory<MobileWalletProvider> weak_factory_{this};
++};
++
++// Install only after document load; this lets the real browser proof be set
++// before its eligibility query. Wallet Standard supports late registration.
++class MobileWalletFrameObserver final : public content::RenderFrameObserver {
++ public:
++  explicit MobileWalletFrameObserver(content::RenderFrame* frame);
++  ~MobileWalletFrameObserver() override;
++  void DidClearWindowObject() override;
++  void DidFinishLoad() override;
++
++ private:
++  void OnDestruct() override;
++  bool attempted_ = false;
++};
++
++}  // namespace clearpath_wallet
++#endif  // BRAVE_COMPONENTS_WEB3_WALLET_BRIDGE_RENDERER_MOBILE_WALLET_PROVIDER_H_
+diff --git a/components/web3_wallet_bridge/renderer/wallet_standard.js b/components/web3_wallet_bridge/renderer/wallet_standard.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c74e305819cdb10458dcb0283dc70fa5980d7a5
+--- /dev/null
++++ b/components/web3_wallet_bridge/renderer/wallet_standard.js
+@@ -0,0 +1,149 @@
++// Copyright 2026 The ClearPath Authors. MPL-2.0.
++// Evaluated once in the main world, with a document-bound native bridge as the
++// only argument. Neither the bridge nor native trust/consent state is global.
++((bridge, icon) => {
++  'use strict';
++  const CHAINS = Object.freeze(['solana:mainnet', 'solana:devnet', 'solana:testnet']);
++  const CONNECT = 'standard:connect', DISCONNECT = 'standard:disconnect';
++  const EVENTS = 'standard:events', MESSAGE = 'solana:signMessage', TX = 'solana:signTransaction';
++  const listeners = new Set();
++  let account, capabilities, pending = false, generation = 0;
++  const fail = (code, message) => Object.assign(new Error(message), { code });
++  const invalid = () => fail(-32602, 'Invalid mobile wallet request');
++  const disconnected = () => fail(4900, 'Mobile wallet disconnected');
++  const errors = [null, [4001, 'Wallet request rejected'], [4900, 'Mobile wallet unavailable'],
++    [-32602, 'Invalid mobile wallet request'], [-32002, 'Wallet request already pending'],
++    [4001, 'Wallet request cancelled'], [-32000, 'Wallet request timed out'],
++    [-32603, 'Mobile wallet request failed']];
++  function bytes(value, maximum, exact) {
++    if (!(value instanceof Uint8Array) || value.byteLength === 0 ||
++        value.byteLength > maximum || (exact && value.byteLength !== exact) ||
++        (typeof SharedArrayBuffer !== 'undefined' && value.buffer instanceof SharedArrayBuffer)) throw invalid();
++    return new Uint8Array(value);
++  }
++  function same(a, b) { return a.length === b.length && a.every((v, i) => v === b[i]); }
++  function base58(key) {
++    const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
++    let number = 0n, result = '';
++    for (const value of key) number = number * 256n + BigInt(value);
++    while (number) { result = alphabet[Number(number % 58n)] + result; number /= 58n; }
++    for (const value of key) { if (value) break; result = '1' + result; }
++    return result;
++  }
++  const versions = () => Object.freeze(capabilities ? [
++    ...(capabilities.legacyTransactions ? ['legacy'] : []),
++    ...(capabilities.versionZeroTransactions ? [0] : []),
++    ...(capabilities.versionOneTransactions ? [1] : [])] : []);
++  function emit() {
++    const change = Object.freeze({ accounts: wallet.accounts, features: wallet.features });
++    for (const listener of [...listeners]) { try { listener(change); } catch {} }
++  }
++  function clear() { const changed = !!account; account = capabilities = undefined; if (changed) emit(); }
++  function update(raw, caps) {
++    if (raw == null) { clear(); return; }
++    const key = bytes(raw.publicKey, 32, 32);
++    if (!Number.isInteger(raw.chain) || !CHAINS[raw.chain] || !Array.isArray(raw.chains) ||
++        raw.chains.length < 1 || raw.chains.length > 3 ||
++        new Set(raw.chains).size !== raw.chains.length || !raw.chains.includes(raw.chain) ||
++        raw.chains.some(chain => !Number.isInteger(chain) || !CHAINS[chain]) || !caps ||
++        ['signMessages', 'legacyTransactions', 'versionZeroTransactions', 'versionOneTransactions']
++          .some(name => typeof caps[name] !== 'boolean') ||
++        ![caps.maxMessagesPerRequest, caps.maxTransactionsPerRequest]
++          .every(count => Number.isInteger(count) && count >= 1 && count <= 16)) throw invalid();
++    capabilities = Object.freeze({ ...caps });
++    const features = Object.freeze([
++      ...(caps.signMessages ? [MESSAGE] : []), ...(versions().length ? [TX] : [])]);
++    const chains = Object.freeze(raw.chains.map(chain => CHAINS[chain]));
++    // Defensive getter: callers can mutate a returned typed array without
++    // changing the account used to compare/authorize subsequent operations.
++    const changed = !account || !same(account.publicKey, key) ||
++      account.chains.join(',') !== chains.join(',') || account.features.join(',') !== features.join(',');
++    if (changed) account = Object.freeze({ address: base58(key), get publicKey() { return key.slice(); }, chains, features });
++    emit();
++  }
++  async function request(value) {
++    if (pending) throw fail(-32002, 'Wallet request already pending');
++    pending = true;
++    const epoch = generation;
++    try {
++      const reply = await bridge.request(value);
++      if (epoch !== generation) throw disconnected();
++      if (!reply || !Number.isInteger(reply.error) || reply.error < 0 || reply.error >= errors.length) throw invalid();
++      if (reply.error) { clear(); throw fail(...errors[reply.error]); }
++      return reply;
++    } catch (error) {
++      // Transport failure leaves no page-visible account or stale capabilities.
++      clear(); throw error;
++    } finally { if (epoch === generation) pending = false; }
++  }
++  async function connect(options = {}) {
++    if (!options || typeof options !== 'object' ||
++        (options.silent !== undefined && typeof options.silent !== 'boolean')) throw invalid();
++    const reply = await request({ action: 0, chain: 0, account: null, payloads: [], silent: options.silent === true });
++    try { update(reply.account, reply.capabilities); } catch (error) { clear(); throw error; }
++    return Object.freeze({ accounts: wallet.accounts });
++  }
++  async function disconnect() {
++    ++generation; pending = false; clear();
++    // Disconnect is allowed to cancel an outstanding request; it is not queued.
++    const reply = await bridge.request({ action: 1, chain: 0, account: null, payloads: [], silent: false });
++    if (!reply || reply.error !== 0) throw disconnected();
++  }
++  async function sign(transaction, inputs) {
++    if (!account || !capabilities) throw disconnected();
++    const expected = account;
++    if (!inputs.length || inputs.length > (transaction ? capabilities.maxTransactionsPerRequest : capabilities.maxMessagesPerRequest) ||
++        !expected.features.includes(transaction ? TX : MESSAGE)) throw invalid();
++    let chain, total = 0;
++    const payloads = inputs.map(input => {
++      if (!input || input.account !== expected) throw invalid();
++      const network = input.chain === undefined ? expected.chains[0] : input.chain;
++      if (!expected.chains.includes(network) || (chain !== undefined && chain !== network)) throw invalid();
++      chain = network;
++      if (transaction && input.options !== undefined) {
++        // This API only signs. It cannot apply RPC preflight/broadcast options.
++        if (!input.options || typeof input.options !== 'object' || Object.keys(input.options).length) throw invalid();
++      }
++      const value = bytes(transaction ? input.transaction : input.message, transaction ? 4096 : 65536);
++      total += value.length; if (total > 262144) throw invalid();
++      return value;
++    });
++    const key = expected.publicKey;
++    const reply = await request({ action: transaction ? 3 : 2, chain: CHAINS.indexOf(chain),
++      account: key, payloads, silent: false });
++    try {
++      if (!reply.account || !same(bytes(reply.account.publicKey, 32, 32), key) ||
++          !Array.isArray(reply.payloads) || reply.payloads.length !== payloads.length) { clear(); throw invalid(); }
++      const output = reply.payloads.map((row, index) => transaction
++        ? { signedTransaction: bytes(row, 4096) }
++        : { signedMessage: payloads[index].slice(), signature: bytes(row, 64, 64), signatureType: 'ed25519' });
++      update(reply.account, reply.capabilities);
++      return output;
++    } catch (error) { clear(); throw error; }
++  }
++  const wallet = Object.freeze({
++    version: '1.0.0', name: 'Mobile wallet via ClearPath', icon,
++    chains: CHAINS,
++    get accounts() { return Object.freeze(account ? [account] : []); },
++    get features() { return Object.freeze({
++      [CONNECT]: Object.freeze({ version: '1.0.0', connect }),
++      [DISCONNECT]: Object.freeze({ version: '1.0.0', disconnect }),
++      [EVENTS]: Object.freeze({ version: '1.0.0', on(event, listener) {
++        if (event !== 'change' || typeof listener !== 'function') throw invalid();
++        listeners.add(listener); return () => listeners.delete(listener);
++      } }),
++      [MESSAGE]: Object.freeze({ version: '1.0.0', signMessage: (...inputs) => sign(false, inputs) }),
++      // The standard adapter reads this before connect. Empty versions mean
++      // unnegotiated; account.features controls the enabled signing operations.
++      [TX]: Object.freeze({ version: '1.0.0', supportedTransactionVersions: versions(),
++        signTransaction: (...inputs) => sign(true, inputs) })
++    }); }
++  });
++  bridge.setEvents((raw, caps) => {
++    if (raw == null && account) { ++generation; pending = false; }
++    try { update(raw, caps); } catch { ++generation; pending = false; clear(); }
++  });
++  const register = api => { if (api && typeof api.register === 'function') api.register(wallet); };
++  window.dispatchEvent(new CustomEvent('wallet-standard:register-wallet', { detail: register }));
++  window.addEventListener('wallet-standard:app-ready', event => register(event.detail));
++})

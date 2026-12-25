@@ -1,0 +1,22 @@
+diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java
+--- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java
++++ b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java
+@@ -481,8 +481,16 @@
+             }
+ 
+             GURL gurl = getCurrentGurl();
+-            // Exact browser-owned start page only; ordinary sites retain their URL.
+-            if (gurl.getSpec().equals("https://boundary.web3.internal/home")) {
++            // Exact browser-owned start and welcome pages only; ordinary sites, blocked
++            // and error pages and every other internal page retain their URL.
++            // ClearPath: exactly
++            // /home, / and /welcome, or /welcome?step=<1-3 digits>; nothing else.
++            String clearPathSpec = gurl.getSpec();
++            if (clearPathSpec.equals("https://boundary.web3.internal/home")
++                    || clearPathSpec.equals("https://boundary.web3.internal/")
++                    || clearPathSpec.equals("https://boundary.web3.internal/welcome")
++                    || clearPathSpec.matches(
++                            "https://boundary\\.web3\\.internal/welcome\\?step=[0-9]{1,3}")) {
+                 return UrlBarData.EMPTY;
+             }
+             if (!UrlBarData.shouldShowUrl(gurl, isOffTheRecord())) {

@@ -1,0 +1,1188 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 006/129] ClearPath: browser-root
+
+---
+ browser/BUILD.gn                          |  10 ++
+ browser/about_flags.cc                    |  22 ++-
+ browser/brave_browser_main_extra_parts.cc |  14 +-
+ browser/brave_browser_main_parts.cc       | 126 ++++++++++++--
+ browser/brave_browser_process_impl.cc     |  14 ++
+ browser/brave_content_browser_client.cc   | 192 ++++++++++++++++++----
+ browser/brave_content_browser_client.h    |   1 +
+ browser/brave_local_state_prefs.cc        |  16 +-
+ browser/brave_profile_prefs.cc            |  89 +++++++++-
+ browser/sources.gni                       | 162 +++++++++++++++++-
+ 10 files changed, 574 insertions(+), 72 deletions(-)
+
+diff --git a/browser/BUILD.gn b/browser/BUILD.gn
+index ff1949297cbb05892e22fc74c20b41aa330da436..caa733530509e602bb85574ad1d0da8dcbf8f342 100644
+--- a/browser/BUILD.gn
++++ b/browser/BUILD.gn
+@@ -90,6 +90,7 @@ source_set("core") {
+ 
+   sources = brave_chrome_browser_sources
+   deps = brave_chrome_browser_deps + [
++           "//third_party/zlib/google:compression_utils",
+            "//brave/browser/download:chromium_impl",
+            "//brave/browser/profiles:chromium_impl",
+            "//brave/browser/ssl:chromium_impl",
+@@ -109,6 +110,15 @@ source_set("core") {
+     "//brave/components/psst/buildflags",
+     "//chrome/browser:shell_integration",
+   ]
++  if (is_android) {
++    public_deps += [
++      "//brave/browser/web3/android:keystore",
++      "//brave/components/web3_update/android:native",
++      "//brave/components/web3_wallet_bridge:jni_headers",
++      "//brave/components/web3_wallet_bridge:mojom",
++      "//brave/components/web3_wallet_bridge:wallet_verifier",
++    ]
++  }
+   allow_circular_includes_from =
+       brave_chrome_browser_allow_circular_includes_from
+ }
+diff --git a/browser/about_flags.cc b/browser/about_flags.cc
+index 8cfe61b9befeb177b364a9494908eb12937cb3a0..7deafdfb31feeb6477ae7d85f0e6994d327cc165 100644
+--- a/browser/about_flags.cc
++++ b/browser/about_flags.cc
+@@ -234,9 +234,11 @@ const flags_ui::FeatureEntry::FeatureVariation
+          kAIChatWorkspaceNativeDirectories, nullptr}};
+ #endif  // BUILDFLAG(ENABLE_AI_CHAT)
+ 
++#if !BUILDFLAG(IS_ANDROID)
+ namespace {
+ const char* const kBraveSyncImplLink[1] = {"https://github.com/brave/go-sync"};
+ }  // namespace
++#endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ #define SPEEDREADER_FEATURE_ENTRIES                                        \
+   IF_BUILDFLAG(                                                            \
+@@ -1187,13 +1189,6 @@ constexpr flags_ui::FeatureEntry::Choice kVerticalTabMigrationChoices[] = {
+           kOsAll,                                                              \
+           FEATURE_VALUE_TYPE(brave_component_updater::kUseDevUpdaterUrl),      \
+       },                                                                       \
+-      {                                                                        \
+-          "brave-ntp-search-widget",                                           \
+-          "Brave Search Widget on the NTP",                                    \
+-          "Enables searching directly from the New Tab Page",                  \
+-          kOsDesktop,                                                          \
+-          FEATURE_VALUE_TYPE(features::kBraveNtpSearchWidget),                 \
+-      },                                                                       \
+       {                                                                        \
+           "center-ntt-cta-button",                                             \
+           "Center image NTT CTA button",                                       \
+@@ -1807,9 +1802,21 @@ constexpr flags_ui::FeatureEntry::Choice kVerticalTabMigrationChoices[] = {
+   BRAVE_SIDEBAR_WEB_PANEL_FEATURE_ENTRY                                        \
+   BRAVE_SPLIT_VIEW_LINK_FEATURE_ENTRY                                          \
+   LAST_BRAVE_FEATURE_ENTRIES_ITEM  // Keep it as the last item.
++
++#if BUILDFLAG(IS_ANDROID)
++// ClearPath: the Android build lists
++// none of the engine maker's flags (names and descriptions are compiled-in
++// strings). Removing an entry only removes it from the flags page; the
++// base::Feature defaults are unchanged and the features can still be set with
++// --enable-features / --disable-features.
++#undef BRAVE_ABOUT_FLAGS_FEATURE_ENTRIES
++#define BRAVE_ABOUT_FLAGS_FEATURE_ENTRIES
++#endif  // BUILDFLAG(IS_ANDROID)
++
+ namespace flags_ui {
+ namespace {
+ 
++#if !BUILDFLAG(IS_ANDROID)
+ // Unused function to reference Brave feature entries for clang
+ // checks.
+ [[maybe_unused]] void UseBraveAboutFlags() {
+@@ -1824,6 +1831,7 @@ namespace {
+       std::initializer_list<FeatureEntry>{BRAVE_ABOUT_FLAGS_FEATURE_ENTRIES}
+           .size());
+ }  // namespace
++#endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ }  // namespace
+ }  // namespace flags_ui
+diff --git a/browser/brave_browser_main_extra_parts.cc b/browser/brave_browser_main_extra_parts.cc
+index 29c83f5f3ed3abe50db5928dc58e2a296b634708..c64a42f6e0e4677e2e65f8ae74f86c4fe2f98902 100644
+--- a/browser/brave_browser_main_extra_parts.cc
++++ b/browser/brave_browser_main_extra_parts.cc
+@@ -33,16 +33,14 @@ namespace {
+ // to their usage scenarios.
+ //
+ // For profile specific values, see browser/profiles/profile_util.cc
+-void RecordInitialP3AValues() {
+ #if !BUILDFLAG(IS_ANDROID)
++void RecordInitialP3AValues() {
+   if (first_run::IsChromeFirstRun()) {
+     RecordImporterP3A(user_data_importer::ImporterType::TYPE_UNKNOWN);
+   }
+ 
+   BraveNewTabMessageHandler::RecordInitialP3AValues(
+       g_browser_process->local_state());
+-#endif  // !BUILDFLAG(IS_ANDROID)
+-
+   brave_shields::MaybeRecordShieldsUsageP3A(brave_shields::kNeverClicked,
+                                             g_browser_process->local_state());
+ 
+@@ -53,6 +51,7 @@ void RecordInitialP3AValues() {
+   UMA_HISTOGRAM_BOOLEAN("Brave.Core.CrashReportsEnabled",
+                         crash_reports_enabled);
+ }
++#endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ }  // namespace
+ 
+@@ -61,8 +60,10 @@ BraveBrowserMainExtraParts::BraveBrowserMainExtraParts() = default;
+ BraveBrowserMainExtraParts::~BraveBrowserMainExtraParts() = default;
+ 
+ void BraveBrowserMainExtraParts::PreProfileInit() {
++#if !BUILDFLAG(IS_ANDROID)
+   // Early initialize referrals
+   g_brave_browser_process->brave_referrals_service();
++#endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ #if BUILDFLAG(ENABLE_BRAVE_ADS)
+   // Initialize ads stats helper
+@@ -80,7 +81,8 @@ void BraveBrowserMainExtraParts::PostBrowserStart() {
+ }
+ 
+ void BraveBrowserMainExtraParts::PreMainMessageLoopRun() {
+-  // Disabled on mobile platforms, see for instance issues/6176
++#if !BUILDFLAG(IS_ANDROID)
++  // Android has no product analytics or process-wide usage collectors.
+   if (g_brave_browser_process->p3a_service() != nullptr) {
+     // TODO(iefremov): Maybe find a better place for this initialization.
+     g_brave_browser_process->p3a_service()->Init(
+@@ -90,11 +92,9 @@ void BraveBrowserMainExtraParts::PreMainMessageLoopRun() {
+ 
+   RecordInitialP3AValues();
+ 
+-  // The code below is not supported on android.
+-#if !BUILDFLAG(IS_ANDROID)
+   brave::BraveWindowTracker::CreateInstance(g_browser_process->local_state());
+-#endif  // !BUILDFLAG(IS_ANDROID)
+   g_brave_browser_process->process_misc_metrics()->uptime_monitor()->Init();
++#endif  // !BUILDFLAG(IS_ANDROID)
+ }
+ 
+ void BraveBrowserMainExtraParts::PostDestroyThreads() {
+diff --git a/browser/brave_browser_main_parts.cc b/browser/brave_browser_main_parts.cc
+index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c8415f4b6af 100644
+--- a/browser/brave_browser_main_parts.cc
++++ b/browser/brave_browser_main_parts.cc
+@@ -10,13 +10,37 @@
+ 
+ #include "base/check.h"
+ #include "base/command_line.h"
++#include "base/functional/bind.h"
+ #include "base/path_service.h"
+ #include "brave/browser/browsing_data/brave_clear_browsing_data.h"
+ #include "brave/browser/image_metadata_stripper/file_upload_controller.h"
++#include "brave/browser/web3/web3_approval.h"
++#include "brave/browser/web3/web3_ct_updater.h"
++#include "brave/browser/web3/web3_cert_components.h"
++#include "brave/browser/web3/web3_data_updates.h"
++#include "brave/browser/web3/web3_threat_updates.h"
++#include "brave/browser/web3/web3_extension_policy.h"
++#include "brave/browser/web3/web3_extension_updates.h"
++#include "brave/browser/web3/web3_frame_policy.h"
++#include "brave/browser/web3/web3_help_pages.h"
++#include "brave/browser/web3/web3_index_service.h"
++#include "brave/browser/web3/web3_profile_scope.h"
++#include "brave/browser/web3/web3_resolver_host.h"
++#include "brave/browser/web3/web3_password_keyring.h"
++#include "brave/browser/web3/web3_status.h"
++#include "brave/browser/web3/web3_worker_records.h"
+ #include "brave/components/brave_component_updater/browser/brave_on_demand_updater.h"
++#include "brave/components/web3_flavor/web3_flavor.h"
++#include "third_party/widevine/cdm/buildflags.h"
++#if BUILDFLAG(ENABLE_WIDEVINE)
++#include "brave/browser/widevine/widevine_utils.h"
++#endif
++#include "extensions/buildflags/buildflags.h"
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++#include "extensions/common/feature_switch.h"
++#endif
+ #include "brave/components/brave_rewards/core/rewards_flags.h"
+ #include "brave/components/brave_rewards/core/rewards_util.h"
+-#include "brave/components/brave_sync/features.h"
+ #include "brave/components/constants/brave_constants.h"
+ #include "brave/components/constants/pref_names.h"
+ #include "brave/components/ipfs/buildflags/buildflags.h"
+@@ -85,6 +109,25 @@ int ChromeBrowserMainParts::PreMainMessageLoopRun() {
+               switches::kDisableComponentUpdate),
+           &g_browser_process->component_updater()->GetOnDemandUpdater());
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++  // An extension put on this
++  // computer by another program (Chromium's "external extension" pointer
++  // files in the profile folder, /usr/share/.../extensions, the program
++  // folder) was installed silently and ENABLED on Linux. Chromium's own
++  // defence against that - such an extension is added disabled and the
++  // person is asked ("Another program on your computer added an
++  // extension...") - is on by default only on Windows and macOS; ClearPath
++  // turns it on. Only a signed test run keeps Chromium's default behaviour, unless
++  // it asks for the person's behaviour with --clearpath-prompt-external-
++  // extensions (a switch that can only make a run stricter).
++  if (!web3_flavor::TestSwitchesAllowed() ||
++      base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "clearpath-prompt-external-extensions")) {
++    extensions::FeatureSwitch::prompt_for_external_extensions()
++        ->SetOverrideValue(extensions::FeatureSwitch::OVERRIDE_ENABLED);
++  }
++#endif
++
+   return ChromeBrowserMainParts_ChromiumImpl::PreMainMessageLoopRun();
+ }
+ 
+@@ -105,6 +148,53 @@ void ChromeBrowserMainParts::PreBrowserStart() {
+ void ChromeBrowserMainParts::PostBrowserStart() {
+   ChromeBrowserMainParts_ChromiumImpl::PostBrowserStart();
+ 
++  // Web3 browser: the index of Web3 sites begins its idle-time work (first
++  // import of the index that came with the browser, update checks if the
++  // user switched them on). Nothing is read or sent here.
++  web3::Web3IndexService::Get()->Start();
++  // The status model starts watching the connection (Chromium's own
++  // tracker; nothing is sent).
++  web3::Web3Status::Get()->Start();
++#if BUILDFLAG(ENABLE_WIDEVINE)
++  // Widevine stays off, also for a profile in which an earlier
++  // version had it switched on (nothing is downloaded either way).
++  if (IsWidevineEnabled()) {
++    LOG(WARNING) << "WEB3 WIDEVINE switched off (not available in ClearPath)";
++    SetWidevineEnabled(false);
++  }
++#endif
++  // Is there a desktop keyring for saved passwords? (Nothing is
++  // saved until the answer is known; see web3_password_keyring.h.)
++  web3::StartPasswordKeyringCheck();
++  // The approval key is read, and the settings files of an
++  // earlier ClearPath version get their seals (once).
++  web3::Web3Approval::Get()->WhenReady(base::BindOnce([] {
++    web3::Web3Approval::Get()->RunUpgradeStep();
++    // Missing local seals are added (and, should the
++    // key store ever report its key made anew, unchanged files are sealed
++    // again with the new key).
++    web3::Web3Approval::Get()->CheckLocalSealsAtStart();
++    web3::Web3ResolverHost::Get()->WhenConfigLoaded(base::DoNothing());  // files only
++    // Protection data updates: the publishers' keys before the rules are
++    // read, then the first look a while later.
++    web3::Web3DataUpdates::Get()->Start();
++    web3::Web3ThreatUpdates::Get()->Start();
++    // Certificate data (revocation list, root store, pins) through the
++    // component updater, for those two components only.
++    web3::Web3IndexService::Get()->WhenReady(base::BindOnce([] {
++      web3::Web3CertComponents::Get()->Start();
++    }));
++#if !BUILDFLAG(IS_ANDROID)
++    web3::Web3ExtensionDecisions::Get()->Load();
++    // ClearPath's own wallet update check (sources A and B, only for wallets
++    // the person chose them for): first look some minutes after start.
++    web3::Web3ExtensionUpdates::Get()->Start();
++#endif
++    web3::LoadWelcomeState();
++  }));
++  // Preserve approval migration before the index's saved settings are read.
++  web3::StartCtUpdaterAfterSettings();
++
+ #if BUILDFLAG(ENABLE_TOR)
+   ProfileManager* profile_manager = g_browser_process->profile_manager();
+   base::FilePath tor_legacy_path =
+@@ -181,18 +271,17 @@ void ChromeBrowserMainParts::PreShutdown() {
+ }
+ 
+ void ChromeBrowserMainParts::PreProfileInit() {
++  // Web3 browser: which profile adopts the browser-wide ClearPath records of
++  // a version before profile isolation is fixed before any window of this
++  // run changes "the profile used last".
++  web3::LegacyOwnerDir();
+   ChromeBrowserMainParts_ChromiumImpl::PreProfileInit();
+ #if !BUILDFLAG(IS_ANDROID)
+   auto* command_line = base::CommandLine::ForCurrentProcess();
+-  if (!base::FeatureList::IsEnabled(brave_sync::features::kBraveSync)) {
+-    // Disable sync temporarily
+-    if (!command_line->HasSwitch(syncer::kDisableSync)) {
+-      command_line->AppendSwitch(syncer::kDisableSync);
+-    }
+-  } else {
+-    // Relaunch after flag changes will still have the switch
+-    // when switching from disabled to enabled
+-    command_line->RemoveSwitch(syncer::kDisableSync);
++  // Web3 browser: browser sync is never on, whatever the BraveSync feature
++  // says (brave_main_delegate.cc adds the switch; it is not removed here).
++  if (!command_line->HasSwitch(syncer::kDisableSync)) {
++    command_line->AppendSwitch(syncer::kDisableSync);
+   }
+ #endif
+ }
+@@ -202,6 +291,23 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+   ChromeBrowserMainParts_ChromiumImpl::PostProfileInit(profile,
+                                                        is_initial_profile);
+ 
++  // Web3 browser: this profile's own ClearPath records (profile isolation).
++  // The record of verified service-worker scripts is read now, so that it is
++  // there when the first page such a worker produces is shown (a page shown
++  // before it was read would be presented as "Not verified"); the frame
++  // choices so that answers held because their file was changed outside
++  // ClearPath are shown at once (status strip, /changed).
++  const web3::ProfileScope scope = web3::ProfileScope::For(profile);
++  web3::Web3WorkerRecords::For(scope);
++  web3::Web3Approval::Get()->WhenReady(base::BindOnce(
++      [](web3::ProfileScope scope) {
++        if (web3::Web3FramePolicyStore* frames =
++                web3::Web3FramePolicyStore::For(scope)) {
++          frames->WhenLoaded(base::DoNothing());
++        }
++      },
++      scope));
++
+ #if BUILDFLAG(IS_ANDROID)
+   if (base::FeatureList::IsEnabled(
+           preferences::features::kBraveBackgroundVideoPlayback) &&
+diff --git a/browser/brave_browser_process_impl.cc b/browser/brave_browser_process_impl.cc
+index 676b0e7c6f3bd7d0caa80695087bfc57bea0fcd3..f684a291782130be47adf936245e43dffd33e971 100644
+--- a/browser/brave_browser_process_impl.cc
++++ b/browser/brave_browser_process_impl.cc
+@@ -169,10 +169,12 @@ BraveBrowserProcessImpl::BraveBrowserProcessImpl(StartupData* startup_data)
+   // Create P3A Service early to catch more histograms. The full initialization
+   // should be started once browser process impl is ready.
+   p3a_service();
++#if !BUILDFLAG(IS_ANDROID)
+   histogram_braveizer_ = p3a::HistogramsBraveizer::Create();
+ 
+   // early initialize misc metrics
+   process_misc_metrics();
++#endif  // !BUILDFLAG(IS_ANDROID)
+ }
+ 
+ void BraveBrowserProcessImpl::Init() {
+@@ -329,8 +331,10 @@ ProfileManager* BraveBrowserProcessImpl::profile_manager() {
+ void BraveBrowserProcessImpl::StartBraveServices() {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+ 
++#if !BUILDFLAG(IS_ANDROID)
+   process_misc_metrics()->serp_metrics_p3a()->Init(
+       p3a_service(), profile_manager()->GetProfileAttributesStorage());
++#endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ #if BUILDFLAG(ENABLE_BRAVE_ADS)
+   resource_component();
+@@ -509,6 +513,10 @@ p3a::P3AService* BraveBrowserProcessImpl::p3a_service() {
+ 
+ brave::BraveReferralsService*
+ BraveBrowserProcessImpl::brave_referrals_service() {
++#if BUILDFLAG(IS_ANDROID)
++  // No install attribution, referral timers or promo metadata on Android.
++  return nullptr;
++#else
+   if (!brave_referrals_service_) {
+     brave_referrals_service_ = std::make_unique<brave::BraveReferralsService>(
+         local_state(), brave_stats::GetAPIKey(),
+@@ -518,6 +526,7 @@ BraveBrowserProcessImpl::brave_referrals_service() {
+             brave_referrals_service_.get()));
+   }
+   return brave_referrals_service_.get();
++#endif  // BUILDFLAG(IS_ANDROID)
+ }
+ 
+ #if BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
+@@ -588,6 +597,10 @@ BraveBrowserProcessImpl::brave_vpn_connection_manager() {
+ 
+ misc_metrics::ProcessMiscMetrics*
+ BraveBrowserProcessImpl::process_misc_metrics() {
++#if BUILDFLAG(IS_ANDROID)
++  // No inherited usage collectors, timers or media observers on Android.
++  return nullptr;
++#else
+   if (!process_misc_metrics_) {
+     process_misc_metrics_ =
+         std::make_unique<misc_metrics::ProcessMiscMetrics>(local_state());
+@@ -597,4 +610,5 @@ BraveBrowserProcessImpl::process_misc_metrics() {
+     }
+   }
+   return process_misc_metrics_.get();
++#endif  // BUILDFLAG(IS_ANDROID)
+ }
+diff --git a/browser/brave_content_browser_client.cc b/browser/brave_content_browser_client.cc
+index 40415292d636ea9967ee07759a9bb8f23e6cdc18..17738aaa489bbfd18b11087d0216d60db0162527 100644
+--- a/browser/brave_content_browser_client.cc
++++ b/browser/brave_content_browser_client.cc
+@@ -16,7 +16,9 @@
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
++#include "base/memory/ptr_util.h"
+ #include "base/memory/scoped_refptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/system/sys_info.h"
+@@ -43,9 +45,16 @@
+ #include "brave/browser/profiles/brave_renderer_updater_factory.h"
+ #include "brave/browser/skus/skus_service_factory.h"
+ #include "brave/browser/ui/brave_ui_features.h"
+-#include "brave/browser/ui/webui/skus_internals_ui.h"
+ #include "brave/browser/updater/buildflags.h"
+ #include "brave/browser/url_sanitizer/url_sanitizer_service_factory.h"
++#include "brave/browser/web3/web3_names.h"
++#include "brave/browser/web3/web3_owned_redirect_guard.h"
++#include "brave/components/web3_protection/protection_service.h"
++#include "brave/browser/web3/web3_page_error_infobar.h"
++#include "brave/browser/web3/web3_navigation_throttle.h"
++#include "brave/browser/web3/web3_frame_policy.h"
++#include "brave/browser/web3/web3_shell.h"
++#include "brave/browser/web3/web3_url_loader_factory.h"
+ #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+ #include "brave/components/body_sniffer/body_sniffer_throttle.h"
+ #include "brave/components/brave_account/features.h"
+@@ -91,8 +100,6 @@
+ #include "brave/components/playlist/core/common/buildflags/buildflags.h"
+ #include "brave/components/psst/buildflags/buildflags.h"
+ #include "brave/components/request_otr/common/buildflags/buildflags.h"
+-#include "brave/components/skus/common/features.h"
+-#include "brave/components/skus/common/skus_internals.mojom.h"
+ #include "brave/components/skus/common/skus_sdk.mojom.h"
+ #include "brave/components/skus/common/skus_utils.h"
+ #include "brave/components/speedreader/common/buildflags/buildflags.h"
+@@ -282,7 +289,6 @@ using extensions::ChromeContentBrowserClientExtensionsPart;
+ #include "brave/browser/ui/ai_chat/utils.h"
+ #endif
+ #else
+-#include "brave/browser/ui/webui/brave_account/brave_account_ui_android.h"
+ #if BUILDFLAG(ENABLE_AI_CHAT)
+ #include "brave/components/ai_chat/core/browser/android/ai_chat_iap_subscription_android.h"
+ #endif
+@@ -324,7 +330,8 @@ using extensions::ChromeContentBrowserClientExtensionsPart;
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "base/files/memory_mapped_file.h"
+-#include "brave/browser/ui/webui/new_tab_takeover/android/new_tab_takeover_ui.h"
++#include "brave/browser/web3/android/mobile_wallet_document.h"
++#include "brave/browser/web3/android/mobile_wallet_platform_android.h"
+ #include "chrome/common/chrome_descriptors_android.h"
+ #include "content/public/browser/posix_file_descriptor_info.h"
+ #include "ui/base/resource/resource_bundle_android.h"
+@@ -405,12 +412,94 @@ void BindCosmeticFiltersResourcesOnTaskRunner(
+       std::move(receiver));
+ }
+ 
++// (ClearPath): element hiding on a page shown in the first seconds
++// after start-up. The page's process asks once, when the page starts, which
++// elements to hide; before the blocking engine has taken ClearPath's rules
++// (a few seconds after start: the same gate that holds the page's requests)
++// it would get nothing and never ask again, so no element would be hidden on that
++// page. This sits in front of Brave's implementation: a page's question is
++// answered once the engine is ready (at once when it already is, or when
++// protection is off). ClearPath's own pages (*.web3.internal) are never
++// made to wait. UI thread; owns itself, gone with the page's connection.
++class Web3CosmeticGate
++    : public cosmetic_filters::mojom::CosmeticFiltersResources {
++ public:
++  static void Bind(
++      mojo::PendingReceiver<cosmetic_filters::mojom::CosmeticFiltersResources>
++          receiver) {
++    mojo::PendingRemote<cosmetic_filters::mojom::CosmeticFiltersResources>
++        engine;
++    g_brave_browser_process->ad_block_service()->AsyncCall(
++        base::BindOnce(&BindCosmeticFiltersResourcesOnTaskRunner,
++                       engine.InitWithNewPipeAndPassReceiver()));
++    mojo::MakeSelfOwnedReceiver(
++        base::WrapUnique(new Web3CosmeticGate(std::move(engine))),
++        std::move(receiver));
++  }
++
++  ~Web3CosmeticGate() override = default;
++
++  void HiddenClassIdSelectors(const std::string& input,
++                              const std::vector<std::string>& exceptions,
++                              HiddenClassIdSelectorsCallback callback) override {
++    WhenReady(base::BindOnce(
++        [](base::WeakPtr<Web3CosmeticGate> self, std::string input,
++           std::vector<std::string> exceptions,
++           HiddenClassIdSelectorsCallback callback) {
++          if (!self) {
++            std::move(callback).Run(base::DictValue());
++            return;
++          }
++          self->engine_->HiddenClassIdSelectors(input, exceptions,
++                                                std::move(callback));
++        },
++        weak_factory_.GetWeakPtr(), input, exceptions, std::move(callback)),
++        /*internal_page=*/false);
++  }
++
++  void UrlCosmeticResources(const std::string& url,
++                            bool aggressive_blocking,
++                            UrlCosmeticResourcesCallback callback) override {
++    const GURL page(url);
++    WhenReady(base::BindOnce(
++        [](base::WeakPtr<Web3CosmeticGate> self, std::string url,
++           bool aggressive_blocking, UrlCosmeticResourcesCallback callback) {
++          if (!self) {
++            std::move(callback).Run(base::Value(base::DictValue()));
++            return;
++          }
++          self->engine_->UrlCosmeticResources(url, aggressive_blocking,
++                                              std::move(callback));
++        },
++        weak_factory_.GetWeakPtr(), url, aggressive_blocking,
++        std::move(callback)),
++        /*internal_page=*/page.is_valid() && web3::IsInternalHost(page.host()));
++  }
++
++ private:
++  explicit Web3CosmeticGate(
++      mojo::PendingRemote<cosmetic_filters::mojom::CosmeticFiltersResources>
++          engine)
++      : engine_(std::move(engine)) {}
++
++  void WhenReady(base::OnceClosure ask, bool internal_page) {
++    if (internal_page) {
++      std::move(ask).Run();
++      return;
++    }
++    web3_protection::ProtectionService::Get()->WhenReadyForRequests(
++        std::move(ask));
++  }
++
++  mojo::Remote<cosmetic_filters::mojom::CosmeticFiltersResources> engine_;
++  base::WeakPtrFactory<Web3CosmeticGate> weak_factory_{this};
++};
++
+ void BindCosmeticFiltersResources(
+     content::RenderFrameHost* const frame_host,
+     mojo::PendingReceiver<cosmetic_filters::mojom::CosmeticFiltersResources>
+         receiver) {
+-  g_brave_browser_process->ad_block_service()->AsyncCall(base::BindOnce(
+-      &BindCosmeticFiltersResourcesOnTaskRunner, std::move(receiver)));
++  Web3CosmeticGate::Bind(std::move(receiver));
+ }
+ 
+ void BindBraveSearchFallbackHost(
+@@ -432,6 +521,18 @@ void BindBraveSearchFallbackHost(
+       std::move(receiver));
+ }
+ 
++#if BUILDFLAG(IS_ANDROID)
++void BindClearPathMobileWallet(
++    content::RenderFrameHost* frame,
++    mojo::PendingReceiver<clearpath_wallet::mojom::MobileWallet> receiver) {
++  if (!frame) return;
++  auto platform = clearpath_wallet::CreateAndroidWalletPlatform(*frame);
++  if (!platform) return;
++  clearpath_wallet::MobileWalletDocument::Bind(frame, std::move(receiver),
++                                              std::move(platform));
++}
++#endif
++
+ void BindWeb3Metrics(
+     content::RenderFrameHost* const frame_host,
+     mojo::PendingReceiver<misc_metrics::mojom::Web3Metrics> receiver) {
+@@ -603,8 +704,14 @@ bool BraveContentBrowserClient::AreIsolatedWebAppsEnabled(
+   return false;
+ }
+ 
++void BraveContentBrowserClient::OnWebUIJavaScriptError(
++    content::WebContents* web_contents) {
++  Web3PageErrorInfoBarDelegate::Show(web_contents);
++}
++
+ void BraveContentBrowserClient::BrowserURLHandlerCreated(
+     content::BrowserURLHandler* handler) {
++  web3::AddURLHandlers(handler);
+   handler->AddHandlerPair(&HandleURLOverrideRewrite, &HandleURLOverrideRewrite);
+   ChromeContentBrowserClient::BrowserURLHandlerCreated(handler);
+ }
+@@ -761,10 +868,6 @@ void BraveContentBrowserClient::RegisterTrustedWebUIInterfaceBrokers(
+ #endif  // BUILDFLAG(ENABLE_BRAVE_REWARDS)
+ #endif  // BUILDFLAG(ENABLE_BRAVE_ADS)
+ 
+-  if (base::FeatureList::IsEnabled(skus::features::kSkusFeature)) {
+-    registry.ForWebUI<SkusInternalsUI>().Add<skus::mojom::SkusInternals>();
+-  }
+-
+ #if BUILDFLAG(ENABLE_BRAVE_REWARDS)
+   registry.ForWebUI<brave_rewards::RewardsPageUI>()
+       .Add<brave_rewards::mojom::RewardsPageHandler>();
+@@ -874,16 +977,8 @@ void BraveContentBrowserClient::RegisterTrustedWebUIInterfaceBrokers(
+ #endif
+ 
+ #else   // !BUILDFLAG(IS_ANDROID)
+-  registry.ForWebUI<NewTabTakeoverUI>()
+-      .Add<new_tab_takeover::mojom::NewTabTakeover>();
+-
+-  if (brave_account::features::IsBraveAccountEnabled()) {
+-    registry.ForWebUI<BraveAccountUIAndroid>()
+-        .Add<brave_account::mojom::Authentication>()
+-        .Add<brave_account::mojom::DialogOpener>()
+-        .Add<brave_account::mojom::DialogController>()
+-        .Add<password_strength_meter::mojom::PasswordStrengthMeter>();
+-  }
++  // ClearPath: no new tab takeover WebUI on Android.
++  // ClearPath (Android): no Brave Account WebUI on Android.
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ #if BUILDFLAG(ENABLE_PSST)
+@@ -1057,6 +1152,10 @@ void BraveContentBrowserClient::RegisterBrowserInterfaceBindersForFrame(
+     mojo::BinderMapWithContext<content::RenderFrameHost*>* map) {
+   ChromeContentBrowserClient::RegisterBrowserInterfaceBindersForFrame(
+       render_frame_host, map);
++#if BUILDFLAG(IS_ANDROID)
++  map->Add<clearpath_wallet::mojom::MobileWallet>(
++      base::BindRepeating(&BindClearPathMobileWallet));
++#endif
+   map->Add<cosmetic_filters::mojom::CosmeticFiltersResources>(
+       base::BindRepeating(&BindCosmeticFiltersResources));
+   map->Add<misc_metrics::mojom::Web3Metrics>(
+@@ -1183,6 +1282,11 @@ void BraveContentBrowserClient::AppendExtraCommandLineSwitches(
+   ChromeContentBrowserClient::AppendExtraCommandLineSwitches(command_line,
+                                                              child_process_id);
+ 
++  if (command_line->GetSwitchValueASCII(switches::kProcessType) ==
++      switches::kUtilityProcess) {
++    web3::AppendHostResolverRules(command_line);
++  }
++
+   std::string process_type =
+       command_line->GetSwitchValueASCII(switches::kProcessType);
+   if (process_type == switches::kRendererProcess) {
+@@ -1370,6 +1474,10 @@ void BraveContentBrowserClient::WillCreateURLLoaderFactory(
+   if (set_bypass_redirect_checks && bypass_redirect_checks) {
+     std::move(set_bypass_redirect_checks).Run(*bypass_redirect_checks);
+   }
++  // Web3 browser: owned hosts are served by the browser, not the network.
++  web3::Web3URLLoaderFactory::Install(factory_builder, factory_override,
++                                      browser_context, frame, type,
++                                      request_initiator, isolation_info);
+ }
+ 
+ content::ContentBrowserClient::WebSocketOptions
+@@ -1396,8 +1504,11 @@ BraveContentBrowserClient::GetWebSocketOptions(
+ // RenderFrameHost; see crbug.com/40195467.
+ bool BraveContentBrowserClient::WillInterceptWebSocket(
+     content::RenderFrameHost*) {
+-  return base::FeatureList::IsEnabled(
+-      features::kBraveEnableShieldsForWebSocketsFromWorkers);
++  // ClearPath: always intercept, so that every
++  // handshake reaches CreateWebSocketWithFrameId, where a socket to an owned
++  // host is refused. The engine maker's feature below is on by default; its
++  // off state would otherwise let a handshake skip that refusal.
++  return true;
+ }
+ 
+ void BraveContentBrowserClient::WillCreateWebTransport(
+@@ -1408,6 +1519,14 @@ void BraveContentBrowserClient::WillCreateWebTransport(
+     mojo::PendingRemote<network::mojom::WebTransportHandshakeClient>
+         handshake_client,
+     WillCreateWebTransportCallback callback) {
++  // Web3 browser: the page's privacy record notes the WebTransport session.
++  web3::OnPageWebTransport(process_id, frame_routing_id, url);
++  // the same for WebTransport sessions.
++  if (auto owned_error = web3::OwnedWebTransportError(url)) {
++    std::move(callback).Run(std::move(handshake_client),
++                            std::move(*owned_error));
++    return;
++  }
+   if (auto* render_process_host =
+           content::RenderProcessHost::FromID(process_id)) {
+     if (ShouldBlockOnionRequest(render_process_host->GetBrowserContext(),
+@@ -1470,6 +1589,15 @@ void BraveContentBrowserClient::CreateWebSocketWithFrameId(
+     content::ContentBrowserClient::WebSocketOptions options,
+     int process_id,
+     const url::Origin& initiator_origin) {
++  // Web3 browser: the page's privacy record notes the socket (a frameless
++  // worker handshake has no frame and is not attributed; see OnWebSocket).
++  web3::OnPageWebSocket(frame, url);
++  // a socket to *.web3.internal or a Web3 name is
++  // refused here, before the network service: no DNS lookup and no proxy is
++  // ever asked for the name.
++  if (web3::RefuseOwnedWebSocket(url, handshake_client)) {
++    return;
++  }
+   content::BrowserContext* browser_context = nullptr;
+   content::GlobalRenderFrameHostToken render_frame_token;
+   url::Origin request_initiator;
+@@ -1589,6 +1717,7 @@ bool BraveContentBrowserClient::HandleURLOverrideRewrite(
+   // Scope of schema is intentionally narrower than content::HasWebUIScheme(url)
+   // which also allows both `chrome-untrusted` and `chrome-devtools`.
+   if (!url->SchemeIs(content::kBraveUIScheme) &&
++      !url->SchemeIs(content::kClearPathUIScheme) &&
+       !url->SchemeIs(content::kChromeUIScheme)) {
+     return false;
+   }
+@@ -1643,6 +1772,8 @@ void BraveContentBrowserClient::CreateThrottlesForNavigation(
+       navigation_handle.GetWebContents()->GetBrowserContext();
+ 
+   BraveAccountNavigationThrottle::MaybeCreateAndAdd(registry);
++  web3::Web3NavigationThrottle::MaybeCreateAndAdd(registry);
++  web3::Web3FrameThrottle::MaybeCreateAndAdd(registry);
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+   NewTabShowsNavigationThrottle::MaybeCreateAndAdd(registry);
+@@ -1742,13 +1873,6 @@ BraveContentBrowserClient::GetOriginsRequiringDedicatedProcess() {
+                  std::back_inserter(isolated_origin_list),
+                  [](auto& url) { return url::Origin::Create(GURL(url)); });
+ 
+-  if (brave_search::IsDefaultAPIEnabled()) {
+-    std::transform(brave_search::kVettedHosts.cbegin(),
+-                   brave_search::kVettedHosts.cend(),
+-                   std::back_inserter(isolated_origin_list),
+-                   [](auto& url) { return url::Origin::Create(GURL(url)); });
+-  }
+-
+   auto origins_from_chrome =
+       ChromeContentBrowserClient::GetOriginsRequiringDedicatedProcess();
+   std::move(std::begin(origins_from_chrome), std::end(origins_from_chrome),
+@@ -1793,14 +1917,14 @@ void BraveContentBrowserClient::OverrideWebPreferences(
+ blink::UserAgentMetadata BraveContentBrowserClient::GetUserAgentMetadata() {
+   blink::UserAgentMetadata metadata =
+       ChromeContentBrowserClient::GetUserAgentMetadata();
+-  // Expect the brand version lists to have brand version, chromium_version, and
+-  // greased version.
++  // Expect the brand version lists to have chromium_version and the greased
++  // version (ClearPath sends no brand of its own).
+   base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+   if (command_line->HasSwitch(embedder_support::kUserAgent)) {
+     return metadata;
+   }
+-  DCHECK_EQ(3UL, metadata.brand_version_list.size());
+-  DCHECK_EQ(3UL, metadata.brand_full_version_list.size());
++  DCHECK_EQ(2UL, metadata.brand_version_list.size());
++  DCHECK_EQ(2UL, metadata.brand_full_version_list.size());
+   // Zero out the last 3 version components in full version list versions.
+   for (auto& brand_version : metadata.brand_full_version_list) {
+     base::Version version(brand_version.version);
+diff --git a/browser/brave_content_browser_client.h b/browser/brave_content_browser_client.h
+index 63472c938926d436d1fe52bc0d0b1983cc65f1de..f7967379b89cbffbe6a17f45223285684691e11a 100644
+--- a/browser/brave_content_browser_client.h
++++ b/browser/brave_content_browser_client.h
+@@ -59,6 +59,7 @@ class BraveContentBrowserClient : public ChromeContentBrowserClient {
+   bool AreIsolatedWebAppsEnabled(
+       content::BrowserContext* browser_context) override;
+   void BrowserURLHandlerCreated(content::BrowserURLHandler* handler) override;
++  void OnWebUIJavaScriptError(content::WebContents* web_contents) override;
+   void RenderProcessWillLaunch(content::RenderProcessHost* host) override;
+   void RegisterAssociatedInterfaceBindersForRenderFrameHost(
+       content::RenderFrameHost& render_frame_host,
+diff --git a/browser/brave_local_state_prefs.cc b/browser/brave_local_state_prefs.cc
+index fc42e00c3619e2d41100b295c1d24cb3fcbf2c05..c941060e3b685215a3da9955a21bae8c5d1a6620 100644
+--- a/browser/brave_local_state_prefs.cc
++++ b/browser/brave_local_state_prefs.cc
+@@ -5,6 +5,9 @@
+ 
+ #include "brave/browser/brave_local_state_prefs.h"
+ 
++#include "brave/browser/web3/web3_page_kit.h"
++#include "brave/browser/web3/web3_status.h"
++
+ #include <string>
+ 
+ #include "base/values.h"
+@@ -137,7 +140,8 @@ namespace brave {
+ void RegisterLocalStatePrefsForMigration(PrefRegistrySimple* registry) {
+ #if !BUILDFLAG(IS_ANDROID)
+   // Added 10/2022
+-  registry->RegisterBooleanPref(kDefaultBrowserPromptEnabled, true);
++  // Web3 browser: never asks to become the default (Web2) browser.
++  registry->RegisterBooleanPref(kDefaultBrowserPromptEnabled, false);
+ 
+   // Added 10/2025
+   dark_mode::RegisterBraveDarkModeLocalStatePrefs(registry);
+@@ -172,13 +176,21 @@ void RegisterLocalStatePrefsForMigration(PrefRegistrySimple* registry) {
+ }
+ 
+ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
++  // ClearPath: the Network status page's automatic check after a connection
++  // change.
++  web3::RegisterWeb3StatusLocalStatePrefs(registry);
++  // ClearPath pages' appearance (light / dark, accent).
++  web3::pages::RegisterAppearanceLocalStatePrefs(registry);
+   brave_shields::RegisterPrefsForAdBlockService(registry);
+   // `kStatsReportingEnabled` is the user/policy-facing opt-in for anonymous
+   // usage pings. It is read by other systems (privacy settings UI, policy
+   // map, referrals service, SERP tab helper, Brave Origin service) that
+   // remain compiled in even when the stats updater itself is excluded, so
+   // it must always be registered.
+-  registry->RegisterBooleanPref(kStatsReportingEnabled, true);
++  // Web3 browser: off by default. (The usage-ping sender itself is compiled
++  // out with enable_brave_stats_updater=false; this keeps the setting and
++  // the code that reads it consistent with that.)
++  registry->RegisterBooleanPref(kStatsReportingEnabled, false);
+ #if BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
+   brave_stats::RegisterLocalStatePrefs(registry);
+ #endif
+diff --git a/browser/brave_profile_prefs.cc b/browser/brave_profile_prefs.cc
+index 840074f089c7a3a2b080fdf73107dbb96a1a0c4c..182fdb790c26a09c44aee9aa850e9416511ef319 100644
+--- a/browser/brave_profile_prefs.cc
++++ b/browser/brave_profile_prefs.cc
+@@ -16,6 +16,7 @@
+ #include "brave/browser/ui/bookmark/brave_bookmark_prefs.h"
+ #include "brave/browser/ui/focus_mode/focus_mode_prefs.h"
+ #include "brave/browser/ui/omnibox/brave_omnibox_client_impl.h"
++#include "brave/browser/web3/web3_help_pages.h"
+ #include "brave/common/pref_names.h"
+ #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+ #include "brave/components/brave_account/prefs.h"
+@@ -66,6 +67,7 @@
+ #include "chrome/browser/prefs/session_startup_pref.h"
+ #include "chrome/browser/preloading/preloading_prefs.h"
+ #include "chrome/common/pref_names.h"
++#include "components/autofill/core/common/autofill_prefs.h"
+ #include "components/bookmarks/common/bookmark_pref_names.h"
+ #include "components/content_settings/core/common/pref_names.h"
+ #include "components/embedder_support/pref_names.h"
+@@ -73,6 +75,7 @@
+ #include "components/history/core/common/pref_names.h"
+ #include "components/omnibox/browser/omnibox_prefs.h"
+ #include "components/password_manager/core/common/password_manager_pref_names.h"
++#include "components/payments/core/payment_prefs.h"
+ #include "components/policy/core/common/policy_pref_names.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+ #include "components/prefs/pref_registry_simple.h"
+@@ -218,6 +221,20 @@ void OverrideDefaultPrefValues(user_prefs::PrefRegistrySyncable* registry) {
+   // Show download prompt by default
+   registry->SetDefaultPrefValue(prefs::kPromptForDownload, base::Value(true));
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // The desktop import dialog registers these preferences in SettingsUI.
++  // ClearPath: importing from another browser ticks nothing by itself; the
++  // person ticks what to bring over (history, passwords and form data are
++  // private).
++  for (const char* pref :
++       {prefs::kImportDialogAutofillFormData, prefs::kImportDialogBookmarks,
++        prefs::kImportDialogHistory, prefs::kImportDialogSavedPasswords,
++        prefs::kImportDialogSearchEngine}) {
++    registry->SetDefaultPrefValue(pref, base::Value(false));
++  }
++
++#endif  // !BUILDFLAG(IS_ANDROID)
++
+   // Not using chrome's web service for resolving navigation errors
+   registry->SetDefaultPrefValue(embedder_support::kAlternateErrorPagesEnabled,
+                                 base::Value(false));
+@@ -235,6 +252,14 @@ void OverrideDefaultPrefValues(user_prefs::PrefRegistrySyncable* registry) {
+   registry->SetDefaultPrefValue(prefs::kSafeBrowsingDeepScanningEnabled,
+                                 base::Value(false));
+ 
++  // ClearPath: Safe Browsing off by default.
++  // Brave's list server is not available to this build, so Safe Browsing is
++  // off and Settings says so;
++  // ClearPath's own known-threat list (Protection) is what blocks reported
++  // phishing and malware hosts.
++  registry->SetDefaultPrefValue(prefs::kSafeBrowsingEnabled,
++                                base::Value(false));
++
+ #if defined(TOOLKIT_VIEWS)
+   // Disable side search by default.
+   // Copied from side_search_prefs.cc because it's not exported.
+@@ -265,13 +290,59 @@ void OverrideDefaultPrefValues(user_prefs::PrefRegistrySyncable* registry) {
+   registry->SetDefaultPrefValue(
+       password_manager::prefs::kPasswordLeakDetectionEnabled,
+       base::Value(false));
++
++  // ClearPath: the password manager stays, but it does not offer to save passwords (nor sign in by itself) until the person
++  // switches it on. On Linux without a desktop keyring the engine encrypts
++  // saved passwords with a fixed built-in key, and Web3 sign-in is a
++  // wallet's job; so saving is the person's explicit choice. Already saved
++  // passwords stay and are still filled in.
++  registry->SetDefaultPrefValue(
++      password_manager::prefs::kCredentialsEnableService, base::Value(false));
++  registry->SetDefaultPrefValue(
++      password_manager::prefs::kCredentialsEnableAutosignin,
++      base::Value(false));
+   registry->SetDefaultPrefValue(syncer::prefs::internal::kSyncPayments,
+                                 base::Value(false));
+ 
++#if BUILDFLAG(IS_ANDROID)
++  // ClearPath: payments save nothing until the person
++  // switches it on, as on desktop ("Settings > Autofill > Payments"). Both the
++  // Chromium defaults were true. Autofill > Payments keeps its screen and these
++  // two switches.
++  registry->SetDefaultPrefValue(autofill::prefs::kAutofillCreditCardEnabled,
++                                base::Value(false));
++  registry->SetDefaultPrefValue(autofill::prefs::kAutofillPaymentCvcStorage,
++                                base::Value(false));
++  // "Allow sites to check if you have payment methods saved": the row is gone
++  // on Android and the answer is always no.
++  registry->SetDefaultPrefValue(payments::kCanMakePaymentEnabled,
++                                base::Value(false));
++  // ClearPath: saved payment methods, addresses /
++  // contact info and the other "saved info" kinds are removed on the phone
++  // (rows gone; BraveProfileManager::InitProfileUserPrefs also forces them off
++  // at every start). The passwords defaults above stay: kept on the device,
++  // offer-to-save and auto sign-in off until the person turns them on.
++  for (const char* removed :
++       {autofill::prefs::kAutofillProfileEnabled,
++        autofill::prefs::kAutofillPaymentCardBenefits,
++        autofill::prefs::kAutofillAiIdentityEntitiesEnabled,
++        autofill::prefs::kAutofillAiShoppingEntitiesEnabled,
++        autofill::prefs::kAutofillAiTravelEntitiesEnabled}) {
++    registry->SetDefaultPrefValue(removed, base::Value(false));
++  }
++#endif  // BUILDFLAG(IS_ANDROID)
++
+   // Enabled by default after fixing
+   // https://github.com/brave/brave-browser/issues/18017
+   registry->SetDefaultPrefValue(prefs::kEnableMediaRouter, base::Value(true));
+ 
++  // ClearPath: "Send a Do Not Track request" is ON for a
++  // profile that has never saved a value. SetDefaultPrefValue only changes the
++  // default: a value the person (or sync) already saved is kept. Chromium
++  // registers kEnableDoNotTrack as false in browser_ui_prefs.cc, which runs
++  // before this function.
++  registry->SetDefaultPrefValue(prefs::kEnableDoNotTrack, base::Value(true));
++
+   // Disable @aimode search keyword
+   // Currently, upstream only defines an int kAIModeAllowed = 0 value and check
+   // against it (see components/omnibox/browser/omnibox_prefs.cc).
+@@ -424,6 +495,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   brave_shields::BraveShieldsWebContentsObserver::RegisterProfilePrefs(
+       registry);
+ 
++  // ClearPath: "Show bookmarks on Home" (off by default).
++  web3::RegisterHomeProfilePrefs(registry);
++
+   brave_perf_predictor::PerfPredictorTabHelper::RegisterProfilePrefs(registry);
+   brave_perf_predictor::P3ABandwidthSavingsTracker::RegisterProfilePrefs(
+       registry);
+@@ -462,7 +536,13 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+ #endif
+ 
+   registry->RegisterBooleanPref(kShieldsStatsBadgeVisible, true);
++#if BUILDFLAG(IS_ANDROID)
++  // ClearPath: Google login buttons on other
++  // sites stay blocked on Android (no row; true = allow). Cleared at startup.
++  registry->RegisterBooleanPref(kGoogleLoginControlType, false);
++#else
+   registry->RegisterBooleanPref(kGoogleLoginControlType, true);
++#endif
+   registry->RegisterIntegerPref(prefs::kBraveHistoryRetentionDays, 90);
+   registry->RegisterBooleanPref(
+       query_filter::kTrackingQueryParametersFilteringEnabled, true);
+@@ -485,14 +565,17 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+ #if BUILDFLAG(IS_ANDROID)
+   registry->RegisterBooleanPref(kDesktopModeEnabled, false);
+   registry->RegisterBooleanPref(kPlayYTVideoInBrowserEnabled, true);
+-  registry->RegisterBooleanPref(kBackgroundVideoPlaybackEnabled, true);
++  // ClearPath: background play is off (it only
++  // served YouTube picture-in-picture, and its settings screen is removed).
++  registry->RegisterBooleanPref(kBackgroundVideoPlaybackEnabled, false);
+   registry->RegisterBooleanPref(kSafetynetCheckFailed, false);
+   registry->RegisterStringPref(kSafetynetStatus, "");
+ #endif
+ 
+   // Importer: selected data types
+-  registry->RegisterBooleanPref(kImportDialogExtensions, true);
+-  registry->RegisterBooleanPref(kImportDialogPayments, true);
++  // ClearPath: unticked by default (extensions are never imported at all).
++  registry->RegisterBooleanPref(kImportDialogExtensions, false);
++  registry->RegisterBooleanPref(kImportDialogPayments, false);
+ 
+   // New Tab Page
+   registry->RegisterBooleanPref(kNewTabPageShowClock, false);
+diff --git a/browser/sources.gni b/browser/sources.gni
+index f3234b18fcd7c815e63e9c48ff27dc6492e1ff91..75f55022b10b3d3d1e23ce75005566552861252b 100644
+--- a/browser/sources.gni
++++ b/browser/sources.gni
+@@ -53,10 +53,6 @@ import("//chrome/browser/buildflags.gni")
+ import("//extensions/buildflags/buildflags.gni")
+ import("//printing/buildflags/buildflags.gni")
+ 
+-if (enable_brave_rewards) {
+-  import("//brave/browser/brave_rewards/android/sources.gni")
+-}
+-
+ if (enable_brave_wallet) {
+   import("//brave/browser/brave_wallet/android/sources.gni")
+ }
+@@ -126,8 +122,135 @@ brave_chrome_browser_sources = [
+   "//brave/browser/translate/brave_translate_utils.h",
+   "//brave/browser/update_util.cc",
+   "//brave/browser/update_util.h",
++  "//brave/browser/web3/web3_approval.cc",
++  "//brave/browser/web3/web3_approval.h",
++  "//brave/browser/web3/web3_block_cache.cc",
++  "//brave/browser/web3/web3_block_cache.h",
++  "//brave/browser/web3/web3_cert_feed.cc",
++  "//brave/browser/web3/web3_cert_feed.h",
++  "//brave/browser/web3/web3_cert_trust.cc",
++  "//brave/browser/web3/web3_cert_trust.h",
++  "//brave/browser/web3/web3_cert_components.cc",
++  "//brave/browser/web3/web3_cert_components.h",
++  "//brave/browser/web3/web3_ct_import.cc",
++  "//brave/browser/web3/web3_ct_import.h",
++  "//brave/browser/web3/web3_ct_updater.cc",
++  "//brave/browser/web3/web3_ct_updater.h",
++  "//brave/browser/web3/web3_data_page.cc",
++  "//brave/browser/web3/web3_data_page.h",
++  "//brave/browser/web3/web3_data_updates.cc",
++  "//brave/browser/web3/web3_data_updates.h",
++  "//brave/browser/web3/web3_discovery.cc",
++  "//brave/browser/web3/web3_discovery.h",
++  "//brave/browser/web3/web3_endpoints_page.cc",
++  "//brave/browser/web3/web3_endpoints_page.h",
++  "//brave/browser/web3/web3_extension_advisory.cc",
++  "//brave/browser/web3/web3_extension_advisory.h",
++  "//brave/browser/web3/web3_extension_install.cc",
++  "//brave/browser/web3/web3_extension_install.h",
++  "//brave/browser/web3/web3_extension_policy.cc",
++  "//brave/browser/web3/web3_extension_policy.h",
++  "//brave/browser/web3/web3_extension_updates.cc",
++  "//brave/browser/web3/web3_extension_updates.h",
++  "//brave/browser/web3/web3_extensions_page.cc",
++  "//brave/browser/web3/web3_extensions_page.h",
++  "//brave/browser/web3/web3_confirm_infobar.cc",
++  "//brave/browser/web3/web3_confirm_infobar.h",
++  "//brave/browser/web3/web3_frame_infobar.cc",
++  "//brave/browser/web3/web3_frame_infobar.h",
++  "//brave/browser/web3/web3_frame_policy.cc",
++  "//brave/browser/web3/web3_frame_policy.h",
++  "//brave/browser/web3/web3_help_pages.cc",
++  "//brave/browser/web3/web3_help_pages.h",
++  "//brave/browser/web3/web3_index_pages.cc",
++  "//brave/browser/web3/web3_index_pages.h",
++  "//brave/browser/web3/web3_index_service.cc",
++  "//brave/browser/web3/web3_index_service.h",
++  "//brave/browser/web3/web3_index_transport.cc",
++  "//brave/browser/web3/web3_index_transport.h",
++  "//brave/browser/web3/web3_internal_pages.cc",
++  "//brave/browser/web3/web3_internal_pages.h",
++  "//brave/browser/web3/web3_ipns_floors.cc",
++  "//brave/browser/web3/web3_ipns_floors.h",
++  "//brave/browser/web3/web3_local_indexer.cc",
++  "//brave/browser/web3/web3_local_indexer.h",
++  "//brave/browser/web3/web3_names.cc",
++  "//brave/browser/web3/web3_names.h",
++  "//brave/browser/web3/web3_navigation_throttle.cc",
++  "//brave/browser/web3/web3_navigation_throttle.h",
++  "//brave/browser/web3/web3_network_broker.cc",
++  "//brave/browser/web3/web3_network_broker.h",
++  "//brave/browser/web3/web3_own_visit.cc",
++  "//brave/browser/web3/web3_own_visit.h",
++  "//brave/browser/web3/web3_owned_redirect_guard.cc",
++  "//brave/browser/web3/web3_owned_redirect_guard.h",
++  "//brave/browser/web3/web3_page_error_infobar.cc",
++  "//brave/browser/web3/web3_page_error_infobar.h",
++  "//brave/browser/web3/web3_page_kit.cc",
++  "//brave/browser/web3/web3_page_kit.h",
++  "//brave/browser/web3/web3_page_privacy.cc",
++  "//brave/browser/web3/web3_page_privacy.h",
++  "//brave/browser/web3/web3_password_keyring.cc",
++  "//brave/browser/web3/web3_password_keyring.h",
++  "//brave/browser/web3/web3_profile_scope.cc",
++  "//brave/browser/web3/web3_profile_scope.h",
++  "//brave/browser/web3/web3_profile_settings.cc",
++  "//brave/browser/web3/web3_profile_settings.h",
++  "//brave/browser/web3/web3_request_handler.cc",
++  "//brave/browser/web3/web3_request_handler.h",
++  "//brave/browser/web3/web3_resolver_host.cc",
++  "//brave/browser/web3/web3_resolver_host.h",
++  "//brave/browser/web3/web3_save_file.cc",
++  "//brave/browser/web3/web3_save_file.h",
++  "//brave/browser/web3/web3_security_ui.cc",
++  "//brave/browser/web3/web3_security_ui.h",
++  "//brave/browser/web3/web3_shell.cc",
++  "//brave/browser/web3/web3_shell.h",
++  "//brave/browser/web3/web3_status.cc",
++  "//brave/browser/web3/web3_status.h",
++  "//brave/browser/web3/web3_threat_data.cc",
++  "//brave/browser/web3/web3_threat_data.h",
++  "//brave/browser/web3/web3_threat_updates.cc",
++  "//brave/browser/web3/web3_threat_updates.h",
++  "//brave/browser/web3/web3_url_loader_factory.cc",
++  "//brave/browser/web3/web3_url_loader_factory.h",
++  "//brave/browser/web3/web3_worker_records.cc",
++  "//brave/browser/web3/web3_worker_records.h",
+ ]
+ 
++if (is_android) {
++  # Desktop extension installation, policy and updates have no phone engine.
++  brave_chrome_browser_sources -= [
++    "//brave/browser/web3/web3_extension_advisory.cc",
++    "//brave/browser/web3/web3_extension_install.cc",
++    "//brave/browser/web3/web3_extension_policy.cc",
++    "//brave/browser/web3/web3_extension_updates.cc",
++    "//brave/browser/web3/web3_extensions_page.cc",
++  ]
++  brave_chrome_browser_sources +=
++      [ "//brave/browser/web3/android/clearpath_wallet_pages.cc" ]
++  brave_chrome_browser_sources += [
++    "//brave/browser/web3/android/clearpath_android_startup.cc",
++    "//brave/browser/web3/android/clearpath_android_startup.h",
++    "//brave/browser/web3/android/clearpath_external_navigation.cc",
++    "//brave/browser/web3/android/clearpath_external_navigation.h",
++    "//brave/browser/web3/android/clearpath_messages.cc",
++    "//brave/browser/web3/android/clearpath_messages.h",
++    "//brave/browser/web3/android/clearpath_page_info.cc",
++    "//brave/browser/web3/android/mobile_wallet_document.cc",
++    "//brave/browser/web3/android/mobile_wallet_document.h",
++    "//brave/browser/web3/android/mobile_wallet_platform_android.cc",
++    "//brave/browser/web3/android/mobile_wallet_platform_android.h",
++    "//brave/browser/web3/android/native_update_transport_android.cc",
++    "//brave/browser/web3/android/update_network.cc",
++    "//brave/browser/web3/android/update_network.h",
++    "//brave/browser/web3/android/wallet_consent_store.cc",
++    "//brave/browser/web3/android/wallet_consent_store.h",
++    "//brave/browser/web3/android/wallet_document_gate.cc",
++    "//brave/browser/web3/android/wallet_document_gate.h",
++  ]
++}
++
+ if (enable_brave_wallet) {
+   brave_chrome_browser_sources += [
+     "//brave/browser/brave_wallet/wallet_data_files_installer_delegate_impl.cc",
+@@ -175,6 +298,22 @@ brave_chrome_browser_deps = [
+   "//brave/common",
+   "//brave/common:mojo_bindings",
+   "//brave/components/ai_chat/core/common/buildflags",
++  "//brave/components/web3_discovery",
++  "//brave/components/web3_extension_mirror:mirror",
++  "//brave/components/web3_flavor",
++  "//brave/components/web3_flavor:buildflags",
++  "//brave/components/web3_index:mojom_traits",
++  "//brave/components/web3_local_seal",
++  "//brave/components/web3_index:parking",
++  "//brave/components/web3_index:store",
++  "//brave/components/web3_index/public/mojom",
++  "//brave/components/web3_netrule",
++  "//brave/components/web3_privacy",
++  "//brave/components/web3_protection:browser",
++  "//brave/components/web3_protection:data",
++  "//brave/components/web3_protection:threats",
++  "//brave/components/web3_resolver:browser_support",
++  "//brave/components/web3_resolver/public/mojom",
+ 
+   # Unconditional for gn check as the NTP WebUI always needs the mojom
+   # types since typescript cannnot yet conditionally import during typecheck.
+@@ -669,11 +808,6 @@ if (is_android) {
+ 
+   brave_chrome_browser_sources += brave_browser_misc_metrics_android_sources
+ 
+-  if (enable_brave_rewards) {
+-    brave_chrome_browser_sources += brave_browser_brave_rewards_android_sources
+-    brave_chrome_browser_deps += brave_browser_brave_rewards_android_deps
+-  }
+-
+   if (enable_brave_wallet) {
+     brave_chrome_browser_sources += brave_browser_brave_wallet_android_sources
+     brave_chrome_browser_deps += brave_browser_brave_wallet_android_deps
+@@ -926,6 +1060,16 @@ if (enable_brave_news) {
+   ]
+ }
+ 
++# ClearPath: Android web3 JNI/native deps.
++if (is_android) {
++  brave_chrome_browser_deps += [
++    "//brave/browser/web3/android:jni_headers",
++    "//brave/components/web3_assets/android:native",
++    "//chrome/browser/ui/android/tab_model",
++    "//components/messages/android",
++  ]
++}
++
+ if (is_mac) {
+   brave_chrome_browser_deps += [ "//brave/browser/upgrade_when_idle" ]
+   brave_chrome_browser_allow_circular_includes_from +=

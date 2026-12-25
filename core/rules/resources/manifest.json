@@ -1,0 +1,13 @@
+{
+ "_about": "The stub resources ClearPath ships for $redirect rules (a blocked tracker's script replaced by a harmless stand-in so the site keeps working). Every file here is written for ClearPath (MPL-2.0), reviewed like code, and BUILT INTO THE BROWSER (components/web3_protection/stub_resources.cc, made by `node rules.mjs resources-cc`), never delivered by a data update: code that runs in pages ships with the browser. rules.mjs keeps a $redirect / $redirect-rule rule only when every resource it names is listed here.",
+ "resources": [
+  { "name": "noop.js", "aliases": ["noopjs", "abp-resource:blank-js"], "mime": "application/javascript", "file": "noop.js" },
+  { "name": "noop.txt", "aliases": ["nooptext"], "mime": "text/plain", "file": "noop.txt" },
+  { "name": "noop.json", "aliases": ["noopjson"], "mime": "application/json", "file": "noop.json" },
+  { "name": "1x1.gif", "aliases": ["1x1-transparent.gif"], "mime": "image/gif", "file": "1x1.gif" },
+  { "name": "google-analytics_analytics.js", "aliases": ["google-analytics.com/analytics.js", "googletagmanager_analytics.js"], "mime": "application/javascript", "file": "google-analytics_analytics.js" },
+  { "name": "googletagmanager_gtm.js", "aliases": ["googletagmanager.com/gtm.js", "googletagmanager.com/gtag/js"], "mime": "application/javascript", "file": "googletagmanager_gtm.js" },
+  { "name": "chartbeat.js", "aliases": ["static.chartbeat.com/chartbeat.js"], "mime": "application/javascript", "file": "chartbeat.js" },
+  { "name": "fingerprint2.js", "aliases": [], "mime": "application/javascript", "file": "fingerprint2.js" }
+ ]
+}

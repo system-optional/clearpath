@@ -1,0 +1,29 @@
+# AppArmor profile for @PRODUCT@.
+#
+# Why this file exists: Ubuntu 23.10 and later do not let an ordinary program
+# create a user namespace unless an AppArmor profile says it may
+# (kernel.apparmor_restrict_unprivileged_userns=1). Chromium's sandbox is built
+# on user namespaces. Without this profile the browser cannot start its
+# sandbox and refuses to run.
+#
+# What it does: gives ONE executable, at ONE root-owned path, the "userns"
+# permission. It does not confine the browser and it does not loosen anything
+# else: confinement of web content is done by Chromium's own sandbox
+# (namespaces + seccomp-bpf), exactly as in Chrome, Chromium and Brave, whose
+# Ubuntu profiles have the same shape.
+#
+# What it does not do: it changes no sysctl, grants nothing to any other path
+# (in particular not to a build in a home directory), and installs no setuid
+# helper.
+#
+# Local changes belong in /etc/apparmor.d/local/@PKG@.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile @PKG@ /opt/@PKG@/clearpath flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/@PKG@>
+}

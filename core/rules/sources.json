@@ -1,0 +1,70 @@
+{
+ "_about": "The public lists a protection ruleset is built from. Changing this file changes what the browser blocks: review it like code. Tracker / ad lists and unsafe-site lists are separate kinds on purpose.",
+ "sources": [
+  {
+   "id": "easylist",
+   "kind": "tracker-ad",
+   "format": "adblock",
+   "title": "EasyList",
+   "url": "https://easylist.to/easylist/easylist.txt",
+   "license": "GPL-3.0-or-later OR CC-BY-SA-3.0 (The EasyList authors)"
+  },
+  {
+   "id": "easyprivacy",
+   "kind": "tracker-ad",
+   "format": "adblock",
+   "title": "EasyPrivacy",
+   "url": "https://easylist.to/easylist/easyprivacy.txt",
+   "license": "GPL-3.0-or-later OR CC-BY-SA-3.0 (The EasyList authors)"
+  },
+  {
+   "id": "polkadot-phishing",
+   "kind": "unsafe-site",
+   "format": "polkadot-json",
+   "title": "polkadot-js/phishing (reported crypto phishing hosts)",
+   "url": "https://raw.githubusercontent.com/polkadot-js/phishing/master/all.json",
+   "license": "Apache-2.0 (polkadot-js)"
+  },
+  {
+   "id": "phishing-database",
+   "kind": "unsafe-site",
+   "format": "host-list",
+   "title": "Phishing.Database (active phishing domains)",
+   "url": "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+   "license": "MIT (Mitchell Krog, Nissar Chababy and Phishing.Database contributors)"
+  },
+  {
+   "id": "urlhaus-filter",
+   "kind": "unsafe-site",
+   "format": "host-list",
+   "title": "malware-filter urlhaus-filter (malware hosts from abuse.ch URLhaus)",
+   "url": "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt",
+   "license": "CC0-1.0 / MIT (malware-filter); URLhaus data CC0-1.0 (abuse.ch)"
+  },
+  {
+   "id": "scamsniffer-domains",
+   "kind": "unsafe-site",
+   "format": "host-list",
+   "title": "ScamSniffer scam-database (Web3 wallet drainer / phishing domains)",
+   "url": "https://raw.githubusercontent.com/scamsniffer/scam-database/main/blacklist/domains.json",
+   "license": "GPL-3.0 (ScamSniffer)"
+  },
+  {
+   "id": "clearpath-compat",
+   "kind": "exception",
+   "format": "local",
+   "title": "ClearPath compatibility exceptions",
+   "url": "core/rules/compat-exceptions.txt",
+   "license": "MPL-2.0 (this project)"
+  },
+  {
+   "id": "clearpath-unbreak",
+   "kind": "exception",
+   "format": "local",
+   "file": "unbreak.txt",
+   "title": "ClearPath unbreak list (named sites only)",
+   "url": "core/rules/unbreak.txt",
+   "license": "MPL-2.0 (this project)"
+  }
+ ]
+}

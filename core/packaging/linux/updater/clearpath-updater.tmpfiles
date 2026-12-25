@@ -1,0 +1,4 @@
+# ClearPath updater: the Updates page's "Check now". request/ is its own tiny tmpfs, mounted only while the
+# request watcher runs (run-clearpath\x2dupdater-request.mount): anyone may drop a file into it, nobody but root can list
+# it. last-request (written by root) says what became of the last request.
+d /run/clearpath-updater 0755 root root -

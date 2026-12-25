@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 083/129] ClearPath: components/new_tab_takeover
+
+---
+ components/new_tab_takeover/App.tsx | 26 +++++++-------------------
+ 1 file changed, 7 insertions(+), 19 deletions(-)
+
+diff --git a/components/new_tab_takeover/App.tsx b/components/new_tab_takeover/App.tsx
+index 8919769c06813afe7ae0e5e1e182f67bcbff1934..2211a419f44f0a3888e12d1405bce169acdc5259 100644
+--- a/components/new_tab_takeover/App.tsx
++++ b/components/new_tab_takeover/App.tsx
+@@ -14,10 +14,9 @@ import {
+   DynamicNewTabTakeoverInfo, DynamicNewTabTakeover, DynamicContentSearchMatch
+ } from '../brave_new_tab_ui/containers/newTab/dynamic_new_tab_takeover'
+ 
+-// Mirrors `kBraveSearchHost` (brave/components/constants/url_constants.h).
+-// Not imported directly since that constant is only exposed to C++/desktop's
+-// separate webpack bundle.
+-const braveSearchHost = 'search.brave.com'
++// ClearPath: a search from this page opens ClearPath's own Web3
++// search, the only search this browser has.
++const clearPathSearchUrl = 'https://boundary.web3.internal/search?q='
+ 
+ function sanitizeId(value: string | null): string | null {
+   if (!value || value.length === 0) {
+@@ -113,7 +112,7 @@ export default function App(props: React.PropsWithChildren) {
+       return
+     }
+     const mojomUrl = new Url();
+-    mojomUrl.url = `https://${braveSearchHost}/search?q=${encodeURIComponent(query)}`;
++    mojomUrl.url = `${clearPathSearchUrl}${encodeURIComponent(query)}`;
+     newTabTakeover.navigateToUrl(mojomUrl);
+   }, [newTabTakeover])
+ 
+@@ -132,23 +131,12 @@ export default function App(props: React.PropsWithChildren) {
+         allowedToBeDefaultMatch: match.allowedToBeDefaultMatch
+       })))
+     } catch (error) {
+-      console.error('Failed to query Brave Search autocomplete:', error);
++      console.error('Failed to query search suggestions:', error);
+     }
+   }, [newTabTakeover])
+ 
+-  const onMakeBraveSearchDefault = React.useCallback(async () => {
+-    if (!newTabTakeover) {
+-      return
+-    }
+-    try {
+-      const { success } = await newTabTakeover.setDefaultSearchEngineAsBraveSearch();
+-      if (!success) {
+-        console.error('Failed to set Brave Search as the default search engine');
+-      }
+-    } catch (error) {
+-      console.error('Failed to set Brave Search as the default search engine:', error);
+-    }
+-  }, [newTabTakeover])
++  // ClearPath: no search engine is offered as a new default here.
++  const onMakeBraveSearchDefault = React.useCallback(async () => {}, [])
+ 
+   const reportAdEvent = React.useCallback((adEventType: BraveAdsMojom.NewTabPageAdEventType) => {
+     if (!sponsoredContentAdEventHandler || !dynamicNewTabTakeoverInfo) {

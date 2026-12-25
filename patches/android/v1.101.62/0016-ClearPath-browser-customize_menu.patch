@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 016/129] ClearPath: browser/customize_menu
+
+---
+ browser/customize_menu/android/BUILD.gn                    | 7 ++++++-
+ .../brave/browser/customize_menu/CustomizeBraveMenu.java   | 2 --
+ .../browser/customize_menu/CustomizeBraveMenuTest.java     | 4 ----
+ .../brave/browser/customize_menu/MenuItemDataTest.java     | 2 +-
+ 4 files changed, 7 insertions(+), 8 deletions(-)
+
+diff --git a/browser/customize_menu/android/BUILD.gn b/browser/customize_menu/android/BUILD.gn
+index 4063395f2ae8f5bfdd6007b0d1568c02deebcb05..a2fc20ad27208f440d91c4a2efd31cc890e4cd26 100644
+--- a/browser/customize_menu/android/BUILD.gn
++++ b/browser/customize_menu/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//brave/components/playlist/core/common/buildflags/buildflags.gni")
+ import("//build/config/android/rules.gni")
+ 
+ android_library("java") {
+@@ -16,7 +17,6 @@ android_library("java") {
+     ":java_resources",
+     "//base:base_java",
+     "//brave/build/android:android_brave_strings_grd",
+-    "//brave/third_party/android_deps:com_brave_playlist_java",
+     "//chrome/android:chrome_app_java_resources",
+     "//chrome/browser/flags:java",
+     "//chrome/browser/preferences:java",
+@@ -30,6 +30,11 @@ android_library("java") {
+     "//ui/android:ui_no_recycler_view_java",
+   ]
+ 
++  # Menu resources must not pull the disabled Playlist runtime into ClearPath.
++  if (enable_playlist) {
++    deps += [ "//brave/third_party/android_deps:com_brave_playlist_java" ]
++  }
++
+   resources_package = "org.chromium.brave.browser.customize_menu"
+ }
+ 
+diff --git a/browser/customize_menu/android/java/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenu.java b/browser/customize_menu/android/java/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenu.java
+index 38b79d3f791a0e07817e7f6a44c5d3a16974ebad..fa1c9ce4d65a620aeecca0e6f7bb1b522dd3bbb4 100644
+--- a/browser/customize_menu/android/java/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenu.java
++++ b/browser/customize_menu/android/java/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenu.java
+@@ -133,9 +133,7 @@ public class CustomizeBraveMenu {
+         MENU_ICON_MAP.put(R.id.brave_playlist_id, R.drawable.ic_product_playlist);
+         MENU_ICON_MAP.put(R.id.add_to_playlist_id, R.drawable.ic_product_playlist_add);
+         MENU_ICON_MAP.put(R.id.brave_news_id, R.drawable.ic_product_brave_news);
+-        MENU_ICON_MAP.put(R.id.brave_leo_id, R.drawable.ic_product_brave_leo);
+         MENU_ICON_MAP.put(R.id.request_brave_vpn_id, R.drawable.ic_product_vpn);
+-        MENU_ICON_MAP.put(R.id.brave_rewards_id, R.drawable.ic_product_bat_outline);
+         MENU_ICON_MAP.put(R.id.default_browser_promo_menu_id, R.drawable.ic_set_as_default);
+         MENU_ICON_MAP.put(R.id.exit_id, R.drawable.ic_outside);
+ 
+diff --git a/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenuTest.java b/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenuTest.java
+index ddda2756c9b187af514e2cdf4a680eadafceab83..6e42499604b3bc5f45fecd768a2823d3229dead1 100644
+--- a/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenuTest.java
++++ b/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/CustomizeBraveMenuTest.java
+@@ -352,7 +352,6 @@ public class CustomizeBraveMenuTest {
+         assertTrue(CustomizeBraveMenu.isVisible(mResources, R.id.all_bookmarks_menu_id));
+         assertTrue(CustomizeBraveMenu.isVisible(mResources, R.id.open_history_menu_id));
+         assertTrue(CustomizeBraveMenu.isVisible(mResources, R.id.brave_wallet_id));
+-        assertTrue(CustomizeBraveMenu.isVisible(mResources, R.id.brave_leo_id));
+     }
+ 
+     @Test
+@@ -410,9 +409,6 @@ public class CustomizeBraveMenuTest {
+         assertEquals(
+                 R.drawable.ic_product_brave_wallet,
+                 CustomizeBraveMenu.getDrawableResFromMenuItemId(R.id.brave_wallet_id));
+-        assertEquals(
+-                R.drawable.ic_product_brave_leo,
+-                CustomizeBraveMenu.getDrawableResFromMenuItemId(R.id.brave_leo_id));
+     }
+ 
+     @SuppressLint("ResourceType")
+diff --git a/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/MenuItemDataTest.java b/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/MenuItemDataTest.java
+index 7f3a9edcc09bad9d18f36d76e90d4aa07695ea1d..d1e0cf2c01d2e8c48be885da149e887e33fec65f 100644
+--- a/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/MenuItemDataTest.java
++++ b/browser/customize_menu/android/javatests/src/org/chromium/brave/browser/customize_menu/MenuItemDataTest.java
+@@ -93,7 +93,7 @@ public class MenuItemDataTest {
+                 new MenuItemData[] {
+                     new MenuItemData(R.id.new_tab_menu_id, "New Tab", true),
+                     new MenuItemData(R.id.downloads_menu_id, "Downloads", false),
+-                    new MenuItemData(R.id.brave_leo_id, null, true),
++                    new MenuItemData(R.id.brave_wallet_id, null, true),
+                     new MenuItemData(R.id.share_menu_id, "Share", false)
+                 };
+ 

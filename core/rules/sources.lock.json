@@ -1,0 +1,42 @@
+{
+ "_about": "What 'fetch' downloaded. 'build' uses exactly these files; the hashes pin them.",
+ "fetched": "2026-11-05T08:30:08Z",
+ "sources": {
+  "easylist": {
+   "fetched": "2026-10-10T04:38:03Z",
+   "url": "https://easylist.to/easylist/easylist.txt",
+   "bytes": 2127770,
+   "sha256": "310c41ce095f28283cea02fb4212e5e241da4c667fcf83b15968ee7a83a640c3"
+  },
+  "easyprivacy": {
+   "fetched": "2026-10-10T04:38:03Z",
+   "url": "https://easylist.to/easylist/easyprivacy.txt",
+   "bytes": 1508577,
+   "sha256": "9200f7762c8a003a1a576ffba36824b20cc21af2b6fdd05a1c4c2b1bac646cb9"
+  },
+  "polkadot-phishing": {
+   "fetched": "2026-10-10T04:38:03Z",
+   "url": "https://raw.githubusercontent.com/polkadot-js/phishing/master/all.json",
+   "bytes": 1366307,
+   "sha256": "e6dab0ecf95948282d710ead422876cf27a5b4bb46e3e2656ee20eb8cfe4c739"
+  },
+  "phishing-database": {
+   "url": "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt",
+   "fetched": "2026-11-05T08:30:08Z",
+   "bytes": 11023128,
+   "sha256": "70c6c2e24e6b3484e7ace27b079723e55937bc1f4cbd98bea38a472ec8e37326"
+  },
+  "urlhaus-filter": {
+   "url": "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt",
+   "fetched": "2026-11-05T08:30:08Z",
+   "bytes": 57262,
+   "sha256": "4efebf246ac9a46e7723fafc7438e3f8e1bdf4d0a2898756496873a489c700a0"
+  },
+  "scamsniffer-domains": {
+   "url": "https://raw.githubusercontent.com/scamsniffer/scam-database/main/blacklist/domains.json",
+   "fetched": "2026-11-05T08:30:08Z",
+   "bytes": 9167276,
+   "sha256": "8ae8dfcee282e05b09792eb7254eb1b4081918a7ea723766659ec97125236b64"
+  }
+ }
+}

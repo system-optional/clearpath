@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 060/103] ClearPath: components/embedder_support
+
+---
+ components/embedder_support/user_agent_utils_unittest.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/embedder_support/user_agent_utils_unittest.cc b/components/embedder_support/user_agent_utils_unittest.cc
+index a08f09ca3f45132ea403f73110f25f3cb993aebb..35052af69e12e68d1f73bb4b24b9a8d15aec1387 100644
+--- a/components/embedder_support/user_agent_utils_unittest.cc
++++ b/components/embedder_support/user_agent_utils_unittest.cc
+@@ -32,7 +32,7 @@ TEST(UserAgentUtilsTest, UserAgentMetadata) {
+   auto metadata = GetUserAgentMetadata();
+ 
+   const std::string major_version = version_info::GetMajorVersionNumber();
+-  const blink::UserAgentBrandVersion product_brand_version = {"Brave",
++  const blink::UserAgentBrandVersion product_brand_version = {"Chromium",
+                                                               major_version};
+   EXPECT_TRUE(
+       ContainsBrandVersion(metadata.brand_version_list, product_brand_version));

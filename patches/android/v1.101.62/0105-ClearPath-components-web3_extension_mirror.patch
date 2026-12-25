@@ -1,0 +1,1331 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 105/129] ClearPath: components/web3_extension_mirror
+
+---
+ components/web3_extension_mirror/BUILD.gn     |  48 +++
+ components/web3_extension_mirror/DEPS         |  18 +
+ .../fuzz/google_update_fuzzer.cc              |  39 ++
+ .../fuzz/mirror_index_fuzzer.cc               |  67 ++++
+ .../web3_extension_mirror/google_update.cc    | 151 ++++++++
+ .../web3_extension_mirror/google_update.h     |  54 +++
+ .../web3_extension_mirror/mirror_index.cc     | 354 ++++++++++++++++++
+ .../web3_extension_mirror/mirror_index.h      | 141 +++++++
+ .../test/google_update_unittest.cc            | 120 ++++++
+ .../test/mirror_index_unittest.cc             | 251 +++++++++++++
+ 10 files changed, 1243 insertions(+)
+ create mode 100644 components/web3_extension_mirror/BUILD.gn
+ create mode 100644 components/web3_extension_mirror/DEPS
+ create mode 100644 components/web3_extension_mirror/fuzz/google_update_fuzzer.cc
+ create mode 100644 components/web3_extension_mirror/fuzz/mirror_index_fuzzer.cc
+ create mode 100644 components/web3_extension_mirror/google_update.cc
+ create mode 100644 components/web3_extension_mirror/google_update.h
+ create mode 100644 components/web3_extension_mirror/mirror_index.cc
+ create mode 100644 components/web3_extension_mirror/mirror_index.h
+ create mode 100644 components/web3_extension_mirror/test/google_update_unittest.cc
+ create mode 100644 components/web3_extension_mirror/test/mirror_index_unittest.cc
+
+diff --git a/components/web3_extension_mirror/BUILD.gn b/components/web3_extension_mirror/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..65c6e2d9ea3f88952a70c247b2256b3995796a8f
+--- /dev/null
++++ b/components/web3_extension_mirror/BUILD.gn
+@@ -0,0 +1,48 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import("//testing/libfuzzer/fuzzer_test.gni")
++
++# Extension mirrors (source B): the signed
++# index of a mirror ("clearpath-extension-mirror/1"). Pure: verified in the
++# sandboxed index verifier process, built by the mirror tool and the tests.
++# Unit tests are part of //brave/components/web3_resolver:web3_resolver_unittests.
++source_set("mirror") {
++  sources = [
++    "google_update.cc",
++    "google_update.h",
++    "mirror_index.cc",
++    "mirror_index.h",
++  ]
++
++  public_deps = [
++    "//base",
++    "//brave/components/web3_index:format",
++  ]
++
++  deps = [ "//third_party/boringssl" ]
++}
++
++# Fuzz target of the mirror index reader.
++fuzzer_test("web3_mirror_index_fuzzer") {
++  sources = [ "fuzz/mirror_index_fuzzer.cc" ]
++  deps = [
++    ":mirror",
++    "//base",
++    "//base:i18n",
++    "//brave/components/web3_index:format",
++    "//third_party/boringssl",
++    "//third_party/icu:icudata",
++  ]
++}
++
++fuzzer_test("web3_google_update_fuzzer") {
++  sources = [ "fuzz/google_update_fuzzer.cc" ]
++  deps = [
++    ":mirror",
++    "//base",
++    "//base:i18n",
++    "//third_party/icu:icudata",
++  ]
++}
+diff --git a/components/web3_extension_mirror/DEPS b/components/web3_extension_mirror/DEPS
+new file mode 100644
+index 0000000000000000000000000000000000000000..2cea6ee2e5a73ab3670f39a9b40ef88c3d7b7ef7
+--- /dev/null
++++ b/components/web3_extension_mirror/DEPS
+@@ -0,0 +1,18 @@
++include_rules = [
++  # A mirror index is read and checked here; nothing here may fetch anything.
++  "-content",
++  "-chrome",
++  "-services",
++  "+third_party/boringssl",
++  "+brave/components/web3_index/index_format.h",
++]
++
++specific_include_rules = {
++  # The cross-refusal tests read a data manifest too.
++  "mirror_index_unittest\.cc": [
++    "+brave/components/web3_protection/data_manifest.h",
++  ],
++  "mirror_index_fuzzer\.cc": [
++    "+brave/components/web3_resolver/fuzz",
++  ],
++}
+diff --git a/components/web3_extension_mirror/fuzz/google_update_fuzzer.cc b/components/web3_extension_mirror/fuzz/google_update_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..89b0f9eb6efa18b4fefa4f16e6469576e03f771e
+--- /dev/null
++++ b/components/web3_extension_mirror/fuzz/google_update_fuzzer.cc
+@@ -0,0 +1,39 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// The reader of Google's update answer: untrusted XML from the network,
++// read in the sandboxed index verifier. Whatever it accepts as an offer must
++// be a well-formed version and an https address (plain http only with the test
++// flag).
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <string_view>
++
++#include "base/containers/span.h"
++#include "base/strings/string_view_util.h"
++#include "brave/components/web3_extension_mirror/google_update.h"
++#include "brave/components/web3_extension_mirror/mirror_index.h"
++#include "brave/components/web3_resolver/fuzz/fuzz_environment.h"
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  web3_fuzz::EnsureEnvironment();
++  using namespace web3_extension_mirror;
++  // SAFETY: libFuzzer passes |size| readable bytes at |data|.
++  const std::string_view xml =
++      base::as_string_view(UNSAFE_BUFFERS(base::span(data, size)));
++  for (const bool lab : {false, true}) {
++    const GoogleUpdate update =
++        ParseGoogleUpdate(xml, "nkbihfbeogaeaoehlefnkodbefgpgknn", lab);
++    if (update.status == GoogleUpdate::Status::kUpdate &&
++        (!IsExtensionVersion(update.version) ||
++         !(update.codebase.starts_with("https://") ||
++           (lab && update.codebase.starts_with("http://"))) ||
++         update.size > kMaxMirrorFileBytes)) {
++      __builtin_trap();
++    }
++  }
++  return 0;
++}
+diff --git a/components/web3_extension_mirror/fuzz/mirror_index_fuzzer.cc b/components/web3_extension_mirror/fuzz/mirror_index_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..4cf0ab0352e9d70e2110421b696f0dff4f8a2e88
+--- /dev/null
++++ b/components/web3_extension_mirror/fuzz/mirror_index_fuzzer.cc
+@@ -0,0 +1,67 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// The extension mirror index reader. Random bytes never carry a valid
++// signature, so the input is used as the index's JSON line and SIGNED here
++// with a fixed test key: every input reaches the JSON parser behind the
++// signature check. Whatever is accepted must be in the format's one spelling.
++// The raw input is also read as a whole file (structure checks).
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <string>
++
++#include "base/base64.h"
++#include "base/containers/span.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_view_util.h"
++#include "base/time/time.h"
++#include "brave/components/web3_extension_mirror/mirror_index.h"
++#include "brave/components/web3_index/index_format.h"
++#include "brave/components/web3_resolver/fuzz/fuzz_environment.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  web3_fuzz::EnsureEnvironment();
++  using namespace web3_extension_mirror;
++  // SAFETY: libFuzzer passes |size| readable bytes at |data|.
++  const std::string_view text =
++      base::as_string_view(UNSAFE_BUFFERS(base::span(data, size)));
++  static const auto* keys = [] {
++    auto* pair = new std::pair<MirrorKey, std::array<uint8_t, 64>>();
++    uint8_t seed[32] = {7};
++    ED25519_keypair_from_seed(pair->first.key.data(), pair->second.data(),
++                              seed);
++    return pair;
++  }();
++  VerifyMirrorIndex(text, keys->first);
++  if (text.find('\n') != std::string_view::npos) {
++    return 0;
++  }
++  const std::string signed_bytes = MirrorIndexSignedBytes(text);
++  uint8_t signature[64];
++  ED25519_sign(signature, base::as_byte_span(signed_bytes).data(),
++               signed_bytes.size(), keys->second.data());
++  const std::string file = base::StrCat(
++      {kMirrorIndexMagicLine, text, "\ned25519 ",
++       web3_index::PublisherId(keys->first.key), " ",
++       base::Base64Encode(base::span(signature)), "\n"});
++  const MirrorIndexResult result = VerifyMirrorIndex(file, keys->first);
++  if (result.error == MirrorIndexError::kNone) {
++    if (SerializeMirrorIndexJson(result.index) != text ||
++        result.index.files.size() > kMaxMirrorFiles) {
++      __builtin_trap();
++    }
++    for (const MirrorFile& entry : result.index.files) {
++      if (!IsExtensionId(entry.extension) ||
++          !IsExtensionVersion(entry.version) || entry.bytes == 0) {
++        __builtin_trap();
++      }
++    }
++    PlanMirrorIndex(result.index, result.file_sha256, std::nullopt,
++                    base::Time::UnixEpoch() + base::Seconds(1791244800));
++  }
++  return 0;
++}
+diff --git a/components/web3_extension_mirror/google_update.cc b/components/web3_extension_mirror/google_update.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..4747cf79306d9d416f1b998e76894c044da00a89
+--- /dev/null
++++ b/components/web3_extension_mirror/google_update.cc
+@@ -0,0 +1,151 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_extension_mirror/google_update.h"
++
++#include <map>
++
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "brave/components/web3_extension_mirror/mirror_index.h"
++
++namespace web3_extension_mirror {
++
++namespace {
++
++// The attributes of the element that starts at |start| ("<name ..."), or
++// nullopt if they are not all name="value" pairs. |end| is set past the ">".
++std::optional<std::map<std::string, std::string>> Attributes(
++    std::string_view xml,
++    size_t start,
++    size_t* end) {
++  std::map<std::string, std::string> out;
++  size_t i = xml.find_first_of(" \t\r\n/>", start + 1);
++  while (i != std::string_view::npos && i < xml.size()) {
++    while (i < xml.size() && base::IsAsciiWhitespace(xml[i])) {
++      ++i;
++    }
++    if (i >= xml.size()) {
++      return std::nullopt;
++    }
++    if (xml[i] == '>' || (xml[i] == '/' && i + 1 < xml.size() &&
++                          xml[i + 1] == '>')) {
++      *end = xml[i] == '>' ? i + 1 : i + 2;
++      return out;
++    }
++    const size_t eq = xml.find('=', i);
++    if (eq == std::string_view::npos || eq + 1 >= xml.size() ||
++        xml[eq + 1] != '"') {
++      return std::nullopt;
++    }
++    const std::string name(base::TrimWhitespaceASCII(xml.substr(i, eq - i),
++                                                     base::TRIM_ALL));
++    const size_t close = xml.find('"', eq + 2);
++    if (name.empty() || close == std::string_view::npos ||
++        out.contains(name)) {
++      return std::nullopt;
++    }
++    std::string value(xml.substr(eq + 2, close - eq - 2));
++    if (value.find('<') != std::string::npos) {
++      return std::nullopt;
++    }
++    for (const auto& [entity, character] :
++         {std::pair{"&quot;", "\""}, std::pair{"&apos;", "'"},
++          std::pair{"&lt;", "<"}, std::pair{"&gt;", ">"},
++          std::pair{"&amp;", "&"}}) {
++      base::ReplaceSubstringsAfterOffset(&value, 0, entity, character);
++    }
++    out[name] = std::move(value);
++    i = close + 1;
++  }
++  return std::nullopt;
++}
++
++}  // namespace
++
++bool IsGoogleDownloadHost(std::string_view host) {
++  return host == "clients2.googleusercontent.com" ||
++         host == "edgedl.me.gvt1.com" || host == "redirector.gvt1.com" ||
++         (host.ends_with(".gvt1.com") && host.size() <= 64);
++}
++
++GoogleUpdate ParseGoogleUpdate(std::string_view xml,
++                               std::string_view extension_id,
++                               bool lab_http_codebase) {
++  GoogleUpdate result;
++  if (xml.size() > kMaxGoogleUpdateBytes || !IsExtensionId(extension_id)) {
++    return result;
++  }
++  // Exactly one <app> for this id.
++  size_t app = std::string_view::npos;
++  for (size_t at = xml.find("<app "); at != std::string_view::npos;
++       at = xml.find("<app ", at + 1)) {
++    size_t end = 0;
++    const auto attrs = Attributes(xml, at, &end);
++    if (!attrs) {
++      return result;
++    }
++    const auto id = attrs->find("appid");
++    if (id != attrs->end() && id->second == extension_id) {
++      if (app != std::string_view::npos) {
++        return result;
++      }
++      app = end;
++    }
++  }
++  if (app == std::string_view::npos) {
++    return result;
++  }
++  const size_t app_end = xml.find("</app>", app);
++  const size_t check = xml.find("<updatecheck", app);
++  if (app_end == std::string_view::npos || check == std::string_view::npos ||
++      check > app_end ||
++      xml.find("<updatecheck", check + 1) < app_end) {
++    return result;
++  }
++  size_t end = 0;
++  const auto attrs = Attributes(xml, check, &end);
++  if (!attrs || end > app_end) {
++    return result;
++  }
++  const auto status = attrs->find("status");
++  if (status == attrs->end()) {
++    return result;
++  }
++  if (status->second == "noupdate") {
++    result.status = GoogleUpdate::Status::kNoUpdate;
++    return result;
++  }
++  if (status->second != "ok") {
++    return result;
++  }
++  const auto version = attrs->find("version");
++  const auto codebase = attrs->find("codebase");
++  const auto hash = attrs->find("hash_sha256");
++  const auto size = attrs->find("size");
++  if (version == attrs->end() || !IsExtensionVersion(version->second) ||
++      codebase == attrs->end() ||
++      !(codebase->second.starts_with("https://") ||
++        (lab_http_codebase && codebase->second.starts_with("http://"))) ||
++      codebase->second.size() > 2048) {
++    return result;
++  }
++  result.version = version->second;
++  result.codebase = codebase->second;
++  if (hash != attrs->end()) {
++    result.sha256 = web3_index::ParseHash(base::ToLowerASCII(hash->second));
++    if (!result.sha256) {
++      return GoogleUpdate();
++    }
++  }
++  if (size != attrs->end() &&
++      (!base::StringToUint64(size->second, &result.size) ||
++       result.size == 0 || result.size > kMaxMirrorFileBytes)) {
++    return GoogleUpdate();
++  }
++  result.status = GoogleUpdate::Status::kUpdate;
++  return result;
++}
++
++}  // namespace web3_extension_mirror
+diff --git a/components/web3_extension_mirror/google_update.h b/components/web3_extension_mirror/google_update.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed9d66e165b870e1077bd07b5418211055297f79
+--- /dev/null
++++ b/components/web3_extension_mirror/google_update.h
+@@ -0,0 +1,54 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_GOOGLE_UPDATE_H_
++#define BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_GOOGLE_UPDATE_H_
++
++#include <stdint.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "brave/components/web3_index/index_format.h"
++
++namespace web3_extension_mirror {
++
++// Source A: Google's public extension update
++// address used as a TRANSPORT only, for a wallet the person chose this for.
++// This reads Google's answer to ClearPath's reduced update request (the XML
++// "gupdate" answer): for the one extension asked about, either "no update",
++// or the version on offer, where Google keeps the file (codebase) and its
++// SHA-256 and size. Nothing in the answer is trusted beyond that: the file
++// itself is checked like any other (CRX3, the publisher key ClearPath's list
++// pins for the id, the version), and the browser fetches the codebase only
++// over https from Google's own download hosts (IsGoogleDownloadHost).
++//
++// A deliberately small, strict reader: one <app> element with the asked
++// appid, one <updatecheck/> in it, attribute values in double quotes with the
++// five XML entities. Anything else is an error. Pure; used in the sandboxed
++// index verifier process.
++inline constexpr size_t kMaxGoogleUpdateBytes = 64 * 1024;
++
++struct GoogleUpdate {
++  enum class Status { kError, kNoUpdate, kUpdate };
++  Status status = Status::kError;
++  std::string version;
++  std::string codebase;
++  std::optional<web3_index::Hash> sha256;
++  uint64_t size = 0;
++};
++
++// The file's address must be https, or also plain http if
++// |lab_http_codebase| (a signed test run's local test server for Google).
++GoogleUpdate ParseGoogleUpdate(std::string_view xml,
++                               std::string_view extension_id,
++                               bool lab_http_codebase = false);
++
++// The hosts Google serves extension files from (and only those).
++bool IsGoogleDownloadHost(std::string_view host);
++
++}  // namespace web3_extension_mirror
++
++#endif  // BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_GOOGLE_UPDATE_H_
+diff --git a/components/web3_extension_mirror/mirror_index.cc b/components/web3_extension_mirror/mirror_index.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..7cf7816ef30d30530ebb184a5502565e87e8ea43
+--- /dev/null
++++ b/components/web3_extension_mirror/mirror_index.cc
+@@ -0,0 +1,354 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_extension_mirror/mirror_index.h"
++
++#include <utility>
++
++#include "base/base64.h"
++#include "base/json/json_reader.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/values.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++namespace web3_extension_mirror {
++
++namespace {
++
++constexpr size_t kMaxSignatureLineBytes = 200;
++constexpr std::string_view kFormat = "clearpath-extension-mirror/1";
++
++struct Parts {
++  std::string_view json;
++  std::string_view signature_line;
++};
++
++std::optional<Parts> Split(std::string_view file, MirrorIndexError* error) {
++  if (file.size() > kMaxMirrorIndexBytes) {
++    *error = MirrorIndexError::kTooLarge;
++    return std::nullopt;
++  }
++  if (!file.starts_with(kMirrorIndexMagicLine)) {
++    *error = MirrorIndexError::kBadMagic;
++    return std::nullopt;
++  }
++  *error = MirrorIndexError::kBadStructure;
++  const size_t json_start = kMirrorIndexMagicLine.size();
++  const size_t json_end = file.find('\n', json_start);
++  if (json_end == std::string_view::npos || json_end == json_start) {
++    return std::nullopt;
++  }
++  const size_t signature_start = json_end + 1;
++  const size_t signature_end = file.find('\n', signature_start);
++  if (signature_end == std::string_view::npos ||
++      signature_end + 1 != file.size()) {
++    return std::nullopt;
++  }
++  if (signature_end - signature_start > kMaxSignatureLineBytes) {
++    *error = MirrorIndexError::kBadSignatureLine;
++    return std::nullopt;
++  }
++  *error = MirrorIndexError::kNone;
++  return Parts{file.substr(json_start, json_end - json_start),
++               file.substr(signature_start, signature_end - signature_start)};
++}
++
++std::optional<uint64_t> ReadCount(const base::DictValue& dict,
++                                  std::string_view key) {
++  const std::string* text = dict.FindString(key);
++  uint64_t value = 0;
++  if (!text || text->empty() || text->size() > 19 ||
++      (text->size() > 1 && (*text)[0] == '0') ||
++      !base::StringToUint64(*text, &value)) {
++    return std::nullopt;
++  }
++  return value;
++}
++
++// Versions compare as Chromium compares them: number by number, trailing
++// zeros dropped (so 1.2 and 1.2.0 give the same parts).
++std::vector<uint32_t> VersionParts(std::string_view version) {
++  std::vector<uint32_t> parts;
++  for (std::string_view part : base::SplitStringPiece(
++           version, ".", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
++    uint32_t value = 0;
++    base::StringToUint(part, &value);
++    parts.push_back(value);
++  }
++  // Chromium reads missing trailing numbers as zero: 1.2 is 1.2.0.
++  while (!parts.empty() && parts.back() == 0) {
++    parts.pop_back();
++  }
++  return parts;
++}
++
++std::optional<MirrorIndex> ParseJson(std::string_view json) {
++  const std::optional<base::DictValue> root =
++      base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
++  if (!root) {
++    return std::nullopt;
++  }
++  const std::string* format = root->FindString("format");
++  const std::string* role = root->FindString("role");
++  const std::string* mirror = root->FindString("mirror");
++  const std::string* created = root->FindString("created");
++  const std::string* expires = root->FindString("expires");
++  const std::string* previous = root->FindString("previous");
++  const std::optional<uint64_t> sequence = ReadCount(*root, "sequence");
++  const base::ListValue* files = root->FindList("files");
++  if (!format || *format != kFormat || !role || *role != kMirrorRole ||
++      !mirror || !web3_index::IsPublisherId(*mirror) || !created ||
++      !expires || !previous || !sequence || *sequence == 0 || !files ||
++      files->size() > kMaxMirrorFiles) {
++    return std::nullopt;
++  }
++  MirrorIndex index;
++  index.mirror = *mirror;
++  index.sequence = *sequence;
++  const std::optional<base::Time> created_time =
++      web3_index::ParseTimestamp(*created);
++  const std::optional<base::Time> expires_time =
++      web3_index::ParseTimestamp(*expires);
++  if (!created_time || !expires_time || *expires_time <= *created_time) {
++    return std::nullopt;
++  }
++  index.created = *created_time;
++  index.expires = *expires_time;
++  if (!previous->empty()) {
++    index.previous = web3_index::ParseHash(*previous);
++    if (!index.previous) {
++      return std::nullopt;
++    }
++  }
++  for (const base::Value& value : *files) {
++    if (!value.is_dict()) {
++      return std::nullopt;
++    }
++    const base::DictValue& dict = value.GetDict();
++    const std::string* extension = dict.FindString("extension");
++    const std::string* version = dict.FindString("version");
++    const std::string* sha256 = dict.FindString("sha256");
++    const std::optional<uint64_t> bytes = ReadCount(dict, "bytes");
++    if (!extension || !IsExtensionId(*extension) || !version ||
++        !IsExtensionVersion(*version) || !sha256 || !bytes || *bytes == 0 ||
++        *bytes > kMaxMirrorFileBytes) {
++      return std::nullopt;
++    }
++    const std::optional<web3_index::Hash> hash = web3_index::ParseHash(*sha256);
++    if (!hash) {
++      return std::nullopt;
++    }
++    MirrorFile file;
++    file.extension = *extension;
++    file.version = *version;
++    file.sha256 = *hash;
++    file.bytes = *bytes;
++    // Sorted and without repeats: one spelling, and one file per version.
++    if (!index.files.empty()) {
++      const MirrorFile& last = index.files.back();
++      if (last.extension > file.extension ||
++          (last.extension == file.extension &&
++           VersionParts(last.version) >= VersionParts(file.version))) {
++        return std::nullopt;
++      }
++    }
++    index.files.push_back(std::move(file));
++  }
++  if (SerializeMirrorIndexJson(index) != json) {
++    return std::nullopt;
++  }
++  return index;
++}
++
++}  // namespace
++
++MirrorIndex::MirrorIndex() = default;
++MirrorIndex::MirrorIndex(const MirrorIndex&) = default;
++MirrorIndex& MirrorIndex::operator=(const MirrorIndex&) = default;
++MirrorIndex::~MirrorIndex() = default;
++MirrorIndexResult::MirrorIndexResult() = default;
++MirrorIndexResult::MirrorIndexResult(MirrorIndexResult&&) = default;
++MirrorIndexResult& MirrorIndexResult::operator=(MirrorIndexResult&&) = default;
++MirrorIndexResult::~MirrorIndexResult() = default;
++
++bool IsExtensionId(std::string_view id) {
++  if (id.size() != 32) {
++    return false;
++  }
++  for (char c : id) {
++    if (c < 'a' || c > 'p') {
++      return false;
++    }
++  }
++  return true;
++}
++
++bool IsExtensionVersion(std::string_view version) {
++  const std::vector<std::string_view> parts = base::SplitStringPiece(
++      version, ".", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
++  if (parts.empty() || parts.size() > 4) {
++    return false;
++  }
++  for (std::string_view part : parts) {
++    uint32_t value = 0;
++    if (part.empty() || part.size() > 5 ||
++        (part.size() > 1 && part[0] == '0') ||
++        !base::StringToUint(part, &value) || value > 65535) {
++      return false;
++    }
++  }
++  return true;
++}
++
++std::string_view MirrorIndexErrorToken(MirrorIndexError error) {
++  switch (error) {
++    case MirrorIndexError::kNone:
++      return "none";
++    case MirrorIndexError::kTooLarge:
++      return "too-large";
++    case MirrorIndexError::kBadMagic:
++      return "not-a-mirror-index";
++    case MirrorIndexError::kBadStructure:
++      return "bad-structure";
++    case MirrorIndexError::kBadSignatureLine:
++      return "bad-signature-line";
++    case MirrorIndexError::kUnknownKey:
++      return "unknown-key";
++    case MirrorIndexError::kDevelopmentKeyNotAllowed:
++      return "development-key-not-allowed";
++    case MirrorIndexError::kBadSignature:
++      return "bad-signature";
++    case MirrorIndexError::kBadIndex:
++      return "bad-index";
++  }
++  return "bad-index";
++}
++
++std::string_view MirrorPlanToken(MirrorPlan plan) {
++  switch (plan) {
++    case MirrorPlan::kUse:
++      return "use";
++    case MirrorPlan::kCurrent:
++      return "current";
++    case MirrorPlan::kRefuseRollback:
++      return "refused-rollback";
++    case MirrorPlan::kStale:
++      return "stale";
++    case MirrorPlan::kRefuseClock:
++      return "refused-clock";
++    case MirrorPlan::kRefuseBrokenChain:
++      return "refused-broken-chain";
++  }
++  return "refused-rollback";
++}
++
++std::string SerializeMirrorIndexJson(const MirrorIndex& index) {
++  std::string out = base::StrCat(
++      {"{\"format\":\"", kFormat, "\",\"role\":\"", kMirrorRole,
++       "\",\"mirror\":\"", index.mirror, "\",\"sequence\":\"",
++       base::NumberToString(index.sequence), "\",\"created\":\"",
++       web3_index::FormatTimestamp(index.created), "\",\"expires\":\"",
++       web3_index::FormatTimestamp(index.expires), "\",\"previous\":\"",
++       index.previous ? web3_index::HexLower(*index.previous) : std::string(),
++       "\",\"files\":["});
++  for (size_t i = 0; i < index.files.size(); ++i) {
++    const MirrorFile& file = index.files[i];
++    base::StrAppend(
++        &out, {i ? "," : "", "{\"extension\":\"", file.extension,
++               "\",\"version\":\"", file.version, "\",\"sha256\":\"",
++               web3_index::HexLower(file.sha256), "\",\"bytes\":\"",
++               base::NumberToString(file.bytes), "\"}"});
++  }
++  out.append("]}");
++  return out;
++}
++
++std::string MirrorIndexSignedBytes(std::string_view json_line) {
++  return base::StrCat({kMirrorSignatureDomain, json_line});
++}
++
++std::string BuildMirrorIndexFile(const MirrorIndex& index,
++                                 const web3_index::Signature& signature) {
++  return base::StrCat({kMirrorIndexMagicLine, SerializeMirrorIndexJson(index),
++                       "\ned25519 ", index.mirror, " ",
++                       base::Base64Encode(signature), "\n"});
++}
++
++MirrorIndexResult VerifyMirrorIndex(std::string_view file,
++                                    const MirrorKey& key) {
++  MirrorIndexResult result;
++  const std::optional<Parts> parts = Split(file, &result.error);
++  if (!parts) {
++    return result;
++  }
++  result.error = MirrorIndexError::kBadSignatureLine;
++  const std::vector<std::string_view> fields = base::SplitStringPiece(
++      parts->signature_line, " ", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
++  if (fields.size() != 3 || fields[0] != "ed25519" ||
++      !web3_index::IsPublisherId(fields[1])) {
++    return result;
++  }
++  const std::optional<std::vector<uint8_t>> signature =
++      base::Base64Decode(fields[2]);
++  if (!signature || signature->size() != 64 ||
++      base::Base64Encode(*signature) != fields[2]) {
++    return result;
++  }
++  if (web3_index::PublisherId(key.key) != fields[1]) {
++    result.error = MirrorIndexError::kUnknownKey;
++    return result;
++  }
++  if (key.development) {
++    result.error = MirrorIndexError::kDevelopmentKeyNotAllowed;
++    return result;
++  }
++  const std::string signed_bytes = MirrorIndexSignedBytes(parts->json);
++  if (ED25519_verify(base::as_byte_span(signed_bytes).data(),
++                     signed_bytes.size(), signature->data(),
++                     key.key.data()) != 1) {
++    result.error = MirrorIndexError::kBadSignature;
++    return result;
++  }
++  std::optional<MirrorIndex> index = ParseJson(parts->json);
++  if (!index || index->mirror != fields[1]) {
++    result.error = MirrorIndexError::kBadIndex;
++    return result;
++  }
++  result.index = std::move(*index);
++  result.file_sha256 = web3_index::Sha256(base::as_byte_span(file));
++  result.error = MirrorIndexError::kNone;
++  return result;
++}
++
++MirrorPlan PlanMirrorIndex(const MirrorIndex& index,
++                           const web3_index::Hash& index_sha256,
++                           const std::optional<HeldMirror>& held,
++                           base::Time now) {
++  if (held) {
++    if (index.sequence == held->sequence) {
++      if (index_sha256 != held->index_sha256) {
++        return MirrorPlan::kRefuseRollback;
++      }
++      return index.expires <= now ? MirrorPlan::kStale : MirrorPlan::kCurrent;
++    }
++    if (index.sequence < held->sequence) {
++      return MirrorPlan::kRefuseRollback;
++    }
++  }
++  if (index.created > now + kMirrorClockTolerance) {
++    return MirrorPlan::kRefuseClock;
++  }
++  if (index.expires <= now) {
++    return MirrorPlan::kStale;
++  }
++  if (held && index.sequence == held->sequence + 1 &&
++      index.previous != std::optional(held->index_sha256)) {
++    return MirrorPlan::kRefuseBrokenChain;
++  }
++  return MirrorPlan::kUse;
++}
++
++}  // namespace web3_extension_mirror
+diff --git a/components/web3_extension_mirror/mirror_index.h b/components/web3_extension_mirror/mirror_index.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..39ada6b8b08ee8eaba2cacc4364df24370ae6576
+--- /dev/null
++++ b/components/web3_extension_mirror/mirror_index.h
+@@ -0,0 +1,141 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_MIRROR_INDEX_H_
++#define BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_MIRROR_INDEX_H_
++
++#include <stdint.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/time/time.h"
++#include "brave/components/web3_index/index_format.h"
++
++namespace web3_extension_mirror {
++
++// The index of an extension mirror ("clearpath-extension-mirror/1", source B).
++// A mirror is STORAGE, never
++// authority: its index lists which extension files (by extension id, version,
++// SHA-256 and size) it holds, signed by the mirror's own key so that a person
++// can tell "this mirror listed these files at this time" (freshness, no
++// replay). Whether a file is acceptable is decided only by the file itself:
++// Chromium's CRX3 check and the publisher key ClearPath's list pins for that
++// id. An index cannot add, rename or re-key a publisher, cannot introduce an
++// extension, and cannot name an address: files are fetched as
++// "<mirror location>/<sha256>.crx", built by the browser.
++//
++//   clearpath-extension-mirror/1\n
++//   <one line of JSON in the format's single spelling>\n
++//   ed25519 <mirror id> <base64 signature>\n
++//
++// The signature covers kMirrorSignatureDomain followed by the JSON line; that
++// domain is used for nothing else (an index manifest's, a data manifest's, a
++// rules file's or a test grant's signature never passes as a mirror index's,
++// nor the reverse), and the JSON names the role "extension-mirror".
++//
++// Pure: bytes in, verdict out. Used in the sandboxed index verifier process.
++inline constexpr std::string_view kMirrorIndexMagicLine =
++    "clearpath-extension-mirror/1\n";
++inline constexpr std::string_view kMirrorSignatureDomain =
++    "clearpath-extension-mirror-v1\n";
++inline constexpr std::string_view kMirrorRole = "extension-mirror";
++inline constexpr size_t kMaxMirrorIndexBytes = 64 * 1024;
++inline constexpr size_t kMaxMirrorFiles = 200;
++// An extension file (a wallet is ~20 MB today).
++inline constexpr uint64_t kMaxMirrorFileBytes = 200u * 1024 * 1024;
++inline constexpr base::TimeDelta kMirrorClockTolerance = base::Days(1);
++
++struct MirrorFile {
++  // Chromium extension id: 32 letters a-p.
++  std::string extension;
++  // Chromium extension version: 1 to 4 dot-separated numbers 0-65535.
++  std::string version;
++  web3_index::Hash sha256{};
++  uint64_t bytes = 0;
++};
++
++struct MirrorIndex {
++  MirrorIndex();
++  MirrorIndex(const MirrorIndex&);
++  MirrorIndex& operator=(const MirrorIndex&);
++  ~MirrorIndex();
++
++  std::string mirror;  // web3_index::PublisherId of the signing key
++  uint64_t sequence = 0;
++  base::Time created;
++  base::Time expires;
++  std::optional<web3_index::Hash> previous;
++  // Sorted by extension id, then version (one spelling); no pair twice.
++  std::vector<MirrorFile> files;
++};
++
++enum class MirrorIndexError {
++  kNone,
++  kTooLarge,
++  kBadMagic,  // not a mirror index (an index or data manifest, a rules file)
++  kBadStructure,
++  kBadSignatureLine,
++  kUnknownKey,  // not the key of this mirror
++  kDevelopmentKeyNotAllowed,
++  kBadSignature,
++  kBadIndex,  // not the format's one spelling, the wrong role, a bad entry
++};
++std::string_view MirrorIndexErrorToken(MirrorIndexError error);
++
++struct MirrorKey {
++  web3_index::PublicKey key{};
++  bool development = false;
++};
++
++struct MirrorIndexResult {
++  MirrorIndexResult();
++  MirrorIndexResult(MirrorIndexResult&&);
++  MirrorIndexResult& operator=(MirrorIndexResult&&);
++  ~MirrorIndexResult();
++
++  MirrorIndexError error = MirrorIndexError::kBadStructure;
++  MirrorIndex index;  // valid only when error == kNone
++  web3_index::Hash file_sha256{};
++};
++
++// Structure, key, signature, then the JSON.
++MirrorIndexResult VerifyMirrorIndex(std::string_view file,
++                                    const MirrorKey& key);
++
++// What this browser last accepted from the mirror.
++struct HeldMirror {
++  uint64_t sequence = 0;
++  web3_index::Hash index_sha256{};
++};
++enum class MirrorPlan {
++  kUse,
++  kCurrent,            // the same index again
++  kRefuseRollback,     // lower sequence, or the same with other content
++  kStale,              // expired: shown as stale, its files not offered
++  kRefuseClock,        // dated in the future
++  kRefuseBrokenChain,  // the next sequence, built on another index
++};
++std::string_view MirrorPlanToken(MirrorPlan plan);
++MirrorPlan PlanMirrorIndex(const MirrorIndex& index,
++                           const web3_index::Hash& index_sha256,
++                           const std::optional<HeldMirror>& held,
++                           base::Time now);
++
++bool IsExtensionId(std::string_view id);
++bool IsExtensionVersion(std::string_view version);
++
++// The JSON line in the format's one spelling and the bytes a signature
++// covers. For the mirror tool and the tests.
++std::string SerializeMirrorIndexJson(const MirrorIndex& index);
++std::string MirrorIndexSignedBytes(std::string_view json_line);
++std::string BuildMirrorIndexFile(const MirrorIndex& index,
++                                 const web3_index::Signature& signature);
++
++}  // namespace web3_extension_mirror
++
++#endif  // BRAVE_COMPONENTS_WEB3_EXTENSION_MIRROR_MIRROR_INDEX_H_
+diff --git a/components/web3_extension_mirror/test/google_update_unittest.cc b/components/web3_extension_mirror/test/google_update_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..c30af0693a0bc4f94d9708965249fa7f8b2dd574
+--- /dev/null
++++ b/components/web3_extension_mirror/test/google_update_unittest.cc
+@@ -0,0 +1,120 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_extension_mirror/google_update.h"
++
++#include <string>
++
++#include "base/strings/strcat.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace web3_extension_mirror {
++
++namespace {
++
++constexpr char kMetaMask[] = "nkbihfbeogaeaoehlefnkodbefgpgknn";
++constexpr char kRabby[] = "acmacodkjbdgmoleebolmdjonilkdbch";
++constexpr char kHash[] =
++    "21e9a00c849620f3c080c38be74ce10b678b5407a78408ac08c30367ce8d2fe1";
++
++std::string Answer(std::string_view apps) {
++  return base::StrCat(
++      {"<?xml version=\"1.0\" encoding=\"UTF-8\"?><gupdate "
++       "xmlns=\"http://www.google.com/update2/response\" protocol=\"2.0\" "
++       "server=\"prod\"><daystart elapsed_days=\"7232\" elapsed_seconds="
++       "\"30000\"/>",
++       apps, "</gupdate>"});
++}
++
++std::string App(std::string_view id, std::string_view check) {
++  return base::StrCat({"<app appid=\"", id, "\" cohort=\"1::\" status=\"ok\">",
++                       check, "</app>"});
++}
++
++}  // namespace
++
++TEST(GoogleUpdateTest, AnUpdateOnOffer) {
++  const GoogleUpdate u = ParseGoogleUpdate(
++      Answer(App(kMetaMask,
++                 base::StrCat({"<updatecheck codebase=\"https://clients2."
++                               "googleusercontent.com/crx/blobs/AbC/X.crx?a="
++                               "1&amp;b=2\" fp=\"1.", kHash,
++                               "\" hash_sha256=\"", kHash,
++                               "\" protected=\"0\" size=\"24059362\" "
++                               "status=\"ok\" version=\"13.53.0\"/>"}))),
++      kMetaMask);
++  ASSERT_EQ(u.status, GoogleUpdate::Status::kUpdate);
++  EXPECT_EQ(u.version, "13.53.0");
++  EXPECT_EQ(u.codebase,
++            "https://clients2.googleusercontent.com/crx/blobs/AbC/X.crx?a=1&b=2");
++  ASSERT_TRUE(u.sha256);
++  EXPECT_EQ(u.size, 24059362u);
++}
++
++TEST(GoogleUpdateTest, NoUpdateAndOtherApps) {
++  EXPECT_EQ(ParseGoogleUpdate(
++                Answer(App(kMetaMask, "<updatecheck status=\"noupdate\"/>")),
++                kMetaMask)
++                .status,
++            GoogleUpdate::Status::kNoUpdate);
++  // The answer is about another extension only: an error, never "no update".
++  EXPECT_EQ(ParseGoogleUpdate(
++                Answer(App(kRabby, "<updatecheck status=\"noupdate\"/>")),
++                kMetaMask)
++                .status,
++            GoogleUpdate::Status::kError);
++}
++
++TEST(GoogleUpdateTest, AnythingOdd) {
++  for (const std::string& check :
++       {std::string("<updatecheck status=\"ok\" version=\"1.0\"/>"),
++        std::string("<updatecheck codebase=\"http://clients2.googleusercontent."
++                    "com/x.crx\" status=\"ok\" version=\"1.0\"/>"),
++        std::string("<updatecheck codebase=\"https://x/y\" status=\"ok\" "
++                    "version=\"1.x\"/>"),
++        std::string("<updatecheck codebase=\"https://x/y\" status=\"ok\" "
++                    "version=\"1.0\" hash_sha256=\"zz\"/>"),
++        std::string("<updatecheck codebase=\"https://x/y\" status=\"ok\" "
++                    "version=\"1.0\" size=\"-1\"/>"),
++        std::string("<updatecheck status=noupdate/>"),
++        std::string("<updatecheck status=\"ok\" status=\"noupdate\"/>"),
++        std::string("<updatecheck status=\"error-unknownApplication\"/>"),
++        std::string("<updatecheck status=\"noupdate\"/><updatecheck "
++                    "status=\"noupdate\"/>")}) {
++    EXPECT_EQ(ParseGoogleUpdate(Answer(App(kMetaMask, check)), kMetaMask).status,
++              GoogleUpdate::Status::kError)
++        << check;
++  }
++  // The same app twice.
++  const std::string twice = base::StrCat(
++      {App(kMetaMask, "<updatecheck status=\"noupdate\"/>"),
++       App(kMetaMask, "<updatecheck status=\"noupdate\"/>")});
++  EXPECT_EQ(ParseGoogleUpdate(Answer(twice), kMetaMask).status,
++            GoogleUpdate::Status::kError);
++  EXPECT_EQ(ParseGoogleUpdate("", kMetaMask).status,
++            GoogleUpdate::Status::kError);
++  EXPECT_EQ(ParseGoogleUpdate(std::string(70000, 'a'), kMetaMask).status,
++            GoogleUpdate::Status::kError);
++}
++
++TEST(GoogleUpdateTest, DownloadHosts) {
++  EXPECT_TRUE(IsGoogleDownloadHost("clients2.googleusercontent.com"));
++  EXPECT_TRUE(IsGoogleDownloadHost("r3---sn-abc.gvt1.com"));
++  EXPECT_FALSE(IsGoogleDownloadHost("googleusercontent.com.evil.example"));
++  EXPECT_FALSE(IsGoogleDownloadHost("evilgvt1.com"));
++  EXPECT_FALSE(IsGoogleDownloadHost("clients2.google.com"));
++}
++
++// Plain http only for a signed test run's local test server; never otherwise.
++TEST(GoogleUpdateTest, PlainHttpOnlyForTheLab) {
++  const std::string xml = Answer(
++      App(kRabby, "<updatecheck codebase=\"http://127.0.0.1:19071/f/x.crx\" "
++                  "status=\"ok\" version=\"2.0\"/>"));
++  EXPECT_EQ(ParseGoogleUpdate(xml, kRabby).status,
++            GoogleUpdate::Status::kError);
++  EXPECT_EQ(ParseGoogleUpdate(xml, kRabby, /*lab_http_codebase=*/true).status,
++            GoogleUpdate::Status::kUpdate);
++}
++
++}  // namespace web3_extension_mirror
+diff --git a/components/web3_extension_mirror/test/mirror_index_unittest.cc b/components/web3_extension_mirror/test/mirror_index_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..d340569df8408a7cc46470c40afd77948092204e
+--- /dev/null
++++ b/components/web3_extension_mirror/test/mirror_index_unittest.cc
+@@ -0,0 +1,251 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_extension_mirror/mirror_index.h"
++
++#include <string>
++#include <utility>
++
++#include "base/base64.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
++#include "brave/components/web3_index/index_format.h"
++#include "brave/components/web3_protection/data_manifest.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++namespace web3_extension_mirror {
++
++namespace {
++
++constexpr char kMetaMask[] = "nkbihfbeogaeaoehlefnkodbefgpgknn";
++constexpr char kRabby[] = "acmacodkjbdgmoleebolmdjonilkdbch";
++
++struct TestKey {
++  TestKey() { ED25519_keypair(key.key.data(), secret); }
++  MirrorKey key;
++  uint8_t secret[64];
++
++  std::string Id() const { return web3_index::PublisherId(key.key); }
++  web3_index::Signature Sign(std::string_view bytes) const {
++    web3_index::Signature signature{};
++    ED25519_sign(signature.data(),
++                 reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(),
++                 secret);
++    return signature;
++  }
++};
++
++base::Time At(int day) {
++  return base::Time::UnixEpoch() + base::Days(20000 + day);
++}
++
++MirrorFile File(std::string id, std::string version, uint8_t fill) {
++  MirrorFile file;
++  file.extension = std::move(id);
++  file.version = std::move(version);
++  file.sha256.fill(fill);
++  file.bytes = 1000 + fill;
++  return file;
++}
++
++MirrorIndex Index(const TestKey& key, uint64_t sequence) {
++  MirrorIndex index;
++  index.mirror = key.Id();
++  index.sequence = sequence;
++  index.created = At(0);
++  index.expires = At(7);
++  index.files = {File(kRabby, "0.93.0", 1), File(kMetaMask, "13.52.0", 2),
++                 File(kMetaMask, "13.53.0", 3)};
++  return index;
++}
++
++std::string Signed(const MirrorIndex& index, const TestKey& key) {
++  return BuildMirrorIndexFile(
++      index, key.Sign(MirrorIndexSignedBytes(SerializeMirrorIndexJson(index))));
++}
++
++// A file with |json| in place of the index line, signed by |key|.
++std::string SignedLine(std::string_view json, const TestKey& key) {
++  return base::StrCat({kMirrorIndexMagicLine, json, "\ned25519 ", key.Id(),
++                       " ",
++                       base::Base64Encode(key.Sign(MirrorIndexSignedBytes(json))),
++                       "\n"});
++}
++
++}  // namespace
++
++TEST(MirrorIndexTest, AValidIndexIsReadExactly) {
++  const TestKey key;
++  const MirrorIndex index = Index(key, 3);
++  const MirrorIndexResult result = VerifyMirrorIndex(Signed(index, key), key.key);
++  ASSERT_EQ(result.error, MirrorIndexError::kNone);
++  EXPECT_EQ(result.index.sequence, 3u);
++  ASSERT_EQ(result.index.files.size(), 3u);
++  EXPECT_EQ(result.index.files[2].version, "13.53.0");
++  EXPECT_EQ(SerializeMirrorIndexJson(result.index),
++            SerializeMirrorIndexJson(index));
++}
++
++TEST(MirrorIndexTest, OnlyThisMirrorsKeySignature) {
++  const TestKey key, other;
++  const std::string file = Signed(Index(key, 1), key);
++  EXPECT_EQ(VerifyMirrorIndex(file, other.key).error,
++            MirrorIndexError::kUnknownKey);
++  // Signed by the other key while naming this mirror.
++  MirrorIndex index = Index(key, 1);
++  const std::string forged = BuildMirrorIndexFile(
++      index,
++      other.Sign(MirrorIndexSignedBytes(SerializeMirrorIndexJson(index))));
++  EXPECT_EQ(VerifyMirrorIndex(forged, key.key).error,
++            MirrorIndexError::kBadSignature);
++  TestKey dev;
++  dev.key.development = true;
++  EXPECT_EQ(VerifyMirrorIndex(Signed(Index(dev, 1), dev), dev.key).error,
++            MirrorIndexError::kDevelopmentKeyNotAllowed);
++}
++
++// The signature domains do not cross.
++TEST(MirrorIndexTest, OtherSignedFilesAreNotMirrorIndexes) {
++  const TestKey key;
++  // A data manifest by the same key is not a mirror index ...
++  web3_protection::DataManifest manifest;
++  manifest.publisher = key.Id();
++  manifest.sequence = 1;
++  manifest.created = At(0);
++  manifest.expires = At(7);
++  web3_protection::DataItem rules;
++  rules.sha256.fill(1);
++  rules.bytes = 1;
++  rules.version = 1;
++  manifest.items.push_back(rules);
++  const std::string data_manifest = web3_protection::BuildDataManifestFile(
++      manifest, key.Sign(web3_protection::DataManifestSignedBytes(
++                    web3_protection::SerializeDataManifestJson(manifest))));
++  EXPECT_EQ(VerifyMirrorIndex(data_manifest, key.key).error,
++            MirrorIndexError::kBadMagic);
++  // ... and a mirror index line signed under the data domain does not pass.
++  const std::string json = SerializeMirrorIndexJson(Index(key, 1));
++  const std::string wrong_domain = base::StrCat(
++      {kMirrorIndexMagicLine, json, "\ned25519 ", key.Id(), " ",
++       base::Base64Encode(
++           key.Sign(web3_protection::DataManifestSignedBytes(json))),
++       "\n"});
++  EXPECT_EQ(VerifyMirrorIndex(wrong_domain, key.key).error,
++            MirrorIndexError::kBadSignature);
++  // ... nor is a mirror index a data manifest.
++  web3_protection::DataKey data_key;
++  data_key.key = key.key.key;
++  EXPECT_EQ(web3_protection::VerifyDataManifest(Signed(Index(key, 1), key),
++                                                base::span_from_ref(data_key))
++                .error,
++            web3_protection::DataManifestError::kBadMagic);
++}
++
++TEST(MirrorIndexTest, OneSpellingAndNoAddressOrPublisher) {
++  const TestKey key;
++  const std::string json = SerializeMirrorIndexJson(Index(key, 1));
++  ASSERT_EQ(VerifyMirrorIndex(SignedLine(json, key), key.key).error,
++            MirrorIndexError::kNone);
++  for (const std::string& bad : {
++           // a space added
++           base::StrCat({json.substr(0, 1), " ", json.substr(1)}),
++           // an extra field that could carry an address or a publisher
++           base::StrCat({json.substr(0, json.size() - 1),
++                         ",\"url\":\"https://evil.example/\"}"}),
++           base::StrCat({json.substr(0, json.size() - 1),
++                         ",\"publisher\":\"MetaMask\"}"}),
++           // the wrong role
++           [&] {
++             std::string s = json;
++             base::ReplaceFirstSubstringAfterOffset(&s, 0, "extension-mirror",
++                                                    "protection-data");
++             return s;
++           }(),
++       }) {
++    EXPECT_EQ(VerifyMirrorIndex(SignedLine(bad, key), key.key).error,
++              MirrorIndexError::kBadIndex)
++        << bad;
++  }
++}
++
++TEST(MirrorIndexTest, EntriesAreCheckedOneByOne) {
++  const TestKey key;
++  for (MirrorFile file : {File("NKBIHFBEOGAEAOEHLEFNKODBEFGPGKNN", "1.0", 1),
++                          File("nkbihfbeogaeaoehlefnkodbefgpgkn", "1.0", 1),
++                          File("zkbihfbeogaeaoehlefnkodbefgpgknn", "1.0", 1),
++                          File(kMetaMask, "1.0.0.0.0", 1),
++                          File(kMetaMask, "01.0", 1),
++                          File(kMetaMask, "1.65536", 1),
++                          File(kMetaMask, "1..0", 1),
++                          File(kMetaMask, "", 1)}) {
++    MirrorIndex index = Index(key, 1);
++    index.files = {file};
++    EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++              MirrorIndexError::kBadIndex)
++        << file.extension << " " << file.version;
++  }
++  // Unsorted, or the same version twice: refused (one spelling, one file).
++  MirrorIndex index = Index(key, 1);
++  std::swap(index.files[1], index.files[2]);
++  EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++            MirrorIndexError::kBadIndex);
++  index = Index(key, 1);
++  index.files[2].version = "13.52.0";
++  EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++            MirrorIndexError::kBadIndex);
++  // Numbers compare as numbers: 13.9 comes before 13.10.
++  index = Index(key, 1);
++  index.files = {File(kMetaMask, "13.9", 1), File(kMetaMask, "13.10", 2)};
++  EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++            MirrorIndexError::kNone);
++}
++
++// Chromium reads 1.2 and 1.2.0 as the same version: one file per version,
++// whichever way it is spelled.
++TEST(MirrorIndexTest, ShortAndPaddedVersionsAreTheSameVersion) {
++  const TestKey key;
++  for (auto versions : {std::pair<const char*, const char*>{"1.2", "1.2.0"},
++                        {"1.2.0", "1.2"},
++                        {"1.2", "1.2.0.0"}}) {
++    MirrorIndex index = Index(key, 1);
++    index.files = {File(kMetaMask, versions.first, 1),
++                   File(kMetaMask, versions.second, 2)};
++    EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++              MirrorIndexError::kBadIndex)
++        << versions.first << " " << versions.second;
++  }
++  // Control: really different versions still pass.
++  MirrorIndex index = Index(key, 1);
++  index.files = {File(kMetaMask, "1.2", 1), File(kMetaMask, "1.2.1", 2)};
++  EXPECT_EQ(VerifyMirrorIndex(Signed(index, key), key.key).error,
++            MirrorIndexError::kNone);
++}
++
++// Freshness: rollback refused, an expired index is stale (its files are
++// not offered), the chain is followed.
++TEST(MirrorIndexTest, Freshness) {
++  const TestKey key;
++  const MirrorIndex two = Index(key, 2);
++  const MirrorIndexResult result = VerifyMirrorIndex(Signed(two, key), key.key);
++  ASSERT_EQ(result.error, MirrorIndexError::kNone);
++  EXPECT_EQ(PlanMirrorIndex(two, result.file_sha256, std::nullopt, At(1)),
++            MirrorPlan::kUse);
++  const HeldMirror held{2, result.file_sha256};
++  EXPECT_EQ(PlanMirrorIndex(two, result.file_sha256, held, At(1)),
++            MirrorPlan::kCurrent);
++  EXPECT_EQ(PlanMirrorIndex(two, result.file_sha256, held, At(8)),
++            MirrorPlan::kStale);
++  const MirrorIndex one = Index(key, 1);
++  EXPECT_EQ(PlanMirrorIndex(one, {}, held, At(1)), MirrorPlan::kRefuseRollback);
++  MirrorIndex three = Index(key, 3);
++  EXPECT_EQ(PlanMirrorIndex(three, {}, held, At(1)),
++            MirrorPlan::kRefuseBrokenChain);
++  three.previous = result.file_sha256;
++  EXPECT_EQ(PlanMirrorIndex(three, {}, held, At(1)), MirrorPlan::kUse);
++  three.created = At(5);
++  EXPECT_EQ(PlanMirrorIndex(three, {}, held, At(1)), MirrorPlan::kRefuseClock);
++}
++
++}  // namespace web3_extension_mirror

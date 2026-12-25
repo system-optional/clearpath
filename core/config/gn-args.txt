@@ -1,0 +1,33 @@
+# Brave product layers compiled out. One GN argument per line.
+# These are the same switches Brave's own "Origin" build flips through
+# is_brave_origin_branded, set individually so that Origin's branding and
+# purchase/start-up screen are NOT enabled.
+# Dependent switches that share a declare_args() block with their parent are
+# listed explicitly, because GN does not propagate an override inside a block.
+enable_brave_rewards=false
+enable_brave_ads=false
+enable_brave_wallet=false
+enable_snap=false
+enable_brave_news=false
+enable_ai_chat=false
+enable_brave_ai_chat_agent_profile=false
+enable_ai_chat_tab_management_tool=false
+enable_local_ai=false
+enable_tor=false
+enable_brave_talk=false
+enable_speedreader=false
+enable_playlist=false
+enable_playlist_webui=false
+enable_email_aliases=false
+enable_psst=false
+enable_web_discovery_native=false
+enable_web_discovery=false
+enable_brave_wayback_machine=false
+enable_brave_education=false
+enable_brave_stats_updater=false
+# Not a product layer: the real licence credits page (clearpath://credits). Off by default outside official builds,
+# which leaves Chromium's sample page.
+generate_about_credits=true
+# PageGraph (the engine maker's page-graph recorder) compiled out; its default is true on
+# Linux/Windows/Mac. web3_flavor kKeptOff is the runtime guard; this removes the code.
+enable_brave_page_graph=false

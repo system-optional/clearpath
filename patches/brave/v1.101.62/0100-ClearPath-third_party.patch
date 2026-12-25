@@ -1,0 +1,322 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 100/103] ClearPath: third_party
+
+---
+ third_party/bitcoin-core/BUILD.gn             |  8 ++-
+ third_party/blink/renderer/includes.gni       |  9 +--
+ .../blink/renderer/modules/brave/BUILD.gn     | 13 ----
+ third_party/blink/renderer/modules/brave/DEPS | 11 ---
+ .../blink/renderer/modules/brave/brave.cc     | 39 ----------
+ .../blink/renderer/modules/brave/brave.h      | 37 ----------
+ .../blink/renderer/modules/brave/brave.idl    |  8 ---
+ .../modules/brave/navigator_brave.idl         | 10 ---
+ .../modules/brave/navigator_browsertest.cc    | 71 -------------------
+ .../modules/brave/worker_navigator_brave.idl  | 10 ---
+ 10 files changed, 8 insertions(+), 208 deletions(-)
+ delete mode 100644 third_party/blink/renderer/modules/brave/BUILD.gn
+ delete mode 100644 third_party/blink/renderer/modules/brave/DEPS
+ delete mode 100644 third_party/blink/renderer/modules/brave/brave.cc
+ delete mode 100644 third_party/blink/renderer/modules/brave/brave.h
+ delete mode 100644 third_party/blink/renderer/modules/brave/brave.idl
+ delete mode 100644 third_party/blink/renderer/modules/brave/navigator_brave.idl
+ delete mode 100644 third_party/blink/renderer/modules/brave/navigator_browsertest.cc
+ delete mode 100644 third_party/blink/renderer/modules/brave/worker_navigator_brave.idl
+
+diff --git a/third_party/bitcoin-core/BUILD.gn b/third_party/bitcoin-core/BUILD.gn
+index 44e615d9c4b08db28ad54f2d56e0d257c4f5c0a5..0d2ae8f5ae47376bf252b7c05b8fd50a9d90a262 100644
+--- a/third_party/bitcoin-core/BUILD.gn
++++ b/third_party/bitcoin-core/BUILD.gn
+@@ -78,7 +78,13 @@ static_library("secp256k1") {
+     "ENABLE_MODULE_RECOVERY",
+   ]
+ 
+-  visibility = [ "//brave/components/brave_wallet/browser/internal:hd_key" ]
++  visibility = [
++    "//brave/components/brave_wallet/browser/internal:hd_key",
++
++    # ClearPath: verifies Ethereum signatures of Arweave data
++    # items; no signing, no keys.
++    "//brave/components/web3_resolver:core",
++  ]
+ 
+   # Do NOT add any files here without security review
+   sources = [
+diff --git a/third_party/blink/renderer/includes.gni b/third_party/blink/renderer/includes.gni
+index bcff68b059f9848da144788b87ea32d2efa38136..3519c6db56e4e35bb1f60b9355b97303323411cf 100644
+--- a/third_party/blink/renderer/includes.gni
++++ b/third_party/blink/renderer/includes.gni
+@@ -57,16 +57,12 @@ brave_blink_renderer_modules_visibility =
+     [ "//brave/third_party/blink/renderer/*" ]
+ 
+ brave_blink_sub_modules = [
+-  "//brave/third_party/blink/renderer/modules/brave",
+   "//brave/third_party/blink/renderer/modules/global_privacy_control",
+ ]
+ 
+ # common includes which can help minimize patches for
+ # third_party/blink/renderer/bindings/idl_in_modules.gni
+ brave_static_idl_files_in_modules = [
+-  "//brave/third_party/blink/renderer/modules/brave/brave.idl",
+-  "//brave/third_party/blink/renderer/modules/brave/navigator_brave.idl",
+-  "//brave/third_party/blink/renderer/modules/brave/worker_navigator_brave.idl",
+   "//brave/third_party/blink/renderer/modules/global_privacy_control/navigator_global_privacy_control.idl",
+   "//brave/third_party/blink/renderer/modules/global_privacy_control/worker_navigator_global_privacy_control.idl",
+ ]
+@@ -79,7 +75,4 @@ brave_static_idl_files_to_exclude_in_modules = [ "//third_party/blink/renderer/m
+ 
+ # common includes which can help minimize patches for
+ # third_party/blink/renderer/bindings/generated_in_modules.gni
+-brave_generated_interface_sources_in_modules = [
+-  "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_brave.h",
+-  "$root_gen_dir/third_party/blink/renderer/bindings/modules/v8/v8_brave.cc",
+-]
++brave_generated_interface_sources_in_modules = []
+diff --git a/third_party/blink/renderer/modules/brave/BUILD.gn b/third_party/blink/renderer/modules/brave/BUILD.gn
+deleted file mode 100644
+index b33dbbc224da4d71df9ee6b5dfc682a219425080..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/BUILD.gn
++++ /dev/null
+@@ -1,13 +0,0 @@
+-# Copyright (c) 2019 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-import("//third_party/blink/renderer/modules/modules.gni")
+-
+-blink_modules_sources("brave") {
+-  sources = [
+-    "brave.cc",
+-    "brave.h",
+-  ]
+-}
+diff --git a/third_party/blink/renderer/modules/brave/DEPS b/third_party/blink/renderer/modules/brave/DEPS
+deleted file mode 100644
+index 558bebc87de5752715d9c57258d7cff8f028108d..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/DEPS
++++ /dev/null
+@@ -1,11 +0,0 @@
+-specific_include_rules = {
+-  # TODO(bridiver) browser tests should go in brave/browser
+-  "navigator_browsertest\\.cc": [
+-    "!chrome/browser/ui/browser.h",
+-    "!chrome/test/base/in_process_browser_test.h",
+-    "!chrome/test/base/ui_test_utils.h",
+-    "!content/public/test/browser_test.h",
+-    "!content/public/test/browser_test_utils.h",
+-    "+brave/components/constants/brave_paths.h",
+-  ]
+-}
+diff --git a/third_party/blink/renderer/modules/brave/brave.cc b/third_party/blink/renderer/modules/brave/brave.cc
+deleted file mode 100644
+index 277105fdc0574f43f0de72876fbe9c6bdc6e731c..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/brave.cc
++++ /dev/null
+@@ -1,39 +0,0 @@
+-/* Copyright (c) 2020 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at http://mozilla.org/MPL/2.0/. */
+-
+-#include "brave/third_party/blink/renderer/modules/brave/brave.h"
+-
+-#include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
+-#include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+-
+-namespace blink {
+-
+-const char Brave::kSupplementName[] = "Brave";
+-
+-Brave::Brave(NavigatorBase& navigator) : Supplement<NavigatorBase>(navigator) {}
+-
+-Brave* Brave::brave(NavigatorBase& navigator) {
+-  auto* supplement = Supplement<NavigatorBase>::From<Brave>(navigator);
+-  if (!supplement) {
+-    supplement = MakeGarbageCollected<Brave>(navigator);
+-    Supplement<NavigatorBase>::ProvideTo(navigator, supplement);
+-  }
+-  return supplement;
+-}
+-
+-ScriptPromise<IDLBoolean> Brave::isBrave(ScriptState* script_state) {
+-  auto* resolver =
+-      MakeGarbageCollected<ScriptPromiseResolver<IDLBoolean>>(script_state);
+-  ScriptPromise<IDLBoolean> promise = resolver->Promise();
+-  resolver->Resolve(true);
+-  return promise;
+-}
+-
+-void Brave::Trace(Visitor* visitor) const {
+-  ScriptWrappable::Trace(visitor);
+-  Supplement<NavigatorBase>::Trace(visitor);
+-}
+-
+-}  // namespace blink
+diff --git a/third_party/blink/renderer/modules/brave/brave.h b/third_party/blink/renderer/modules/brave/brave.h
+deleted file mode 100644
+index 25d463047b48ee44ea7311a23f219415fa841231..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/brave.h
++++ /dev/null
+@@ -1,37 +0,0 @@
+-// Copyright (c) 2020 The Brave Authors. All rights reserved.
+-// This Source Code Form is subject to the terms of the Mozilla Public
+-// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-// you can obtain one at http://mozilla.org/MPL/2.0/.
+-
+-#ifndef BRAVE_THIRD_PARTY_BLINK_RENDERER_MODULES_BRAVE_BRAVE_H_
+-#define BRAVE_THIRD_PARTY_BLINK_RENDERER_MODULES_BRAVE_BRAVE_H_
+-
+-#include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
+-#include "third_party/blink/renderer/core/execution_context/navigator_base.h"
+-#include "third_party/blink/renderer/modules/modules_export.h"
+-#include "third_party/blink/renderer/platform/bindings/script_wrappable.h"
+-
+-namespace blink {
+-
+-class ScriptState;
+-
+-class MODULES_EXPORT Brave final : public ScriptWrappable,
+-                                   public Supplement<NavigatorBase> {
+-  DEFINE_WRAPPERTYPEINFO();
+-
+- public:
+-  static const char kSupplementName[];
+-
+-  static Brave* brave(NavigatorBase& navigator);
+-
+-  explicit Brave(NavigatorBase& navigator);
+-  ~Brave() override = default;
+-
+-  void Trace(Visitor*) const override;
+-
+-  ScriptPromise<IDLBoolean> isBrave(ScriptState*);
+-};
+-
+-}  // namespace blink
+-
+-#endif  // BRAVE_THIRD_PARTY_BLINK_RENDERER_MODULES_BRAVE_BRAVE_H_
+diff --git a/third_party/blink/renderer/modules/brave/brave.idl b/third_party/blink/renderer/modules/brave/brave.idl
+deleted file mode 100644
+index c7bcc9289baf0854b4505715919dfc73557a16af..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/brave.idl
++++ /dev/null
+@@ -1,8 +0,0 @@
+-/* Copyright (c) 2020 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-interface Brave {
+-  [CallWith=ScriptState] Promise<boolean> isBrave();
+-};
+diff --git a/third_party/blink/renderer/modules/brave/navigator_brave.idl b/third_party/blink/renderer/modules/brave/navigator_brave.idl
+deleted file mode 100644
+index 38b7bdb99a8647ba75539fe67b0dafb7e6771703..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/navigator_brave.idl
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/* Copyright (c) 2020 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-[
+-    ImplementedAs=Brave
+-] partial interface Navigator {
+-    readonly attribute Brave brave;
+-};
+diff --git a/third_party/blink/renderer/modules/brave/navigator_browsertest.cc b/third_party/blink/renderer/modules/brave/navigator_browsertest.cc
+deleted file mode 100644
+index 60376ca9cdb054962bcf1a93326edadad8684617..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/navigator_browsertest.cc
++++ /dev/null
+@@ -1,71 +0,0 @@
+-// Copyright (c) 2020 The Brave Authors. All rights reserved.
+-// This Source Code Form is subject to the terms of the Mozilla Public
+-// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-// you can obtain one at http://mozilla.org/MPL/2.0/.
+-
+-#include "base/path_service.h"
+-#include "brave/components/constants/brave_paths.h"
+-#include "chrome/test/base/in_process_browser_test.h"
+-#include "chrome/test/base/ui_test_utils.h"
+-#include "content/public/test/browser_test.h"
+-#include "content/public/test/browser_test_utils.h"
+-
+-namespace {
+-
+-const char kDetectBraveTest[] = "/detect_brave.html";
+-
+-}  // namespace
+-
+-class NavigatorGetBraveDetectedTest : public InProcessBrowserTest {
+- public:
+-  void SetUpOnMainThread() override {
+-    InProcessBrowserTest::SetUpOnMainThread();
+-
+-    content::SetupCrossSiteRedirector(embedded_test_server());
+-
+-    base::FilePath test_data_dir;
+-    base::PathService::Get(brave::DIR_TEST_DATA, &test_data_dir);
+-    embedded_test_server()->ServeFilesFromDirectory(test_data_dir);
+-
+-    ASSERT_TRUE(embedded_test_server()->Start());
+-  }
+-};
+-
+-IN_PROC_BROWSER_TEST_F(NavigatorGetBraveDetectedTest, IsDetected) {
+-  GURL url = embedded_test_server()->GetURL(kDetectBraveTest);
+-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+-  content::WebContents* contents =
+-      browser()->tab_strip_model()->GetActiveWebContents();
+-  EXPECT_EQ(true, EvalJs(contents, "getBraveDetected()"));
+-}
+-
+-IN_PROC_BROWSER_TEST_F(NavigatorGetBraveDetectedTest,
+-                       IsDetectedInServiceWorker) {
+-  GURL url = embedded_test_server()->GetURL("/simple.html");
+-  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+-  content::WebContents* contents =
+-      browser()->tab_strip_model()->GetActiveWebContents();
+-  std::string result;
+-  EXPECT_EQ(content::EvalJs(contents, R"(
+-        (() => {
+-          return new Promise(resolve => {
+-            navigator.serviceWorker.addEventListener('message', msg => {
+-              resolve(msg.data);
+-            });
+-            navigator.serviceWorker.register('./detect_brave_service_worker.js')
+-              .then(registration => {
+-                if (registration.active) {
+-                  registration.active.postMessage('isBrave');
+-                } else if (registration.installing) {
+-                  registration.installing.addEventListener('statechange', () => {
+-                    if (registration.active) {
+-                      registration.active.postMessage('isBrave');
+-                    }
+-                  });
+-                }
+-              })
+-          })
+-        })();
+-      )"),
+-            "BRAVE");
+-}
+diff --git a/third_party/blink/renderer/modules/brave/worker_navigator_brave.idl b/third_party/blink/renderer/modules/brave/worker_navigator_brave.idl
+deleted file mode 100644
+index 8ff2cf9bf7689389e8a50ef52afbf59d085c3e39..0000000000000000000000000000000000000000
+--- a/third_party/blink/renderer/modules/brave/worker_navigator_brave.idl
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/* Copyright (c) 2020 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at http://mozilla.org/MPL/2.0/. */
+-
+-[
+-    ImplementedAs=Brave
+-] partial interface WorkerNavigator {
+-    readonly attribute Brave brave;
+-};

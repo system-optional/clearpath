@@ -1,0 +1,8 @@
+! ClearPath unbreak list. Review it like code.
+! A line here lifts blocking or element hiding ON NAMED SITES ONLY, because a site is shown to break without the
+! blocked request / with the hidden element and no stub resource (core/rules/resources/) can stand in. The build refuses
+! any line that is not site-scoped:
+!   @@||tracker.example^$script,domain=site.sns|other.eth      a request type allowed on these sites only
+!   site.sns#@#.cookie-wall-needed-by-the-app                  a hiding rule not applied on this site
+! Each entry: one comment line above it with the date, the site, what broke, and how it was checked.
+! (No entry yet: none was reported. Prefer a stub resource with a $redirect rule where one fits.)

@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 050/129] ClearPath: common
+
+---
+ common/BUILD.gn                          |  5 ++++
+ common/brave_content_client.cc           |  5 ++++
+ common/extensions/api/_api_features.json | 11 +-------
+ common/importer/chrome_importer_utils.cc | 13 +++++----
+ common/web3/internal_origin.h            | 34 ++++++++++++++++++++++++
+ 5 files changed, 53 insertions(+), 15 deletions(-)
+ create mode 100644 common/web3/internal_origin.h
+
+diff --git a/common/BUILD.gn b/common/BUILD.gn
+index 1cebe7d76c82a54a4050546c8a1a4f6a1f596ba2..49421e4ca1bfd609d22e49e3618a6af98a2a3b66 100644
+--- a/common/BUILD.gn
++++ b/common/BUILD.gn
+@@ -39,6 +39,11 @@ source_set("channel_info") {
+       "//components/version_info",
+     ]
+ 
++    # ClearPath: the default profile folder and the earliest start-up code
++    # (both compiled into //chrome/common and the main delegate) need to know
++    # which build flavor this is.
++    public_deps = [ "//brave/components/web3_flavor" ]
++
+     configs += [ "//brave/build/linux:linux_channel_names" ]
+   }
+ }
+diff --git a/common/brave_content_client.cc b/common/brave_content_client.cc
+index 0289d7536a6c73695bf56a7ac38f8f22b3338176..fa49b48181b5c736ed8af8f4b571c0c512b5182b 100644
+--- a/common/brave_content_client.cc
++++ b/common/brave_content_client.cc
+@@ -90,6 +90,11 @@ void BraveContentClient::AddAdditionalSchemes(Schemes* schemes) {
+   schemes->secure_schemes.push_back(content::kBraveUIScheme);
+   schemes->cors_enabled_schemes.push_back(content::kBraveUIScheme);
+   schemes->savable_schemes.push_back(content::kBraveUIScheme);
++  for (auto* list : {&schemes->standard_schemes, &schemes->secure_schemes,
++                     &schemes->cors_enabled_schemes,
++                     &schemes->savable_schemes}) {
++    list->push_back(content::kClearPathUIScheme);
++  }
+ }
+ 
+ void BraveContentClient::AddContentDecryptionModules(
+diff --git a/common/extensions/api/_api_features.json b/common/extensions/api/_api_features.json
+index dfaffce97fb745d4b50755eea7404451fb00a921..c1ea50cecaab5f948d261c49f89bf8b19035e8b0 100644
+--- a/common/extensions/api/_api_features.json
++++ b/common/extensions/api/_api_features.json
+@@ -32,14 +32,5 @@
+       "chrome://rewards-panel.top-chrome/*",
+       "chrome://playlist/*"
+     ]
+-  }],
+-  "webDiscovery": {
+-    "channel": "stable",
+-    "component_extensions_auto_granted": false,
+-    "contexts": ["privileged_extension"],
+-    "allowlist": [
+-      "A321D47A2B4CA86898167A55CA8B2E02385EA7CD",  // Web Discovery / Brave Extension
+-      "1C66772675E903A8ABF502F539095C4F778A3D31"   // Web Discovery - Dev Mode/Hot Reload
+-    ]
+-  }
++  }]
+ }
+diff --git a/common/importer/chrome_importer_utils.cc b/common/importer/chrome_importer_utils.cc
+index 9e0ce163af10e66556f0e66e08de4bb695f777ce..18d1861eb1a85da40927d8b361b946f6f5ac42ff 100644
+--- a/common/importer/chrome_importer_utils.cc
++++ b/common/importer/chrome_importer_utils.cc
+@@ -51,7 +51,11 @@ std::optional<base::DictValue> GetChromeExtensionsListFromFile(
+   return std::nullopt;
+ }
+ 
+-bool HasImportableExtensions(const base::FilePath& profile_path) {
++// Unused in ClearPath: extensions are not imported (see
++// ChromeImporterCanImport below). Brave's own unit tests of it
++// (chrome_importer_utils_unittest.cc) are not part of ClearPath's suite.
++[[maybe_unused]] bool HasImportableExtensions(
++    const base::FilePath& profile_path) {
+   return GetImportableChromeExtensionsList(profile_path).has_value();
+ }
+ 
+@@ -257,10 +261,9 @@ bool ChromeImporterCanImport(const base::FilePath& profile,
+   if (HasPaymentMethods(profile.Append(kWebDataFilename)))
+     *services_supported |= user_data_importer::PAYMENTS;
+ 
+-#if BUILDFLAG(ENABLE_EXTENSIONS)
+-  if (HasImportableExtensions(profile))
+-    *services_supported |= user_data_importer::EXTENSIONS;
+-#endif
++  // ClearPath: extensions are never imported from another browser.
++  // Brave installs them silently from the Chrome Web Store, which would pass
++  // by ClearPath's own wallet-file check and its update sources.
+ 
+   return *services_supported != user_data_importer::NONE;
+ }
+diff --git a/common/web3/internal_origin.h b/common/web3/internal_origin.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc1c0dfbc6c5cbada45e724dc240cdf4647fad9d
+--- /dev/null
++++ b/common/web3/internal_origin.h
+@@ -0,0 +1,34 @@
++/* Copyright 2026 The ClearPath Authors. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMMON_WEB3_INTERNAL_ORIGIN_H_
++#define BRAVE_COMMON_WEB3_INTERNAL_ORIGIN_H_
++
++#include <string_view>
++
++#include "url/gurl.h"
++
++namespace web3 {
++
++// ClearPath's own pages are served by the browser itself on
++// https://boundary.web3.internal/ (no *.web3.internal host is ever reached
++// over a network: browser/web3/web3_names.h). Header-only so that the
++// extension code in //chrome/common, //chrome/browser and //extensions can use
++// it without new build dependencies.
++//
++// No extension may script, observe, request,
++// frame or change anything on these hosts, by any extension path.
++inline constexpr std::string_view kInternalDomain = "web3.internal";
++
++// The host-permission pattern that covers every internal host; added to the
++// hosts no extension may ever access (see extension_management_internal.cc).
++inline constexpr char kInternalHostsPattern[] = "*://*.web3.internal/*";
++
++inline bool IsClearPathInternalURL(const GURL& url) {
++  return url.is_valid() && url.has_host() && url.DomainIs(kInternalDomain);
++}
++
++}  // namespace web3
++
++#endif  // BRAVE_COMMON_WEB3_INTERNAL_ORIGIN_H_

@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 010/103] ClearPath: browser/brave_shields
+
+---
+ browser/brave_shields/brave_shields_tab_helper.cc | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/browser/brave_shields/brave_shields_tab_helper.cc b/browser/brave_shields/brave_shields_tab_helper.cc
+index 2e72121a4e1b28bff3e8aeb220092f69b89cef78..b341a35a7beb85c049b637594698817c9cea57bb 100644
+--- a/browser/brave_shields/brave_shields_tab_helper.cc
++++ b/browser/brave_shields/brave_shields_tab_helper.cc
+@@ -362,7 +362,9 @@ GURL BraveShieldsTabHelper::GetFaviconURL(bool refresh) {
+   auto url = GURL("chrome://favicon2/");
+   url = AppendQueryParameter(url, "size", "16");
+   url = AppendQueryParameter(url, "scaleFactor", "2x");
+-  url = AppendQueryParameter(url, "showFallbackMonogram", "");
++  // ClearPath: no letter on a coloured circle (a red "V" for
++  // vitalik.eth) when a site has no icon; the engine's plain default icon
++  // instead, as the tab shows it.
+   url = AppendQueryParameter(url, "pageUrl",
+                              GetCurrentSiteURL().GetWithoutFilename().spec());
+ 

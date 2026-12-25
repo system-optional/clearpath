@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 008/129] ClearPath: browser/autocomplete
+
+---
+ browser/autocomplete/brave_autocomplete_scheme_classifier.cc | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/browser/autocomplete/brave_autocomplete_scheme_classifier.cc b/browser/autocomplete/brave_autocomplete_scheme_classifier.cc
+index b3fc8f5c4575be8ec41552d9fc85674c88fe8d49..c06f4671136d57cf94dbb0774097eb2d54edfdd1 100644
+--- a/browser/autocomplete/brave_autocomplete_scheme_classifier.cc
++++ b/browser/autocomplete/brave_autocomplete_scheme_classifier.cc
+@@ -28,7 +28,8 @@ BraveAutocompleteSchemeClassifier::GetInputTypeForScheme(
+     return metrics::OmniboxInputType::EMPTY;
+   }
+   if (base::IsStringASCII(scheme) &&
+-      base::EqualsCaseInsensitiveASCII(scheme, kBraveUIScheme)) {
++      (base::EqualsCaseInsensitiveASCII(scheme, kBraveUIScheme) ||
++       base::EqualsCaseInsensitiveASCII(scheme, "clearpath"))) {
+     return metrics::OmniboxInputType::URL;
+   }
+ 

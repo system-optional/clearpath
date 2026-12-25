@@ -1,0 +1,13 @@
+#!/bin/sh
+# Unload the AppArmor profile when the package is removed (not on upgrade).
+set -e
+PROFILE=/etc/apparmor.d/@PKG@
+case "$1" in
+  remove)
+    if [ -f "$PROFILE" ] && command -v apparmor_parser >/dev/null 2>&1 \
+        && [ -d /sys/kernel/security/apparmor ]; then
+      apparmor_parser -R "$PROFILE" 2>/dev/null || true
+    fi
+    ;;
+esac
+exit 0

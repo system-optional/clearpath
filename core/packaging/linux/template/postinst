@@ -1,0 +1,34 @@
+#!/bin/sh
+# Load the AppArmor profile that lets the browser at /opt/@PKG@
+# start Chromium's sandbox. Nothing else is done here: no sysctl is changed,
+# no setuid bit is set, nothing is downloaded.
+set -e
+# Why the 3 apt files are removed here: test packages up to 1.0.0 carried them. dpkg keeps a conffile the new package
+# no longer ships (an obsolete, still active file), so each one is removed here. "1.0.0" = the last version that had them;
+# le-nl also covers re-installing over that test package of the same version. A file the person changed is kept as
+# <file>.dpkg-bak (dpkg-maintscript-helper's rule), never silently deleted. ClearPath updates itself through its own
+# updater (clearpath-updater), independent of Ubuntu's update settings.
+if dpkg-maintscript-helper supports rm_conffile 2>/dev/null; then
+  for f in /etc/apt/sources.list.d/@PKG@.sources /etc/apt/preferences.d/@PKG@ /etc/apt/apt.conf.d/52@PKG@-unattended-upgrades; do
+    dpkg-maintscript-helper rm_conffile "$f" 1.0.0 -- "$@"
+  done
+fi
+PROFILE=/etc/apparmor.d/@PKG@
+case "$1" in
+  configure)
+    if [ -f "$PROFILE" ] && command -v apparmor_parser >/dev/null 2>&1 \
+        && [ -d /sys/kernel/security/apparmor ]; then
+      # -r replace, -T skip cache read, -W write cache
+      if ! apparmor_parser -r -T -W "$PROFILE"; then
+        # The profile is only needed where the kernel restricts unprivileged user namespaces (Ubuntu 23.10+).
+        # Elsewhere (e.g. AppArmor 3 without the "userns" rule) a failed load does not stop the sandbox.
+        if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+          echo "@PKG@: could not load $PROFILE; the browser will refuse to start without its sandbox." >&2
+        else
+          echo "@PKG@: $PROFILE was not loaded; it is not needed on this system (user namespaces are not restricted)." >&2
+        fi
+      fi
+    fi
+    ;;
+esac
+exit 0

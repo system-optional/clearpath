@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 017/103] ClearPath: browser/mac
+
+---
+ browser/mac/sparkle_glue.mm | 26 ++++++--------------------
+ 1 file changed, 6 insertions(+), 20 deletions(-)
+
+diff --git a/browser/mac/sparkle_glue.mm b/browser/mac/sparkle_glue.mm
+index 7eb69147a512623e317971ef1147b7bbe8809403..66e9ca46d6d8b3be3964b2154decede42c1fc414 100644
+--- a/browser/mac/sparkle_glue.mm
++++ b/browser/mac/sparkle_glue.mm
+@@ -17,13 +17,10 @@
+ #include "base/command_line.h"
+ #include "base/logging.h"
+ #include "base/strings/sys_string_conversions.h"
+-#include "base/system/sys_info.h"
+ #include "base/task/thread_pool.h"
+ #import "brave/browser/mac/su_updater.h"
+ #include "brave/browser/update_util.h"
+ #include "brave/browser/updater/buildflags.h"
+-#include "brave/common/brave_channel_info.h"
+-#include "brave/components/brave_origin/buildflags/buildflags.h"
+ #include "brave/components/constants/brave_switches.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_constants.h"
+@@ -38,15 +35,6 @@
+ 
+ namespace {
+ 
+-std::string GetUpdateChannel() {
+-  std::string channel_name = brave::GetChannelName();
+-  if (channel_name == "release")
+-    channel_name = "stable";
+-  return base::SysInfo::OperatingSystemArchitecture() == "x86_64"
+-             ? channel_name
+-             : channel_name + "-arm64";
+-}
+-
+ NSString* GetVersionFromAppcastItem(id item) {
+   return [item performSelector:@selector(displayVersionString)];
+ }
+@@ -474,14 +462,12 @@ SparkleGlue* __strong g_shared_sparkle_glue = nil;
+         command->GetSwitchValueASCII(switches::kUpdateFeedURL));
+   }
+ 
+-  return [NSString stringWithFormat:@"https://updates.bravesoftware.com/"
+-                                    @"sparkle/%@/%s/appcast.xml",
+-#if BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+-                                    @"Brave-Origin",
+-#else
+-                                    @"Brave-Browser",
+-#endif
+-                                    GetUpdateChannel().c_str()];
++  // ClearPath: no built-in update feed. The engine maker's feed address (its
++  // update server, per channel and brand) is removed; without an address on
++  // the command line Sparkle has no feed. ClearPath's macOS build does not
++  // compile Sparkle at all (enable_sparkle = false, build/config.gni and
++  // mac/tools/mbuild.sh).
++  return nil;
+ }
+ @end
+ 

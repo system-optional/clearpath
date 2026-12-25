@@ -1,0 +1,16 @@
+[Unit]
+Description=ClearPath updater: a check asked for on ClearPath's Updates page
+Documentation=file:///usr/share/doc/clearpath-updater/README
+RequiresMountsFor=/run/clearpath-updater/request
+
+[Path]
+# "Check now" on the Updates page: the browser (an ordinary user) drops an empty file into this
+# folder; that starts ONLY clearpath-update-request.service, which empties the folder and then starts the existing
+# check (clearpath-update.service) or records why not. Nothing else can be asked for.
+DirectoryNotEmpty=/run/clearpath-updater/request
+Unit=clearpath-update-request.service
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=4
+
+[Install]
+WantedBy=paths.target
