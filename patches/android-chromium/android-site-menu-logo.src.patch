@@ -1,0 +1,54 @@
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
+index a3b471b222a4571692ab978e0dcbe5ab7cf45a70..67df7efeebff71684c9a70149efef8b8abc1bbfd 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
+@@ -41,6 +41,8 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+     private final Context mContext;
+     private final GURL mPlainUrl;
+     private @Nullable LargeIconBridge mIconBridge;
++    // ClearPath: the long-pressed picture is ClearPath's own mark (it keeps no backing).
++    private final boolean mIsClearPathMark;
+ 
+     ContextMenuHeaderMediator(
+             Context context,
+@@ -50,6 +52,7 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+             ContextMenuNativeDelegate nativeDelegate) {
+         mContext = context;
+         mPlainUrl = params.getUrl();
++        mIsClearPathMark = isClearPathMark(params.getSrcUrl());
+         mModel = model;
+         mModel.set(ContextMenuHeaderProperties.TITLE_AND_URL_CLICK_LISTENER, this);
+ 
+@@ -87,6 +90,19 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+         }
+     }
+ 
++    /**
++     * ClearPath: press-and-hold on ClearPath's logo shows just the mark, without
++     * the checkerboard. Only the mark files of ClearPath's own pages; every other picture keeps
++     * the upstream backing.
++     */
++    private static boolean isClearPathMark(@Nullable GURL src) {
++        return src != null
++                && src.isValid()
++                && "https".equals(src.getScheme())
++                && "boundary.web3.internal".equals(src.getHost())
++                && src.getPath().startsWith("/mark");
++    }
++
+     /**
+      * This is called when the thumbnail is fetched and ready to display.
+      *
+@@ -94,7 +110,11 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+      */
+     void onImageThumbnailRetrieved(Bitmap thumbnail) {
+         if (thumbnail != null) {
+-            setHeaderImage(getImageWithCheckerBackground(mContext.getResources(), thumbnail), true);
++            setHeaderImage(
++                    mIsClearPathMark
++                            ? thumbnail
++                            : getImageWithCheckerBackground(mContext.getResources(), thumbnail),
++                    true);
+         }
+         // TODO(sinansahin): Handle the case where the retrieval of the thumbnail fails.
+     }

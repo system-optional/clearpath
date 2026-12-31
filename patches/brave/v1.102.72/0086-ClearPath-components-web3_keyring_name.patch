@@ -1,0 +1,2761 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 086/105] ClearPath: components/web3_keyring_name
+
+---
+ components/web3_keyring_name/BUILD.gn         |   42 +
+ .../keychain_item_created.cc                  |   28 +
+ .../web3_keyring_name/keychain_item_created.h |   28 +
+ .../keychain_item_created_unittest.cc         |   25 +
+ .../web3_keyring_name/keyring_key_check.cc    |   19 +
+ .../web3_keyring_name/keyring_key_check.h     |   19 +
+ .../keyring_key_check_unittest.cc             |  Bin 0 -> 992 bytes
+ .../keyring_name_migration.cc                 |  758 +++++++++
+ .../keyring_name_migration.h                  |  360 +++++
+ .../keyring_name_migration_unittest.cc        | 1380 +++++++++++++++++
+ 10 files changed, 2659 insertions(+)
+ create mode 100644 components/web3_keyring_name/BUILD.gn
+ create mode 100644 components/web3_keyring_name/keychain_item_created.cc
+ create mode 100644 components/web3_keyring_name/keychain_item_created.h
+ create mode 100644 components/web3_keyring_name/keychain_item_created_unittest.cc
+ create mode 100644 components/web3_keyring_name/keyring_key_check.cc
+ create mode 100644 components/web3_keyring_name/keyring_key_check.h
+ create mode 100644 components/web3_keyring_name/keyring_key_check_unittest.cc
+ create mode 100644 components/web3_keyring_name/keyring_name_migration.cc
+ create mode 100644 components/web3_keyring_name/keyring_name_migration.h
+ create mode 100644 components/web3_keyring_name/keyring_name_migration_unittest.cc
+
+diff --git a/components/web3_keyring_name/BUILD.gn b/components/web3_keyring_name/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..6eabdfb3bd60ea33dbc0ba1c76c07188957937d1
+--- /dev/null
++++ b/components/web3_keyring_name/BUILD.gn
+@@ -0,0 +1,42 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++# The decision logic of the Linux keyring item's name change
++# (copy-once from Brave's name to ClearPath's). Standard C++ only, no //base:
++# used by //components/os_crypt/async/browser:freedesktop_secret_key_provider
++# (desktop Linux) and unit-tested in
++# //brave/components/web3_resolver:web3_resolver_unittests (all desktop
++# platforms; the logic itself has no platform code).
++source_set("web3_keyring_name") {
++  sources = [
++    "keyring_name_migration.cc",
++    "keyring_name_migration.h",
++  ]
++}
++
++# The Keychain layer's fact that ClearPath's
++# Keychain item was created anew at this start (keychain_item_created.h).
++# Standard C++ only. Set by //components/os_crypt/common:keychain_password_mac
++# (through brave/chromium_src), read by brave/browser/web3/web3_approval.cc;
++# tested in web3_resolver_unittests.
++source_set("keychain_signal") {
++  sources = [
++    "keychain_item_created.cc",
++    "keychain_item_created.h",
++  ]
++}
++
++# The marker's key check (SHA-256), kept apart so the decision logic above
++# stays free of //crypto. Used by the provider; tested in
++# web3_resolver_unittests (keyring_key_check_unittest.cc).
++source_set("key_check") {
++  sources = [
++    "keyring_key_check.cc",
++    "keyring_key_check.h",
++  ]
++  deps = [
++    "//base",
++    "//crypto",
++  ]
++}
+diff --git a/components/web3_keyring_name/keychain_item_created.cc b/components/web3_keyring_name/keychain_item_created.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd819472501ffb2012ffd9f70094a280f9845c3f
+--- /dev/null
++++ b/components/web3_keyring_name/keychain_item_created.cc
+@@ -0,0 +1,28 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_keyring_name/keychain_item_created.h"
++
++#include <atomic>
++
++namespace web3_keyring_name {
++
++namespace {
++// Constant-initialized (no static initializer).
++constinit std::atomic<bool> g_keychain_item_created{false};
++}  // namespace
++
++void NoteKeychainItemCreatedThisStart() {
++  g_keychain_item_created.store(true, std::memory_order_release);
++}
++
++bool KeychainItemCreatedThisStart() {
++  return g_keychain_item_created.load(std::memory_order_acquire);
++}
++
++void ResetKeychainItemCreatedForTesting() {
++  g_keychain_item_created.store(false, std::memory_order_release);
++}
++
++}  // namespace web3_keyring_name
+diff --git a/components/web3_keyring_name/keychain_item_created.h b/components/web3_keyring_name/keychain_item_created.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd7462acdd7390cb902d8bcf11bdb0674e0795ca
+--- /dev/null
++++ b/components/web3_keyring_name/keychain_item_created.h
+@@ -0,0 +1,28 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYCHAIN_ITEM_CREATED_H_
++#define BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYCHAIN_ITEM_CREATED_H_
++
++// macOS:
++// the Keychain layer's own fact that ClearPath's Keychain item ("ClearPath
++// Safe Storage") was NOT FOUND at this start and KeychainPassword created a
++// new one (errSecItemNotFound path of components/os_crypt/common/
++// keychain_password_mac.mm, through brave/chromium_src). The item lives in
++// the person's Keychain, not in the user-data folder: no file there can set
++// this. Never set with the mock Keychain (a test switch). Process-wide,
++// thread-safe; read by brave/browser/web3/web3_approval.cc. Standard C++ only.
++
++namespace web3_keyring_name {
++
++// Called by KeychainPassword right after it added a new item (only when the
++// add succeeded and a real Keychain is used).
++void NoteKeychainItemCreatedThisStart();
++bool KeychainItemCreatedThisStart();
++// Tests only.
++void ResetKeychainItemCreatedForTesting();
++
++}  // namespace web3_keyring_name
++
++#endif  // BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYCHAIN_ITEM_CREATED_H_
+diff --git a/components/web3_keyring_name/keychain_item_created_unittest.cc b/components/web3_keyring_name/keychain_item_created_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbf1ed13c887efec252ed00409882f6bf40c6752
+--- /dev/null
++++ b/components/web3_keyring_name/keychain_item_created_unittest.cc
+@@ -0,0 +1,25 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_keyring_name/keychain_item_created.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace web3_keyring_name {
++namespace {
++
++// Nothing is noted until KeychainPassword creates an item;
++// once noted it stays for the run.
++TEST(KeychainItemCreatedTest, OnlyWhenNoted) {
++  ResetKeychainItemCreatedForTesting();
++  EXPECT_FALSE(KeychainItemCreatedThisStart());
++  NoteKeychainItemCreatedThisStart();
++  EXPECT_TRUE(KeychainItemCreatedThisStart());
++  EXPECT_TRUE(KeychainItemCreatedThisStart());
++  ResetKeychainItemCreatedForTesting();
++  EXPECT_FALSE(KeychainItemCreatedThisStart());
++}
++
++}  // namespace
++}  // namespace web3_keyring_name
+diff --git a/components/web3_keyring_name/keyring_key_check.cc b/components/web3_keyring_name/keyring_key_check.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddfa90a80dcef5332126a63157c983ec004ebe5b
+--- /dev/null
++++ b/components/web3_keyring_name/keyring_key_check.cc
+@@ -0,0 +1,19 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_keyring_name/keyring_key_check.h"
++
++#include "base/containers/span.h"
++#include "base/strings/string_number_conversions.h"
++#include "crypto/hash.h"
++
++namespace web3_keyring_name {
++
++std::string KeyCheck(const std::string& secret) {
++  const auto digest =
++      crypto::hash::Sha256("ClearPath keyring check\n" + secret);
++  return base::HexEncode(base::span(digest).first(8u));
++}
++
++}  // namespace web3_keyring_name
+diff --git a/components/web3_keyring_name/keyring_key_check.h b/components/web3_keyring_name/keyring_key_check.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac1dd5fb7dba88a8971255aeef23e7abbbe92afc
+--- /dev/null
++++ b/components/web3_keyring_name/keyring_key_check.h
+@@ -0,0 +1,19 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_KEY_CHECK_H_
++#define BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_KEY_CHECK_H_
++
++#include <string>
++
++namespace web3_keyring_name {
++
++// The marker's key check (KeyringNameMigration's
++// KeyCheckFn in the browser): upper-case hex of the first 8 bytes of
++// SHA-256("ClearPath keyring check\n" + secret). Never the secret itself.
++std::string KeyCheck(const std::string& secret);
++
++}  // namespace web3_keyring_name
++
++#endif  // BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_KEY_CHECK_H_
+diff --git a/components/web3_keyring_name/keyring_key_check_unittest.cc b/components/web3_keyring_name/keyring_key_check_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..2cc369e787bfeab8d1851b43ab93dd9f1682aabc
+GIT binary patch
+literal 992
+zcmaJ<?{C^L5dEIN;*@;}tcodJ0cGlkmW635t=Nc4t8GG#Ik4AYN4CR{R{h`Sq@ja$
+z+m~F<zI*rH^N}V@Fg<}(tF=KLLc)cCu_`n}=&KpRK<Op8GgG9$kXf(_EJv`Ymj=|l
+zO0Lv{$TI3d6Glav2?j&KP#QdfRS4~{6~dP}P+%(GzVwWSu%-s2vM>|IYLONeXRsEQ
+zJ5XUtw7JL}#+@pFQ3)!wRJb4!s0D6qZX!aK&%;Bd7vyR*ByJoDp-DXNoscXmoCZJD
+zbcKYeW$v1#HDv8XPw#Q7g<MP}T_V{fE>0Oob{}$oAHt%su9z&!A5tUNS#?&`mry3B
+z&b&7h;L-bY`{;RuK)lJFrB3vUW(6AO&oZw}5ORh&x{tKk7J|{%awUON!!waKqO#X;
+z+CJ?Bso&3#>JfFW)e@kh|3mul9t<*#w(&jc{R}y7f<{>6IcgWZBpxTh<+BAY^h?c&
+z({==xQmy4pMXBLf1H`wZxSvepuYrHk>a<%I?LqfLYjDyUeDYm+-5mJo=Nox9xjr3E
+zY=+}wfw$i>wmv)a8;y^LFug&y*Y9+@?M~e8_b$#4V5;&b?>`L3TxokQXV<twop2mK
+z%dE&UC5;7RXHiscm0Z*&z?s{Fe-S*ScibuVWYr#qMm%8fTFKs=D3ZA{e`%b%=L~9;
+jeIu^p(*Mf%-SwMp_lEvvXUG$Pd-<0w@?Pa{ch36_nP)^b
+
+literal 0
+HcmV?d00001
+
+diff --git a/components/web3_keyring_name/keyring_name_migration.cc b/components/web3_keyring_name/keyring_name_migration.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..09acf731bc30a7d70c69501a7e98c4fa19a5cd86
+--- /dev/null
++++ b/components/web3_keyring_name/keyring_name_migration.cc
+@@ -0,0 +1,758 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_keyring_name/keyring_name_migration.h"
++
++#include <algorithm>
++#include <atomic>
++#include <utility>
++
++namespace web3_keyring_name {
++
++namespace {
++
++constexpr size_t kTagSize = sizeof(kKeyringTag) - 1;
++constexpr size_t kScanChunk = size_t{1} << 20;
++
++bool IsProfileFolder(const std::string& name) {
++  return name == "Default" || name == "Guest Profile" ||
++         name == "System Profile" || name.rfind("Profile ", 0) == 0;
++}
++
++// The text after "<key>=" on its own line, or "".
++std::string LineValue(const std::string& text, const std::string& key) {
++  const std::string want = key + "=";
++  size_t pos = 0;
++  while (pos < text.size()) {
++    size_t end = text.find('\n', pos);
++    if (end == std::string::npos) {
++      end = text.size();
++    }
++    if (text.compare(pos, want.size(), want) == 0) {
++      return text.substr(pos + want.size(), end - pos - want.size());
++    }
++    pos = end + 1;
++  }
++  return std::string();
++}
++
++// A non-negative decimal of at most 12 digits, or -1.
++int64_t ParseNumber(const std::string& value) {
++  if (value.empty() || value.size() > 12 ||
++      value.find_first_not_of("0123456789") != std::string::npos) {
++    return -1;
++  }
++  int64_t n = 0;
++  for (char c : value) {
++    n = n * 10 + (c - '0');
++  }
++  return n;
++}
++
++}  // namespace
++
++// static
++ItemRead ItemRead::Found(std::string secret_bytes) {
++  ItemRead read;
++  // An empty secret is no secret: the driver maps it (see the provider).
++  read.result = secret_bytes.empty() ? Result::kError : Result::kFound;
++  read.secret = std::move(secret_bytes);
++  return read;
++}
++
++// static
++ItemRead ItemRead::Absent() {
++  return ItemRead();
++}
++
++// static
++ItemRead ItemRead::Locked() {
++  ItemRead read;
++  read.result = Result::kLocked;
++  return read;
++}
++
++// static
++ItemRead ItemRead::Error() {
++  ItemRead read;
++  read.result = Result::kError;
++  return read;
++}
++
++std::string JoinPath(const std::string& dir, const std::string& name) {
++  if (dir.empty() || dir.back() == '/') {
++    return dir + name;
++  }
++  return dir + "/" + name;
++}
++
++StoreList CandidateStoreFiles(FileOps& files,
++                              const std::string& user_data_dir) {
++  StoreList list;
++  if (files.Exists(JoinPath(user_data_dir, kApprovalKeyFileName))) {
++    list.files.push_back(kApprovalKeyFileName);
++  }
++  std::vector<std::string> names;
++  list.complete = files.ListDirs(user_data_dir, &names);
++  std::vector<std::string> profiles;
++  for (const std::string& name : names) {
++    if (IsProfileFolder(name)) {
++      profiles.push_back(name);
++    }
++  }
++  std::sort(profiles.begin(), profiles.end());
++  list.profiles = profiles.size();
++  // Every profile (the probe limits itself by `profiles`, the backup never).
++  for (const std::string& profile : profiles) {
++    for (const char* store : kStoreFiles) {
++      for (const char* suffix : kStoreSuffixes) {
++        const std::string rel = profile + "/" + store + suffix;
++        if (files.Exists(JoinPath(user_data_dir, rel))) {
++          list.files.push_back(rel);
++        }
++      }
++    }
++  }
++  return list;
++}
++
++ExistingData ProbeExistingData(FileOps& files,
++                               const std::string& user_data_dir) {
++  if (user_data_dir.empty()) {
++    return ExistingData::kPresent;
++  }
++  const StoreList list = CandidateStoreFiles(files, user_data_dir);
++  if (!list.complete || list.profiles > kMaxProfiles) {
++    return ExistingData::kPresent;  // unsure: never "fresh"
++  }
++  int64_t total = 0;
++  for (const std::string& rel : list.files) {
++    const std::string path = JoinPath(user_data_dir, rel);
++    if (rel == kApprovalKeyFileName) {
++      // Encrypted as a whole: keyring-encrypted if it starts with "v11".
++      std::optional<std::string> head = files.Read(path, 0, kTagSize);
++      if (!head || head->compare(0, kTagSize, kKeyringTag) == 0) {
++        return ExistingData::kPresent;
++      }
++      continue;
++    }
++    const int64_t size = files.Size(path);
++    if (size < 0 || size > kMaxScanBytesPerFile ||
++        total + size > kMaxScanBytesTotal) {
++      return ExistingData::kPresent;
++    }
++    total += size;
++    // A "v11" value anywhere (SQLite keeps blobs as raw bytes). The chunks
++    // overlap by kTagSize - 1 bytes so a tag across a boundary is found.
++    std::string carry;
++    for (int64_t offset = 0; offset < size;) {
++      std::optional<std::string> chunk = files.Read(path, offset, kScanChunk);
++      if (!chunk) {
++        return ExistingData::kPresent;
++      }
++      if (chunk->empty()) {
++        break;
++      }
++      offset += static_cast<int64_t>(chunk->size());
++      const std::string window = carry + *chunk;
++      if (window.find(kKeyringTag) != std::string::npos) {
++        return ExistingData::kPresent;
++      }
++      carry = window.substr(window.size() >= kTagSize - 1
++                                ? window.size() - (kTagSize - 1)
++                                : 0);
++    }
++  }
++  return ExistingData::kNone;
++}
++
++bool IsOwnBackupFolder(const std::string& user_data_dir,
++                       const std::string& path) {
++  const std::string base = JoinPath(user_data_dir, kBackupFolderPrefix);
++  if (user_data_dir.empty() || path.size() <= base.size() ||
++      path.compare(0, base.size(), base) != 0) {
++    return false;
++  }
++  const std::string rest = path.substr(base.size());
++  return rest.find('/') == std::string::npos &&
++         rest.find("..") == std::string::npos;
++}
++
++ItemRead ClassifyReadErrorName(const std::string& dbus_error_name) {
++  if (dbus_error_name == "org.freedesktop.Secret.Error.IsLocked" ||
++      dbus_error_name == "org.freedesktop.Secret.Error.NoSession" ||
++      dbus_error_name == "org.freedesktop.DBus.Error.AccessDenied") {
++    return ItemRead::Locked();
++  }
++  return ItemRead::Error();
++}
++
++ItemRead ClassifyKWalletNoFolder(bool is_open_replied, bool is_open) {
++  return is_open_replied && is_open ? ItemRead::Absent() : ItemRead::Locked();
++}
++
++BackupResult BackupStores(FileOps& files,
++                          const std::string& user_data_dir,
++                          const std::string& utc_stamp,
++                          const std::string& previous) {
++  BackupResult result;
++  if (user_data_dir.empty()) {
++    result.error = "no user-data folder";
++    return result;
++  }
++  // A verified backup of this run of failed starts is reused
++  // only if it still holds an identical copy (size + bytes) of
++  // EVERY current store file: a start whose counter reset was lost may have
++  // written new "v11" data, and a person may have deleted copies. Anything
++  // different or missing: a new backup below.
++  if (!previous.empty() && IsOwnBackupFolder(user_data_dir, previous) &&
++      files.Exists(JoinPath(previous, "README.txt"))) {
++    const StoreList now = CandidateStoreFiles(files, user_data_dir);
++    bool same = now.complete;
++    for (size_t i = 0; same && i < now.files.size(); ++i) {
++      const std::string current = JoinPath(user_data_dir, now.files[i]);
++      const std::string copy = JoinPath(previous, now.files[i]);
++      const int64_t a = files.Size(current);
++      same = files.Exists(copy) && a >= 0 && a == files.Size(copy) &&
++             files.SameContents(current, copy);
++    }
++    if (same) {
++      result.ok = true;
++      result.reused = true;
++      result.folder = previous;
++      result.copied = now.files;
++      return result;
++    }
++  }
++  // The full list first: a backup that would leave profiles out is no backup.
++  const StoreList list = CandidateStoreFiles(files, user_data_dir);
++  if (!list.complete) {
++    result.error = "the user-data folder could not be listed completely";
++    return result;
++  }
++  // A new folder, never an existing one.
++  std::string folder;
++  for (int n = 1; n <= 9 && folder.empty(); ++n) {
++    std::string candidate = JoinPath(
++        user_data_dir, std::string(kBackupFolderPrefix) + utc_stamp +
++                           (n == 1 ? std::string() : "-" + std::to_string(n)));
++    if (!files.Exists(candidate)) {
++      folder = candidate;
++    }
++  }
++  if (folder.empty() || !files.CreateDir(folder)) {
++    result.error = "cannot create the backup folder";
++    return result;
++  }
++  auto fail = [&](std::string error) {
++    // Only this attempt's own new folder; the originals are never touched.
++    result.error = std::move(error);
++    result.removed_partial = files.RemoveTree(folder);
++    result.folder = result.removed_partial ? std::string() : folder;
++    result.copied.clear();
++    return result;
++  };
++  for (const std::string& rel : list.files) {
++    const std::string from = JoinPath(user_data_dir, rel);
++    const std::string to = JoinPath(folder, rel);
++    const size_t slash = rel.rfind('/');
++    if (slash != std::string::npos &&
++        !files.CreateDir(JoinPath(folder, rel.substr(0, slash)))) {
++      return fail("cannot create a folder for " + rel);
++    }
++    if (!files.CopyFile(from, to)) {
++      return fail("cannot copy " + rel);
++    }
++    const int64_t a = files.Size(from);
++    const int64_t b = files.Size(to);
++    if (a < 0 || a != b || !files.SameContents(from, to)) {
++      return fail("copy differs: " + rel);
++    }
++    result.copied.push_back(rel);
++  }
++  std::string readme =
++      "ClearPath could not unlock the key that protected these files (the "
++      "system keyring item was missing, did not match, or could not be read "
++      "at several starts over at least a day). They were copied here, "
++      "unchanged, before ClearPath made a new key. If the old keyring item "
++      "comes back, these copies can still be read with it.\n\nFiles:\n";
++  for (const std::string& rel : result.copied) {
++    readme += rel + "\n";
++  }
++  if (!files.WriteText(JoinPath(folder, "README.txt"), readme)) {
++    return fail("cannot write README.txt");
++  }
++  result.folder = folder;
++  result.ok = true;
++  return result;
++}
++
++MarkerInfo ParseMarker(bool present, const std::string& text) {
++  MarkerInfo info;
++  info.present = present;
++  if (present) {
++    info.source = LineValue(text, "source");
++    info.check = LineValue(text, "check");
++  }
++  return info;
++}
++
++std::string MarkerContents(const std::string& new_item_name,
++                           const std::string& source,
++                           const std::string& check) {
++  return "ClearPath keyring name v1\nitem=" + new_item_name +
++         "\nsource=" + source + "\ncheck=" + check + "\n";
++}
++
++FailureCounter ParseFailureCounter(const std::string& text) {
++  FailureCounter counter;
++  const int64_t count = ParseNumber(LineValue(text, "count"));
++  const int64_t first = ParseNumber(LineValue(text, "first"));
++  const int64_t last = ParseNumber(LineValue(text, "last"));
++  if (count <= 0 || count > 1000000 || first <= 0) {
++    return FailureCounter();  // unreadable: start again (never closer)
++  }
++  counter.count = static_cast<int>(count);
++  counter.first = first;
++  counter.last = last > 0 ? last : first;
++  counter.backup = LineValue(text, "backup");
++  return counter;
++}
++
++std::string FailureCounterContents(const FailureCounter& counter) {
++  return "count=" + std::to_string(counter.count) +
++         "\nfirst=" + std::to_string(counter.first) +
++         "\nlast=" + std::to_string(counter.last) + "\n" +
++         (counter.backup.empty() ? std::string()
++                                 : "backup=" + counter.backup + "\n");
++}
++
++std::string NoticeContents(const std::string& backup_folder,
++                           const std::string& utc_time) {
++  return "backup=" + backup_folder + "\ntime=" + utc_time + "\n";
++}
++
++std::string ParseNoticeFolder(const std::string& text) {
++  return LineValue(text, "backup");
++}
++
++KeyringNameMigration::KeyringNameMigration(MarkerInfo marker,
++                                           FailureCounter counter,
++                                           int64_t now_unix,
++                                           std::string fresh_secret,
++                                           KeyCheckFn key_check)
++    : marker_info_(std::move(marker)),
++      counter_(counter),
++      now_(now_unix),
++      fresh_secret_(std::move(fresh_secret)),
++      key_check_(key_check) {}
++
++KeyringNameMigration::~KeyringNameMigration() = default;
++
++bool KeyringNameMigration::temporary() const {
++  switch (failure_) {
++    case Failure::kLegacyLocked:
++    case Failure::kLegacyUnreadable:
++    case Failure::kExistingDataNoKey:
++    case Failure::kBackupFailed:
++    case Failure::kNewItemRecheckFailed:
++    case Failure::kRecoveryWriteFailed:
++    case Failure::kKeyMismatch:
++    case Failure::kBadStep:
++    case Failure::kNoFreshSecret:
++      return true;
++    case Failure::kNone:
++    case Failure::kNewItemUnreadable:
++    case Failure::kWriteFailed:
++      return false;
++  }
++  return true;
++}
++
++// static
++const char* KeyringNameMigration::MarkerSource(Marker marker) {
++  switch (marker) {
++    case Marker::kFound:
++      return "found";
++    case Marker::kMigrated:
++      return "migrated";
++    case Marker::kCreated:
++      return "created";
++    case Marker::kRecovered:
++      return "recovered";
++    case Marker::kNone:
++      return "";
++  }
++  return "";
++}
++
++bool KeyringNameMigration::Matches(const std::string& secret) const {
++  if (!marker_info_.present || marker_info_.check.empty()) {
++    return true;  // nothing recorded to compare with
++  }
++  return key_check_ && key_check_(secret) == marker_info_.check;
++}
++
++bool KeyringNameMigration::LegacyAllowed() const {
++  // Brave's secret may be this folder's key only if the folder was never
++  // under a key ClearPath made itself.
++  return !marker_info_.present || marker_info_.source == "migrated" ||
++         marker_info_.source == "found";
++}
++
++KeyringNameMigration::Step KeyringNameMigration::Expect(Step expected) {
++  return step_ == expected ? step_ : Fail(Failure::kBadStep);
++}
++
++KeyringNameMigration::Step KeyringNameMigration::Done(Outcome outcome,
++                                                      std::string secret,
++                                                      Marker marker) {
++  outcome_ = outcome;
++  secret_ = std::move(secret);
++  marker_ = marker;
++  marker_check_ = (marker != Marker::kNone && key_check_)
++                      ? key_check_(secret_)
++                      : std::string();
++  counter_action_ =
++      counter_.count > 0 ? CounterAction::kReset : CounterAction::kKeep;
++  new_counter_ = FailureCounter();
++  notice_ = mode_ == Mode::kRecovery;
++  step_ = Step::kDone;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::Fail(Failure failure) {
++  if (mode_ == Mode::kRecovery && !backup_folder_.empty() &&
++      counter_action_ == CounterAction::kWrite) {
++    // The next counted start reuses this verified backup.
++    new_counter_.backup = backup_folder_;
++  }
++  failure_ = failure;
++  secret_.clear();
++  marker_ = Marker::kNone;
++  marker_check_.clear();
++  notice_ = false;
++  step_ = Step::kFailed;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::CountedFailure(
++    Failure failure) {
++  // A new run of failures starts now; a "first" in the future (clock moved
++  // back) restarts it too: never closer to a recovery.
++  const bool restart =
++      counter_.count <= 0 || counter_.first <= 0 || counter_.first > now_;
++  new_counter_.count = (restart ? 0 : counter_.count) + 1;
++  new_counter_.first = restart ? now_ : counter_.first;
++  new_counter_.last = now_;
++  new_counter_.backup = restart ? std::string() : counter_.backup;
++  counter_action_ = CounterAction::kWrite;
++  if (new_counter_.count < kStuckStartsBeforeRecovery ||
++      now_ - new_counter_.first < kRecoveryMinSpanSeconds ||
++      fresh_secret_.empty()) {
++    return Fail(failure);
++  }
++  // Rule 5: back up first; the key comes only after a verified backup.
++  failure_ = failure;
++  step_ = Step::kBackup;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::NewKey(Mode mode) {
++  if (fresh_secret_.empty()) {
++    return Fail(Failure::kNoFreshSecret);
++  }
++  mode_ = mode;
++  secret_ = fresh_secret_;
++  step_ = Step::kReReadNew;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::Start() {
++  if (started_) {
++    return Fail(Failure::kBadStep);
++  }
++  started_ = true;
++  step_ = Step::kReadNew;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnReadNew(
++    const ItemRead& read) {
++  if (Expect(Step::kReadNew) == Step::kFailed) {
++    return step_;
++  }
++  switch (read.result) {
++    case ItemRead::Result::kFound:
++      if (Matches(read.secret)) {
++        return Done(Outcome::kFoundNew, read.secret,
++                    marker_info_.present ? Marker::kNone : Marker::kFound);
++      }
++      // Not this folder's key (another folder's, a duplicate, a reset).
++      new_mismatch_ = true;
++      if (LegacyAllowed()) {
++        step_ = Step::kReadLegacy;
++        return step_;
++      }
++      return CountedFailure(Failure::kKeyMismatch);
++    case ItemRead::Result::kLocked:
++    case ItemRead::Result::kError:
++      return Fail(Failure::kNewItemUnreadable);
++    case ItemRead::Result::kAbsent:
++      if (!marker_info_.present) {
++        step_ = Step::kProbeData;
++        return step_;
++      }
++      // A marker = this folder has keyring data.
++      if (LegacyAllowed()) {
++        step_ = Step::kReadLegacy;
++        return step_;
++      }
++      // source=created / recovered: ClearPath's own key is gone. Never
++      // Brave's key: counted, and after enough starts backup + new key.
++      return CountedFailure(Failure::kExistingDataNoKey);
++  }
++  return Fail(Failure::kNewItemUnreadable);
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnProbe(
++    ExistingData existing) {
++  if (Expect(Step::kProbeData) == Step::kFailed) {
++    return step_;
++  }
++  if (existing == ExistingData::kNone) {
++    // Rule 2: a fresh profile gets its own key; Brave's item is not read.
++    return NewKey(Mode::kFresh);
++  }
++  step_ = Step::kReadLegacy;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnReadLegacy(
++    const ItemRead& read) {
++  if (Expect(Step::kReadLegacy) == Step::kFailed) {
++    return step_;
++  }
++  switch (read.result) {
++    case ItemRead::Result::kFound:
++      if (!Matches(read.secret)) {
++        return CountedFailure(Failure::kKeyMismatch);
++      }
++      if (new_mismatch_) {
++        // The new item is not ours, the legacy one is: use it at every start;
++        // never overwrite the other item.
++        return Done(Outcome::kMigrationConflict, read.secret, Marker::kNone);
++      }
++      mode_ = Mode::kCopy;
++      secret_ = read.secret;
++      step_ = Step::kReReadNew;
++      return step_;
++    case ItemRead::Result::kLocked:
++      return Fail(Failure::kLegacyLocked);
++    case ItemRead::Result::kError:
++      return CountedFailure(Failure::kLegacyUnreadable);
++    case ItemRead::Result::kAbsent:
++      return CountedFailure(new_mismatch_ ? Failure::kKeyMismatch
++                                          : Failure::kExistingDataNoKey);
++  }
++  return Fail(Failure::kLegacyUnreadable);
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnBackup(
++    bool ok,
++    const std::string& folder) {
++  if (Expect(Step::kBackup) == Step::kFailed) {
++    return step_;
++  }
++  if (!ok) {
++    // No verified copy: no key. The counter keeps its new value, so the next
++    // counted start tries the backup again.
++    return Fail(Failure::kBackupFailed);
++  }
++  backup_folder_ = folder;
++  return NewKey(Mode::kRecovery);
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnReReadNew(
++    const ItemRead& read) {
++  if (Expect(Step::kReReadNew) == Step::kFailed) {
++    return step_;
++  }
++  switch (read.result) {
++    case ItemRead::Result::kFound:
++      // Another writer made the new item meanwhile (or, in a recovery, an
++      // unmatched one exists): never overwrite it (KWallet's writePassword
++      // would).
++      switch (mode_) {
++        case Mode::kCopy:
++          if (read.secret == secret_) {
++            return Done(Outcome::kFoundNew, secret_, Marker::kMigrated);
++          }
++          // The marker records the legacy key, so the next
++          // start keeps using it (the other writer's item is never adopted).
++          return Done(Outcome::kMigrationConflict, secret_, Marker::kMigrated);
++        case Mode::kRecovery:
++          // The backup is made; the item that exists becomes the key, and
++          // the marker records it (else every start would count again).
++          return Done(Outcome::kRecoveredConflict, read.secret,
++                      Marker::kRecovered);
++        case Mode::kFresh:
++        case Mode::kNone:
++          return Done(Outcome::kFoundNew, read.secret, Marker::kFound);
++      }
++      return Fail(Failure::kBadStep);
++    case ItemRead::Result::kLocked:
++    case ItemRead::Result::kError:
++      if (mode_ == Mode::kCopy) {
++        return Done(Outcome::kMigrationDeferred, secret_, Marker::kNone);
++      }
++      return Fail(Failure::kNewItemRecheckFailed);
++    case ItemRead::Result::kAbsent:
++      step_ = Step::kWriteNew;
++      return step_;
++  }
++  return Fail(Failure::kNewItemRecheckFailed);
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnWrite(bool ok) {
++  if (Expect(Step::kWriteNew) == Step::kFailed) {
++    return step_;
++  }
++  if (!ok) {
++    switch (mode_) {
++      case Mode::kCopy:
++        return Done(Outcome::kMigrationDeferred, secret_, Marker::kNone);
++      case Mode::kRecovery:
++        return Fail(Failure::kRecoveryWriteFailed);
++      case Mode::kFresh:
++      case Mode::kNone:
++        return Fail(Failure::kWriteFailed);
++    }
++  }
++  step_ = Step::kReadBack;
++  return step_;
++}
++
++KeyringNameMigration::Step KeyringNameMigration::OnReadBack(
++    const ItemRead& read) {
++  if (Expect(Step::kReadBack) == Step::kFailed) {
++    return step_;
++  }
++  const bool found = read.result == ItemRead::Result::kFound;
++  const bool equal = found && read.secret == secret_;
++  switch (mode_) {
++    case Mode::kCopy:
++      if (equal) {
++        return Done(Outcome::kMigrated, secret_, Marker::kMigrated);
++      }
++      if (found) {
++        // As at the re-read: record the legacy key.
++        return Done(Outcome::kMigrationConflict, secret_, Marker::kMigrated);
++      }
++      return Done(Outcome::kMigrationDeferred, secret_, Marker::kNone);
++    case Mode::kRecovery:
++      // The backup is made: the marker always records the key in use, so a
++      // later start does not count the same loss again.
++      if (equal) {
++        return Done(Outcome::kRecovered, secret_, Marker::kRecovered);
++      }
++      if (found) {
++        return Done(Outcome::kRecoveredConflict, read.secret,
++                    Marker::kRecovered);
++      }
++      return Done(Outcome::kRecoveredUnverified, secret_, Marker::kRecovered);
++    case Mode::kFresh:
++    case Mode::kNone:
++      if (equal) {
++        return Done(Outcome::kCreated, secret_, Marker::kCreated);
++      }
++      if (found) {
++        return Done(Outcome::kCreatedConflict, read.secret, Marker::kNone);
++      }
++      // This run's data is under the fresh key; the marker
++      // keeps Brave's key from ever being copied into this folder.
++      return Done(Outcome::kCreatedUnverified, secret_, Marker::kCreated);
++  }
++  return Fail(Failure::kBadStep);
++}
++
++KeyringNameMigration::Step RunWithStore(KeyringNameMigration& migration,
++                                        KeyStore& store,
++                                        FileOps& files,
++                                        const std::string& user_data_dir,
++                                        const std::string& utc_stamp) {
++  KeyringNameMigration::Step step = migration.Start();
++  for (int i = 0; i < 12; ++i) {
++    switch (step) {
++      case KeyringNameMigration::Step::kReadNew:
++        step = migration.OnReadNew(store.ReadNew());
++        break;
++      case KeyringNameMigration::Step::kProbeData:
++        step = migration.OnProbe(ProbeExistingData(files, user_data_dir));
++        break;
++      case KeyringNameMigration::Step::kReadLegacy:
++        step = migration.OnReadLegacy(store.ReadLegacy());
++        break;
++      case KeyringNameMigration::Step::kBackup: {
++        BackupResult backup = BackupStores(files, user_data_dir, utc_stamp,
++                                           migration.previous_backup());
++        step = migration.OnBackup(backup.ok, backup.folder);
++        break;
++      }
++      case KeyringNameMigration::Step::kReReadNew:
++        step = migration.OnReReadNew(store.ReadNew());
++        break;
++      case KeyringNameMigration::Step::kWriteNew:
++        step = migration.OnWrite(store.WriteNew(migration.secret()));
++        break;
++      case KeyringNameMigration::Step::kReadBack:
++        step = migration.OnReadBack(store.ReadNew());
++        break;
++      case KeyringNameMigration::Step::kDone:
++      case KeyringNameMigration::Step::kFailed:
++        return step;
++    }
++  }
++  return step;
++}
++
++namespace {
++// Constant-initialized (no static initializer).
++constinit std::atomic<bool> g_new_keyring_secret{false};
++}  // namespace
++
++bool MadeNewKeyringSecret(KeyringNameMigration::Outcome outcome) {
++  using Outcome = KeyringNameMigration::Outcome;
++  switch (outcome) {
++    case Outcome::kCreated:
++    case Outcome::kCreatedUnverified:
++    case Outcome::kRecovered:
++    case Outcome::kRecoveredUnverified:
++      return true;
++    case Outcome::kNone:
++    case Outcome::kFoundNew:
++    case Outcome::kMigrated:
++    case Outcome::kMigrationDeferred:
++    case Outcome::kMigrationConflict:
++    case Outcome::kCreatedConflict:
++    case Outcome::kRecoveredConflict:
++      return false;
++  }
++  return false;
++}
++
++void NoteKeyringOutcomeThisStart(KeyringNameMigration::Outcome outcome) {
++  g_new_keyring_secret.store(MadeNewKeyringSecret(outcome),
++                             std::memory_order_release);
++}
++
++bool NewKeyringSecretThisStart() {
++  return g_new_keyring_secret.load(std::memory_order_acquire);
++}
++
++void ResetKeyringOutcomeForTesting() {
++  g_new_keyring_secret.store(false, std::memory_order_release);
++}
++
++}  // namespace web3_keyring_name
+diff --git a/components/web3_keyring_name/keyring_name_migration.h b/components/web3_keyring_name/keyring_name_migration.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..558233214114a56c1dda6f7bfd677ba8df338c86
+--- /dev/null
++++ b/components/web3_keyring_name/keyring_name_migration.h
+@@ -0,0 +1,360 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_NAME_MIGRATION_H_
++#define BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_NAME_MIGRATION_H_
++
++// The Linux secret-store item that holds the password key
++// (the key behind every "v11" cookie, saved password and the sealed approval
++// key) gets ClearPath's own name. Earlier versions of ClearPath used Brave's names
++// ("Brave Safe Storage" / KWallet folder "Brave Keys" / application=brave),
++// which an installed Brave shares.
++//
++// The machine only runs once the keyring is reachable AND unlocked (libsecret:
++// the default collection unlocked and a session open; KWallet: the wallet
++// open); every earlier failure keeps upstream's handling and is never counted.
++//
++// The marker (ClearPathKeyringName.v1) records which key this folder's data is
++// under: `source=` (found / migrated / created / recovered) and `check=`, a
++// short hash of the secret (KeyCheckFn). A key is used only if its check
++// matches the marker's (or there is no marker / no check).
++//
++// Per start:
++//  1. The NEW (ClearPath) item exists and matches: use it.
++//  2. No marker: look at the folder (ProbeExistingData). FRESH -> a NEW random
++//     ClearPath key, even if Brave's item exists (Brave's item is not read).
++//  3. The LEGACY (Brave) item is read only for a folder that may be under it:
++//     no marker and not fresh, or a marker with source=migrated / found.
++//     Never for source=created / recovered (ClearPath's own key: copying
++//     Brave's would be wrong). Found and matching: COPY the same secret to
++//     the new name (re-read before the write, read back before the marker;
++//     the legacy item is never changed or deleted). If the new item exists
++//     but does NOT match while the legacy one does, the legacy secret is used
++//     at every start (the other item is never overwritten).
++//  4. Otherwise (legacy absent/empty/unreadable, a check mismatch, or a
++//     created/recovered folder whose item is gone): a temporary failure,
++//     COUNTED in ClearPathKeyringName.failures. A LOCKED item (unlock refused,
++//     prompt dismissed, IsLocked / NoSession / AccessDenied replies, a closed
++//     KWallet) is never counted.
++//  5. At >= kStuckStartsBeforeRecovery counted starts in a row that span at
++//     least kRecoveryMinSpanSeconds: FIRST copy the encrypted stores of ALL
++//     profiles to <user-data>/KeyringBackup-<UTC>/ and verify every copy
++//     (size + bytes); a failed backup removes its own new folder and makes no
++//     key. THEN a new ClearPath key (an existing new item is adopted, never
++//     overwritten), marker source=recovered, and a one-time notice.
++//     If the key cannot be written, the counter keeps the backup folder
++//     (`backup=`) and later starts of the same run reuse it instead of making
++//     another full copy, but only while it still holds an
++//     identical copy of every current store file; otherwise a
++//     new backup is made.
++//  Any success resets the counter; an uncounted start leaves it.
++//
++// This file is the decision logic only: no D-Bus, no //base, no crypto. File
++// access goes through FileOps and the key check through KeyCheckFn, so the
++// unit tests use fakes; the browser's FreedesktopSecretKeyProvider drives the
++// same machine with D-Bus callbacks, real files and SHA-256.
++
++#include <cstddef>
++#include <cstdint>
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace web3_keyring_name {
++
++inline constexpr char kMarkerFileName[] = "ClearPathKeyringName.v1";
++// "count=<n>\nfirst=<unix seconds>\nlast=<unix seconds>\n".
++inline constexpr char kFailureFileName[] = "ClearPathKeyringName.failures";
++inline constexpr char kNoticeFileName[] = "ClearPathKeyringName.notice";
++inline constexpr char kNoticeShownFileName[] =
++    "ClearPathKeyringName.notice-shown";
++inline constexpr char kBackupFolderPrefix[] = "KeyringBackup-";
++inline constexpr int kStuckStartsBeforeRecovery = 3;
++// The counted starts must span this long (first to latest): quick relaunches
++// or a crash loop never reach a recovery.
++inline constexpr int64_t kRecoveryMinSpanSeconds = int64_t{24} * 60 * 60;
++
++// ClearPath's sealed approval key (brave/browser/web3/web3_approval.cc
++// kKeyFile). Every ClearPath start with a system keyring writes it encrypted
++// with that keyring's key, so it begins with the "v11" tag.
++inline constexpr char kApprovalKeyFileName[] = "ClearPathIndexApproval.key";
++inline constexpr char kKeyringTag[] = "v11";
++
++// The stores looked at (probe) and copied (backup), in each profile folder
++// ("Default", "Profile *", "Guest Profile", "System Profile"), with
++// "-journal" and "-wal" of each. A bounded list.
++inline constexpr const char* kStoreFiles[] = {
++    "Cookies",          "Network/Cookies",        "Extension Cookies",
++    "Login Data",       "Login Data For Account", "Web Data",
++    "Account Web Data",
++};
++inline constexpr const char* kStoreSuffixes[] = {"", "-journal", "-wal"};
++// The probe scans at most this many profiles; more counts as "data present"
++// (the backup always copies every profile).
++inline constexpr size_t kMaxProfiles = 32;
++inline constexpr int64_t kMaxScanBytesPerFile = int64_t{64} << 20;
++inline constexpr int64_t kMaxScanBytesTotal = int64_t{512} << 20;
++
++// A short check of a secret (the browser: hex of the first 8 bytes of
++// SHA-256("ClearPath keyring check\n" + secret)). Never the secret itself.
++using KeyCheckFn = std::string (*)(const std::string& secret);
++
++struct ItemRead {
++  enum class Result {
++    kFound,   // `secret` holds the stored bytes; never empty.
++    kAbsent,  // no such item (or an empty one).
++    kLocked,  // exists but locked / access refused: never counted.
++    kError,   // any other read error.
++  };
++  Result result = Result::kAbsent;
++  std::string secret;
++
++  static ItemRead Found(std::string secret_bytes);
++  static ItemRead Absent();
++  static ItemRead Locked();
++  static ItemRead Error();
++};
++
++enum class ExistingData {
++  kNone,     // positively no sign of keyring-encrypted data.
++  kPresent,  // "v11" bytes, a "v11" approval key, or unsure.
++};
++
++// Files, with '/' paths (Linux only). The browser implements it with //base.
++class FileOps {
++ public:
++  virtual ~FileOps() = default;
++  virtual bool Exists(const std::string& path) = 0;
++  // The names of all sub-folders of `dir` (not recursive). False if the list
++  // could not be made complete (error, too many entries).
++  virtual bool ListDirs(const std::string& dir,
++                        std::vector<std::string>* names) = 0;
++  // Size in bytes, -1 on error.
++  virtual int64_t Size(const std::string& path) = 0;
++  // Up to `max` bytes from `offset` (fewer at the end); nullopt on error.
++  virtual std::optional<std::string> Read(const std::string& path,
++                                          int64_t offset,
++                                          size_t max) = 0;
++  virtual bool CreateDir(const std::string& path) = 0;
++  virtual bool CopyFile(const std::string& from, const std::string& to) = 0;
++  virtual bool SameContents(const std::string& a, const std::string& b) = 0;
++  virtual bool WriteText(const std::string& path, const std::string& text) = 0;
++  // Only ever called on the backup folder this attempt created.
++  virtual bool RemoveTree(const std::string& path) = 0;
++};
++
++std::string JoinPath(const std::string& dir, const std::string& name);
++
++struct StoreList {
++  std::vector<std::string> files;  // relative paths that exist
++  size_t profiles = 0;             // profile folders found (all of them)
++  bool complete = false;           // the folder listing was complete
++};
++StoreList CandidateStoreFiles(FileOps& files, const std::string& user_data_dir);
++
++// Rule 2's probe (only for a folder without a marker). Empty dir = kPresent.
++ExistingData ProbeExistingData(FileOps& files,
++                               const std::string& user_data_dir);
++
++struct BackupResult {
++  bool ok = false;
++  std::string folder;               // absolute; empty if none is left
++  std::vector<std::string> copied;  // relative paths, verified
++  std::string error;
++  bool removed_partial = false;     // a failed attempt removed its folder
++  bool reused = false;              // `previous` was intact and reused
++};
++// `previous`: a verified backup of this run of failed starts (the counter's
++// backup=), reused only if it is a KeyringBackup-* folder directly in
++// `user_data_dir` that still holds its README.txt AND an identical copy
++// (size + bytes) of every current store file; else a new backup.
++BackupResult BackupStores(FileOps& files,
++                          const std::string& user_data_dir,
++                          const std::string& utc_stamp,
++                          const std::string& previous = std::string());
++
++// True only for "<user_data_dir>/KeyringBackup-<name>" (no further '/', no
++// "..") : the only folders ClearPath's code may ever remove or reuse.
++bool IsOwnBackupFolder(const std::string& user_data_dir,
++                       const std::string& path);
++
++// How the provider classifies a failed read.
++// D-Bus error names that mean "locked / not allowed now" -> kLocked.
++ItemRead ClassifyReadErrorName(const std::string& dbus_error_name);
++// KWallet hasFolder=false is followed by isOpen(handle): only a reply that
++// says "open" makes the folder absent; closed or no reply = locked.
++ItemRead ClassifyKWalletNoFolder(bool is_open_replied, bool is_open);
++
++struct MarkerInfo {
++  bool present = false;
++  std::string source;  // found / migrated / created / recovered / other
++  std::string check;   // empty: no check recorded
++};
++MarkerInfo ParseMarker(bool present, const std::string& text);
++std::string MarkerContents(const std::string& new_item_name,
++                           const std::string& source,
++                           const std::string& check);
++
++struct FailureCounter {
++  int count = 0;
++  int64_t first = 0;  // unix seconds of the first counted start in the run
++  int64_t last = 0;
++  std::string backup;  // a verified backup of this run, or ""
++};
++FailureCounter ParseFailureCounter(const std::string& text);
++std::string FailureCounterContents(const FailureCounter& counter);
++
++std::string NoticeContents(const std::string& backup_folder,
++                           const std::string& utc_time);
++std::string ParseNoticeFolder(const std::string& text);
++
++class KeyringNameMigration {
++ public:
++  enum class Step {
++    kReadNew,
++    kProbeData,
++    kReadLegacy,
++    kBackup,
++    kReReadNew,
++    kWriteNew,
++    kReadBack,
++    kDone,
++    kFailed,
++  };
++
++  enum class Outcome {
++    kNone,
++    kFoundNew,
++    kMigrated,
++    kMigrationDeferred,
++    kMigrationConflict,  // the legacy secret is used; the new item is not ours
++    kCreated,
++    kCreatedUnverified,
++    kCreatedConflict,
++    kRecovered,
++    kRecoveredUnverified,
++    kRecoveredConflict,  // an existing new item was adopted
++  };
++
++  enum class Failure {
++    kNone,
++    kNewItemUnreadable,     // as upstream: the driver keeps its own status.
++    kLegacyLocked,          // temporary, not counted.
++    kLegacyUnreadable,      // temporary, counted.
++    kExistingDataNoKey,     // temporary, counted.
++    kBackupFailed,          // temporary.
++    kNewItemRecheckFailed,  // temporary.
++    kWriteFailed,           // fresh write failed: as upstream (permanent).
++    kRecoveryWriteFailed,   // temporary.
++    kKeyMismatch,           // temporary, counted: no key matches the marker.
++    kBadStep,               // temporary: a call out of order (driver bug).
++    kNoFreshSecret,         // temporary: no candidate secret given.
++  };
++
++  enum class Marker { kNone, kFound, kMigrated, kCreated, kRecovered };
++  enum class CounterAction { kKeep, kReset, kWrite };
++
++  KeyringNameMigration(MarkerInfo marker,
++                       FailureCounter counter,
++                       int64_t now_unix,
++                       std::string fresh_secret,
++                       KeyCheckFn key_check);
++  KeyringNameMigration(const KeyringNameMigration&) = delete;
++  KeyringNameMigration& operator=(const KeyringNameMigration&) = delete;
++  ~KeyringNameMigration();
++
++  Step Start();
++  Step OnReadNew(const ItemRead& read);
++  Step OnProbe(ExistingData existing);
++  Step OnReadLegacy(const ItemRead& read);
++  Step OnBackup(bool ok, const std::string& folder);
++  Step OnReReadNew(const ItemRead& read);
++  Step OnWrite(bool ok);
++  Step OnReadBack(const ItemRead& read);
++
++  Step step() const { return step_; }
++  const std::string& secret() const { return secret_; }
++  Outcome outcome() const { return outcome_; }
++  Failure failure() const { return failure_; }
++  bool temporary() const;
++  Marker marker() const { return marker_; }
++  // The check to write with marker() (empty if marker() is kNone).
++  const std::string& marker_check() const { return marker_check_; }
++  CounterAction counter_action() const { return counter_action_; }
++  const FailureCounter& new_counter() const { return new_counter_; }
++  bool notice() const { return notice_; }
++  const std::string& backup_folder() const { return backup_folder_; }
++  // The backup a recovery may reuse (the counter's backup=).
++  const std::string& previous_backup() const { return counter_.backup; }
++  static const char* MarkerSource(Marker marker);
++
++ private:
++  enum class Mode { kNone, kCopy, kFresh, kRecovery };
++
++  bool Matches(const std::string& secret) const;
++  bool LegacyAllowed() const;
++  Step Expect(Step expected);
++  Step Done(Outcome outcome, std::string secret, Marker marker);
++  Step Fail(Failure failure);
++  Step CountedFailure(Failure failure);
++  Step NewKey(Mode mode);
++
++  const MarkerInfo marker_info_;
++  const FailureCounter counter_;
++  const int64_t now_;
++  const std::string fresh_secret_;
++  const KeyCheckFn key_check_;
++  Mode mode_ = Mode::kNone;
++  Step step_ = Step::kReadNew;
++  bool started_ = false;
++  bool new_mismatch_ = false;
++  std::string secret_;
++  Outcome outcome_ = Outcome::kNone;
++  Failure failure_ = Failure::kNone;
++  Marker marker_ = Marker::kNone;
++  std::string marker_check_;
++  CounterAction counter_action_ = CounterAction::kKeep;
++  FailureCounter new_counter_;
++  bool notice_ = false;
++  std::string backup_folder_;
++};
++
++class KeyStore {
++ public:
++  virtual ~KeyStore() = default;
++  virtual ItemRead ReadNew() = 0;
++  virtual ItemRead ReadLegacy() = 0;
++  virtual bool WriteNew(const std::string& secret) = 0;
++};
++
++KeyringNameMigration::Step RunWithStore(KeyringNameMigration& migration,
++                                        KeyStore& store,
++                                        FileOps& files,
++                                        const std::string& user_data_dir,
++                                        const std::string& utc_stamp);
++
++// True only for the outcomes where this start wrote a
++// NEW secret because the keyring held no ClearPath item (re-read absent just
++// before the write): kCreated, kCreatedUnverified, kRecovered,
++// kRecoveredUnverified. Never for an item that was found, copied from the
++// legacy name or adopted (kRecoveredConflict, kCreatedConflict): there the
++// keyring's key is the one it already had. A fact of the keyring, not of any
++// file in the user-data folder (the marker or the counter there can make a
++// start count or recover, but never make the keyring lose its item).
++bool MadeNewKeyringSecret(KeyringNameMigration::Outcome outcome);
++
++// Process-wide record of this start's outcome: set once by the browser's
++// keyring provider (FreedesktopSecretKeyProvider::Finish, desktop Linux) when
++// its migration is done, read by the approval key (brave/browser/web3/
++// web3_approval.cc) after the key store's key is known. Thread-safe.
++void NoteKeyringOutcomeThisStart(KeyringNameMigration::Outcome outcome);
++// MadeNewKeyringSecret() of the outcome noted in this process; false if none
++// was noted (another key provider, no keyring, a failed start).
++bool NewKeyringSecretThisStart();
++// Tests only.
++void ResetKeyringOutcomeForTesting();
++
++}  // namespace web3_keyring_name
++
++#endif  // BRAVE_COMPONENTS_WEB3_KEYRING_NAME_KEYRING_NAME_MIGRATION_H_
+diff --git a/components/web3_keyring_name/keyring_name_migration_unittest.cc b/components/web3_keyring_name/keyring_name_migration_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..00936c77a04d37e2bbaccbdb43f1ab4e79878daa
+--- /dev/null
++++ b/components/web3_keyring_name/keyring_name_migration_unittest.cc
+@@ -0,0 +1,1380 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_keyring_name/keyring_name_migration.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <map>
++#include <optional>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "base/memory/raw_ptr.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace web3_keyring_name {
++namespace {
++
++using Step = KeyringNameMigration::Step;
++using Outcome = KeyringNameMigration::Outcome;
++using Failure = KeyringNameMigration::Failure;
++using Marker = KeyringNameMigration::Marker;
++using CounterAction = KeyringNameMigration::CounterAction;
++
++constexpr char kLegacySecret[] = "bGVnYWN5LWtleS1ieXRlcw==";
++constexpr char kNewSecret[] = "bmV3LWtleS1ieXRlcy0xMjM=";
++constexpr char kFreshSecret[] = "ZnJlc2gtcmFuZG9tLWtleQ==";
++constexpr char kOtherSecret[] = "b3RoZXItcHJvY2Vzcy1rZXk=";
++constexpr char kDir[] = "/u";
++constexpr char kStamp[] = "20261208T120000Z";
++constexpr int64_t kNow = 1800000000;
++constexpr int64_t kDay = 24 * 60 * 60;
++
++// A stand-in for the browser's SHA-256 check (FNV-1a, hex).
++std::string FakeCheck(const std::string& secret) {
++  uint64_t h = 1469598103934665603ULL;
++  for (unsigned char c : secret) {
++    h = (h ^ c) * 1099511628211ULL;
++  }
++  char out[17];
++  snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(h));
++  return out;
++}
++
++MarkerInfo NoMarker() {
++  return MarkerInfo();
++}
++MarkerInfo MarkerFor(const std::string& source, const std::string& secret) {
++  return ParseMarker(true, MarkerContents("item", source, FakeCheck(secret)));
++}
++FailureCounter Counter(int count, int64_t first) {
++  FailureCounter c;
++  c.count = count;
++  c.first = first;
++  c.last = first;
++  return c;
++}
++// Two failed starts, the first two days ago: the next counted start recovers.
++FailureCounter ReadyCounter() {
++  return Counter(2, kNow - 2 * kDay);
++}
++
++using Events = std::vector<std::string>;
++
++class FakeFiles : public FileOps {
++ public:
++  explicit FakeFiles(Events* events) : events_(events) {}
++
++  std::map<std::string, std::string> files;
++  std::set<std::string> dirs;
++  bool copy_fails = false;
++  bool corrupt_copy = false;
++  bool readme_fails = false;
++  bool read_fails = false;
++  std::string read_fails_path;
++  bool list_incomplete = false;
++  int reads = 0;
++
++  void Add(const std::string& path, const std::string& content) {
++    files[path] = content;
++    AddParents(path);
++  }
++  void AddParents(const std::string& path) {
++    for (size_t p = path.find('/', 1); p != std::string::npos;
++         p = path.find('/', p + 1)) {
++      dirs.insert(path.substr(0, p));
++    }
++  }
++  bool HasBackupFolder() const {
++    for (const std::string& d : dirs) {
++      if (d.rfind("/u/KeyringBackup-", 0) == 0) {
++        return true;
++      }
++    }
++    return false;
++  }
++
++  bool Exists(const std::string& path) override {
++    return files.count(path) || dirs.count(path);
++  }
++  bool ListDirs(const std::string& dir,
++                std::vector<std::string>* names) override {
++    for (const std::string& d : dirs) {
++      if (d.size() > dir.size() + 1 && d.compare(0, dir.size(), dir) == 0 &&
++          d[dir.size()] == '/' &&
++          d.find('/', dir.size() + 1) == std::string::npos) {
++        names->push_back(d.substr(dir.size() + 1));
++      }
++    }
++    return !list_incomplete;
++  }
++  int64_t Size(const std::string& path) override {
++    auto it = files.find(path);
++    return it == files.end() ? -1 : static_cast<int64_t>(it->second.size());
++  }
++  std::optional<std::string> Read(const std::string& path,
++                                  int64_t offset,
++                                  size_t max) override {
++    ++reads;
++    auto it = files.find(path);
++    if (read_fails || path == read_fails_path || it == files.end()) {
++      return std::nullopt;
++    }
++    if (offset >= static_cast<int64_t>(it->second.size())) {
++      return std::string();
++    }
++    return it->second.substr(offset, max);
++  }
++  bool CreateDir(const std::string& path) override {
++    events_->push_back("mkdir " + path);
++    dirs.insert(path);
++    AddParents(path);
++    return true;
++  }
++  bool CopyFile(const std::string& from, const std::string& to) override {
++    events_->push_back("copy " + from);
++    if (copy_fails || !files.count(from)) {
++      return false;
++    }
++    files[to] = corrupt_copy ? files[from] + "x" : files[from];
++    return true;
++  }
++  bool SameContents(const std::string& a, const std::string& b) override {
++    return files.count(a) && files.count(b) && files[a] == files[b];
++  }
++  bool WriteText(const std::string& path, const std::string& text) override {
++    events_->push_back("write " + path);
++    if (readme_fails) {
++      return false;
++    }
++    files[path] = text;
++    return true;
++  }
++  bool RemoveTree(const std::string& path) override {
++    events_->push_back("rmtree " + path);
++    for (auto it = files.begin(); it != files.end();) {
++      it = it->first.rfind(path + "/", 0) == 0 ? files.erase(it) : ++it;
++    }
++    for (auto it = dirs.begin(); it != dirs.end();) {
++      it = (*it == path || it->rfind(path + "/", 0) == 0) ? dirs.erase(it)
++                                                          : ++it;
++    }
++    return true;
++  }
++
++ private:
++  raw_ptr<Events> events_;
++};
++
++// One backend with an item under the new name and one under the legacy name.
++// There is no way to change the legacy item: the code must never need one.
++class FakeStore : public KeyStore {
++ public:
++  explicit FakeStore(Events* events) : events_(events) {}
++
++  std::optional<std::string> new_item;
++  std::optional<std::string> legacy_item;
++  bool new_read_error = false;
++  bool new_read_locked = false;
++  bool legacy_read_error = false;
++  bool legacy_read_locked = false;
++  bool write_fails = false;
++  bool read_back_error = false;
++  bool read_back_absent = false;
++  std::optional<std::string> read_back_other;
++  int hook_before_new_read = 0;
++  void (*hook)(FakeStore&) = nullptr;
++  int new_read_error_at = 0;
++
++  int new_reads = 0;
++  int legacy_reads = 0;
++  std::vector<std::string> writes;
++
++  ItemRead ReadNew() override {
++    ++new_reads;
++    if (hook && new_reads == hook_before_new_read) {
++      hook(*this);
++    }
++    if (new_read_locked) {
++      return ItemRead::Locked();
++    }
++    if (new_read_error || new_reads == new_read_error_at) {
++      return ItemRead::Error();
++    }
++    if (!writes.empty()) {
++      if (read_back_error) {
++        return ItemRead::Error();
++      }
++      if (read_back_absent) {
++        return ItemRead::Absent();
++      }
++      if (read_back_other) {
++        return ItemRead::Found(*read_back_other);
++      }
++    }
++    return new_item ? ItemRead::Found(*new_item) : ItemRead::Absent();
++  }
++  ItemRead ReadLegacy() override {
++    ++legacy_reads;
++    events_->push_back("read-legacy");
++    if (legacy_read_locked) {
++      return ItemRead::Locked();
++    }
++    if (legacy_read_error) {
++      return ItemRead::Error();
++    }
++    return legacy_item ? ItemRead::Found(*legacy_item) : ItemRead::Absent();
++  }
++  bool WriteNew(const std::string& secret) override {
++    events_->push_back("write-new");
++    writes.push_back(secret);
++    if (write_fails) {
++      return false;
++    }
++    new_item = secret;
++    return true;
++  }
++
++ private:
++  raw_ptr<Events> events_;
++};
++
++struct Result {
++  Step step;
++  std::string secret;
++  Outcome outcome;
++  Failure failure;
++  bool temporary;
++  Marker marker;
++  std::string marker_check;
++  CounterAction counter;
++  FailureCounter new_counter;
++  bool notice;
++  std::string backup_folder;
++};
++
++Result Resolve(FakeStore& store,
++               FakeFiles& files,
++               MarkerInfo marker = MarkerInfo(),
++               FailureCounter counter = FailureCounter(),
++               std::string fresh = kFreshSecret) {
++  KeyringNameMigration migration(marker, counter, kNow, fresh, &FakeCheck);
++  Step step = RunWithStore(migration, store, files, kDir, kStamp);
++  return {step,
++          migration.secret(),
++          migration.outcome(),
++          migration.failure(),
++          migration.temporary(),
++          migration.marker(),
++          migration.marker_check(),
++          migration.counter_action(),
++          migration.new_counter(),
++          migration.notice(),
++          migration.backup_folder()};
++}
++
++void AddProfileWithData(FakeFiles& files) {
++  files.Add("/u/Default/Cookies", std::string("SQLite format 3\0hdr", 19) +
++                                      "....v11\x8f\x02\x11" "ciphertext....");
++  files.Add("/u/Default/Login Data", "SQLite format 3 rows v11\x01\x02");
++  files.Add("/u/ClearPathIndexApproval.key", "v11\x10\x20\x30");
++}
++
++void AddFreshProfile(FakeFiles& files) {
++  files.Add("/u/Default/Cookies", "SQLite format 3 ....v10\x8f\x02 v10\x03");
++  files.Add("/u/ClearPathApprovalLocal.key", "00112233");
++}
++
++size_t IndexOf(const Events& events, const std::string& prefix, bool last) {
++  size_t found = events.size();
++  for (size_t i = 0; i < events.size(); ++i) {
++    if (events[i].rfind(prefix, 0) == 0) {
++      found = i;
++      if (!last) {
++        break;
++      }
++    }
++  }
++  return found;
++}
++
++class KeyringNameMigrationTest : public ::testing::Test {
++ protected:
++  Events events;
++  FakeStore store{&events};
++  FakeFiles files{&events};
++};
++
++// ---- rule 1
++TEST_F(KeyringNameMigrationTest, NewItemExists) {
++  store.new_item = kNewSecret;
++  store.legacy_item = kLegacySecret;
++  AddProfileWithData(files);
++  Result r = Resolve(store, files);
++  EXPECT_EQ(Step::kDone, r.step);
++  EXPECT_EQ(kNewSecret, r.secret);
++  EXPECT_EQ(Outcome::kFoundNew, r.outcome);
++  EXPECT_EQ(Marker::kFound, r.marker);
++  EXPECT_EQ(FakeCheck(kNewSecret), r.marker_check);
++  EXPECT_EQ(0, store.legacy_reads);
++  EXPECT_EQ(0, files.reads);
++  EXPECT_TRUE(store.writes.empty());
++}
++
++TEST_F(KeyringNameMigrationTest, NewItemMatchesMarker) {
++  store.new_item = kNewSecret;
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret));
++  EXPECT_EQ(kNewSecret, r.secret);
++  EXPECT_EQ(Marker::kNone, r.marker);
++}
++
++TEST_F(KeyringNameMigrationTest, MarkerWithoutCheckAcceptsNewItem) {
++  store.new_item = kNewSecret;
++  Result r = Resolve(store, files, ParseMarker(true, "source=created\n"));
++  EXPECT_EQ(Outcome::kFoundNew, r.outcome);
++}
++
++// ---- ClearPath's own key never replaced by Brave's
++TEST_F(KeyringNameMigrationTest, CreatedMarkerItemGoneNeverCopiesBrave) {
++  for (const char* source : {"created", "recovered"}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    s.legacy_item = kLegacySecret;
++    Result r = Resolve(s, f, MarkerFor(source, kNewSecret));
++    EXPECT_EQ(Step::kFailed, r.step) << source;
++    EXPECT_EQ(Failure::kExistingDataNoKey, r.failure) << source;
++    EXPECT_TRUE(r.temporary);
++    EXPECT_EQ(0, s.legacy_reads) << source;  // Brave's item is not even read
++    EXPECT_TRUE(s.writes.empty());
++    EXPECT_EQ(CounterAction::kWrite, r.counter);
++    EXPECT_EQ(1, r.new_counter.count);
++  }
++}
++
++TEST_F(KeyringNameMigrationTest, CreatedMarkerItemGoneRecoversWithBackup) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret),
++                     ReadyCounter());
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_NE(kLegacySecret, r.secret);
++  EXPECT_EQ(0, store.legacy_reads);
++  EXPECT_TRUE(files.HasBackupFolder());
++  EXPECT_TRUE(r.notice);
++}
++
++TEST_F(KeyringNameMigrationTest, CreatedMarkerOtherNewItemIsCounted) {
++  store.new_item = kOtherSecret;
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret));
++  EXPECT_EQ(Failure::kKeyMismatch, r.failure);
++  EXPECT_TRUE(r.temporary);
++  EXPECT_EQ(0, store.legacy_reads);
++  EXPECT_EQ(1, r.new_counter.count);
++}
++
++TEST_F(KeyringNameMigrationTest, MigratedMarkerCopiesMatchingLegacy) {
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files, MarkerFor("migrated", kLegacySecret));
++  EXPECT_EQ(Outcome::kMigrated, r.outcome);
++  EXPECT_EQ(kLegacySecret, *store.new_item);
++}
++
++TEST_F(KeyringNameMigrationTest, MigratedMarkerRefusesOtherLegacy) {
++  store.legacy_item = kOtherSecret;  // Brave's item was remade meanwhile
++  Result r = Resolve(store, files, MarkerFor("migrated", kLegacySecret));
++  EXPECT_EQ(Failure::kKeyMismatch, r.failure);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_EQ(CounterAction::kWrite, r.counter);
++}
++
++TEST_F(KeyringNameMigrationTest, ConflictUsesLegacyAtEveryStart) {
++  // the new item holds another secret, the legacy one is this folder's.
++  store.new_item = kOtherSecret;
++  store.legacy_item = kLegacySecret;
++  for (int run = 0; run < 2; ++run) {
++    const int reads_before = store.new_reads;
++    Result r = Resolve(store, files, MarkerFor("migrated", kLegacySecret));
++    EXPECT_EQ(Outcome::kMigrationConflict, r.outcome) << run;
++    EXPECT_EQ(kLegacySecret, r.secret) << run;
++    // Decided at once: no copy attempt (no re-read before a write).
++    EXPECT_EQ(reads_before + 1, store.new_reads) << run;
++  }
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_EQ(kOtherSecret, *store.new_item);
++}
++
++TEST_F(KeyringNameMigrationTest, RecoveryAdoptsUnmatchedNewItem) {
++  AddProfileWithData(files);
++  store.new_item = kOtherSecret;
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret),
++                     ReadyCounter());
++  EXPECT_EQ(Outcome::kRecoveredConflict, r.outcome);
++  EXPECT_EQ(kOtherSecret, r.secret);
++  EXPECT_EQ(Marker::kRecovered, r.marker);
++  EXPECT_EQ(FakeCheck(kOtherSecret), r.marker_check);
++  EXPECT_TRUE(store.writes.empty());  // never overwritten
++  EXPECT_TRUE(files.HasBackupFolder());
++  // Next start: the marker matches the adopted item.
++  Result next =
++      Resolve(store, files, ParseMarker(true, MarkerContents("item", "recovered",
++                                                             r.marker_check)));
++  EXPECT_EQ(Outcome::kFoundNew, next.outcome);
++}
++
++// ---- rules 2/3
++TEST_F(KeyringNameMigrationTest, LegacyCopiedWhenProfileHasData) {
++  store.legacy_item = kLegacySecret;
++  AddProfileWithData(files);
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kLegacySecret, r.secret);
++  EXPECT_EQ(Outcome::kMigrated, r.outcome);
++  EXPECT_EQ(Marker::kMigrated, r.marker);
++  EXPECT_EQ(FakeCheck(kLegacySecret), r.marker_check);
++  ASSERT_EQ(1u, store.writes.size());
++  EXPECT_EQ(kLegacySecret, *store.new_item);
++  EXPECT_EQ(kLegacySecret, *store.legacy_item);
++  EXPECT_EQ(3, store.new_reads);
++}
++
++TEST_F(KeyringNameMigrationTest, FreshProfileNeverCopiesBraveKey) {
++  store.legacy_item = kLegacySecret;
++  AddFreshProfile(files);
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_NE(kLegacySecret, r.secret);
++  EXPECT_EQ(Outcome::kCreated, r.outcome);
++  EXPECT_EQ(Marker::kCreated, r.marker);
++  EXPECT_EQ(0, store.legacy_reads);
++  EXPECT_EQ(kLegacySecret, *store.legacy_item);
++}
++
++TEST_F(KeyringNameMigrationTest, EmptyFolderIsFresh) {
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_EQ(0, store.legacy_reads);
++}
++
++// ---- counted starts, time span, backup, notice
++TEST_F(KeyringNameMigrationTest, StuckFirstAndSecondStartsAreCounted) {
++  AddProfileWithData(files);
++  Result one = Resolve(store, files);
++  EXPECT_EQ(Failure::kExistingDataNoKey, one.failure);
++  EXPECT_EQ(1, one.new_counter.count);
++  EXPECT_EQ(kNow, one.new_counter.first);
++  Result two = Resolve(store, files, NoMarker(), Counter(1, kNow - 2 * kDay));
++  EXPECT_EQ(2, two.new_counter.count);
++  EXPECT_EQ(kNow - 2 * kDay, two.new_counter.first);
++  EXPECT_EQ(kNow, two.new_counter.last);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++TEST_F(KeyringNameMigrationTest, ThirdStartWithinADayDoesNotRecover) {
++  AddProfileWithData(files);
++  Result r = Resolve(store, files, NoMarker(), Counter(2, kNow - 3600));
++  EXPECT_EQ(Step::kFailed, r.step);
++  EXPECT_EQ(3, r.new_counter.count);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_FALSE(files.HasBackupFolder());
++  // Many quick starts later still none.
++  Result many = Resolve(store, files, NoMarker(), Counter(50, kNow - 60));
++  EXPECT_EQ(Step::kFailed, many.step);
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++TEST_F(KeyringNameMigrationTest, FutureFirstRestartsTheRun) {
++  AddProfileWithData(files);
++  FailureCounter future = Counter(5, kNow + kDay);
++  future.backup = "/u/KeyringBackup-old";
++  Result r = Resolve(store, files, NoMarker(), future);
++  EXPECT_EQ(1, r.new_counter.count);
++  EXPECT_EQ(kNow, r.new_counter.first);
++  EXPECT_TRUE(r.new_counter.backup.empty());  // a new run forgets old backups
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++TEST_F(KeyringNameMigrationTest, StuckThirdStartBacksUpThenMakesKey) {
++  AddProfileWithData(files);
++  const auto originals = files.files;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_EQ(Marker::kRecovered, r.marker);
++  EXPECT_TRUE(r.notice);
++  EXPECT_EQ(CounterAction::kReset, r.counter);
++  EXPECT_EQ("/u/KeyringBackup-20261208T120000Z", r.backup_folder);
++  for (const char* rel : {"Default/Cookies", "Default/Login Data",
++                          "ClearPathIndexApproval.key"}) {
++    EXPECT_EQ(originals.at(std::string("/u/") + rel),
++              files.files.at(r.backup_folder + "/" + rel))
++        << rel;
++  }
++  EXPECT_TRUE(files.files.count(r.backup_folder + "/README.txt"));
++  for (const auto& [path, content] : originals) {
++    EXPECT_EQ(content, files.files.at(path)) << path;
++  }
++  const size_t last_copy = IndexOf(events, "copy ", true);
++  const size_t readme = IndexOf(events, "write /u/KeyringBackup", true);
++  const size_t write_key = IndexOf(events, "write-new", false);
++  ASSERT_LT(write_key, events.size());
++  EXPECT_LT(last_copy, write_key);
++  EXPECT_LT(readme, write_key);
++}
++
++TEST_F(KeyringNameMigrationTest, BackupFailureRemovesItsFolderNoKey) {
++  for (int kind = 0; kind < 3; ++kind) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    f.copy_fails = kind == 0;
++    f.corrupt_copy = kind == 1;
++    f.readme_fails = kind == 2;
++    const auto originals = f.files;
++    Result r = Resolve(s, f, NoMarker(), ReadyCounter());
++    EXPECT_EQ(Failure::kBackupFailed, r.failure) << kind;
++    EXPECT_TRUE(r.temporary);
++    EXPECT_TRUE(s.writes.empty()) << kind;
++    EXPECT_FALSE(f.HasBackupFolder()) << kind;  // its own partial folder gone
++    EXPECT_LT(IndexOf(ev, "rmtree /u/KeyringBackup-", false), ev.size());
++    for (const auto& [path, content] : originals) {
++      EXPECT_EQ(content, f.files.at(path)) << path;
++    }
++    EXPECT_EQ(3, r.new_counter.count);
++    EXPECT_FALSE(r.notice);
++  }
++}
++
++TEST_F(KeyringNameMigrationTest, BackupNeverReusesAFolder) {
++  AddProfileWithData(files);
++  files.dirs.insert("/u/KeyringBackup-20261208T120000Z");
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ("/u/KeyringBackup-20261208T120000Z-2", r.backup_folder);
++}
++
++TEST_F(KeyringNameMigrationTest, NoticeOnlyOnce) {
++  AddProfileWithData(files);
++  Result first = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_TRUE(first.notice);
++  Result second = Resolve(
++      store, files,
++      ParseMarker(true, MarkerContents("item", "recovered", first.marker_check)));
++  EXPECT_EQ(Outcome::kFoundNew, second.outcome);
++  EXPECT_FALSE(second.notice);
++}
++
++TEST_F(KeyringNameMigrationTest, CounterResetOnSuccess) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Outcome::kMigrated, r.outcome);
++  EXPECT_EQ(CounterAction::kReset, r.counter);
++  EXPECT_FALSE(r.notice);
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++TEST_F(KeyringNameMigrationTest, LockedLegacyNeverCounted) {
++  AddProfileWithData(files);
++  store.legacy_read_locked = true;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Failure::kLegacyLocked, r.failure);
++  EXPECT_TRUE(r.temporary);
++  EXPECT_EQ(CounterAction::kKeep, r.counter);
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++TEST_F(KeyringNameMigrationTest, LegacyErrorCountedAndRecovers) {
++  AddProfileWithData(files);
++  store.legacy_read_error = true;
++  Result one = Resolve(store, files);
++  EXPECT_EQ(Failure::kLegacyUnreadable, one.failure);
++  EXPECT_TRUE(one.temporary);
++  EXPECT_EQ(1, one.new_counter.count);
++  Result three = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Outcome::kRecovered, three.outcome);
++}
++
++TEST_F(KeyringNameMigrationTest, NewItemUnreadableKeepsUpstreamFailure) {
++  for (bool locked : {false, true}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    s.new_read_error = !locked;
++    s.new_read_locked = locked;
++    s.legacy_item = kLegacySecret;
++    Result r = Resolve(s, f, NoMarker(), ReadyCounter());
++    EXPECT_EQ(Failure::kNewItemUnreadable, r.failure);
++    EXPECT_FALSE(r.temporary);
++    EXPECT_EQ(CounterAction::kKeep, r.counter);
++    EXPECT_EQ(0, s.legacy_reads);
++  }
++}
++
++// ---- No empty key ever
++TEST_F(KeyringNameMigrationTest, EmptyFreshSecretNeverWritten) {
++  {
++    Result r = Resolve(store, files, NoMarker(), FailureCounter(), "");
++    EXPECT_EQ(Failure::kNoFreshSecret, r.failure);
++    EXPECT_TRUE(store.writes.empty());
++  }
++  AddProfileWithData(files);
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter(), "");
++  EXPECT_EQ(Step::kFailed, r.step);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++// ---- step guards
++TEST_F(KeyringNameMigrationTest, CallsOutOfOrderFail) {
++  KeyringNameMigration m(NoMarker(), FailureCounter(), kNow, kFreshSecret,
++                         &FakeCheck);
++  EXPECT_EQ(Step::kFailed, m.OnReadLegacy(ItemRead::Found(kLegacySecret)));
++  EXPECT_EQ(Failure::kBadStep, m.failure());
++  EXPECT_TRUE(m.secret().empty());
++  KeyringNameMigration m2(NoMarker(), FailureCounter(), kNow, kFreshSecret,
++                          &FakeCheck);
++  EXPECT_EQ(Step::kReadNew, m2.Start());
++  EXPECT_EQ(Step::kFailed, m2.Start());
++  KeyringNameMigration m3(NoMarker(), FailureCounter(), kNow, kFreshSecret,
++                          &FakeCheck);
++  m3.Start();
++  EXPECT_EQ(Step::kFailed, m3.OnWrite(true));
++  EXPECT_TRUE(m3.secret().empty());
++}
++
++// ---- copy / write / read-back paths
++TEST_F(KeyringNameMigrationTest, CopyWriteFailsUsesLegacyWithoutMarker) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.write_fails = true;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kLegacySecret, r.secret);
++  EXPECT_EQ(Outcome::kMigrationDeferred, r.outcome);
++  EXPECT_EQ(Marker::kNone, r.marker);
++  store.write_fails = false;
++  Result again = Resolve(store, files);
++  EXPECT_EQ(Outcome::kMigrated, again.outcome);
++}
++
++TEST_F(KeyringNameMigrationTest, FreshWriteFailsIsUpstreamFailure) {
++  store.write_fails = true;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(Failure::kWriteFailed, r.failure);
++  EXPECT_FALSE(r.temporary);
++}
++
++TEST_F(KeyringNameMigrationTest, RecoveryWriteFailsIsTemporary) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Failure::kRecoveryWriteFailed, r.failure);
++  EXPECT_TRUE(r.temporary);
++  EXPECT_FALSE(r.notice);
++}
++
++TEST_F(KeyringNameMigrationTest, CopyReadBackMismatchRecordsLegacy) {
++  // The marker records the legacy key the data is under.
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.read_back_other = kOtherSecret;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kLegacySecret, r.secret);
++  EXPECT_EQ(Outcome::kMigrationConflict, r.outcome);
++  EXPECT_EQ(Marker::kMigrated, r.marker);
++  EXPECT_EQ(FakeCheck(kLegacySecret), r.marker_check);
++}
++
++TEST_F(KeyringNameMigrationTest, CopyReadBackFailsNoMarker) {
++  for (bool absent : {false, true}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    s.legacy_item = kLegacySecret;
++    s.read_back_error = !absent;
++    s.read_back_absent = absent;
++    Result r = Resolve(s, f);
++    EXPECT_EQ(kLegacySecret, r.secret);
++    EXPECT_EQ(Outcome::kMigrationDeferred, r.outcome);
++    EXPECT_EQ(Marker::kNone, r.marker);
++  }
++}
++
++TEST_F(KeyringNameMigrationTest, FreshReadBackMismatchUsesStoredSecret) {
++  store.read_back_other = kOtherSecret;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kOtherSecret, r.secret);
++  EXPECT_EQ(Outcome::kCreatedConflict, r.outcome);
++  EXPECT_EQ(Marker::kNone, r.marker);
++}
++
++TEST_F(KeyringNameMigrationTest, FreshReadBackFailsUsesWrittenSecret) {
++  store.read_back_error = true;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_EQ(Outcome::kCreatedUnverified, r.outcome);
++  EXPECT_EQ(Marker::kCreated, r.marker);
++  EXPECT_EQ(FakeCheck(kFreshSecret), r.marker_check);
++}
++
++TEST_F(KeyringNameMigrationTest, RecoveryReadBackMismatchUsesStoredSecret) {
++  AddProfileWithData(files);
++  store.read_back_other = kOtherSecret;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Outcome::kRecoveredConflict, r.outcome);
++  EXPECT_EQ(kOtherSecret, r.secret);
++  EXPECT_EQ(FakeCheck(kOtherSecret), r.marker_check);
++  EXPECT_TRUE(r.notice);
++}
++
++TEST_F(KeyringNameMigrationTest, RecoveryReadBackFailsStillMarks) {
++  AddProfileWithData(files);
++  store.read_back_error = true;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Outcome::kRecoveredUnverified, r.outcome);
++  EXPECT_EQ(kFreshSecret, r.secret);
++  EXPECT_EQ(Marker::kRecovered, r.marker);
++}
++
++TEST_F(KeyringNameMigrationTest, SecondRunIsIdempotent) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  Result first = Resolve(store, files);
++  ASSERT_EQ(Outcome::kMigrated, first.outcome);
++  Result second =
++      Resolve(store, files,
++              ParseMarker(true, MarkerContents("item", "migrated",
++                                               first.marker_check)));
++  EXPECT_EQ(Outcome::kFoundNew, second.outcome);
++  EXPECT_EQ(first.secret, second.secret);
++  EXPECT_EQ(Marker::kNone, second.marker);
++  EXPECT_EQ(1u, store.writes.size());
++  EXPECT_EQ(1, store.legacy_reads);
++}
++
++TEST_F(KeyringNameMigrationTest, RaceOtherProcessCopiedFirst) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.hook_before_new_read = 2;
++  store.hook = [](FakeStore& s) { s.new_item = kLegacySecret; };
++  Result r = Resolve(store, files);
++  EXPECT_EQ(Outcome::kFoundNew, r.outcome);
++  EXPECT_EQ(Marker::kMigrated, r.marker);
++  EXPECT_TRUE(store.writes.empty());
++}
++
++TEST_F(KeyringNameMigrationTest, RaceOtherProcessWroteAnotherSecret) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.hook_before_new_read = 2;
++  store.hook = [](FakeStore& s) { s.new_item = kOtherSecret; };
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kLegacySecret, r.secret);
++  EXPECT_EQ(Outcome::kMigrationConflict, r.outcome);
++  EXPECT_EQ(Marker::kMigrated, r.marker);
++  EXPECT_EQ(FakeCheck(kLegacySecret), r.marker_check);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_EQ(kOtherSecret, *store.new_item);
++}
++
++TEST_F(KeyringNameMigrationTest, RaceFreshFolderAdoptsOtherWriter) {
++  store.hook_before_new_read = 2;
++  store.hook = [](FakeStore& s) { s.new_item = kOtherSecret; };
++  Result r = Resolve(store, files);
++  EXPECT_EQ(kOtherSecret, r.secret);
++  EXPECT_EQ(Outcome::kFoundNew, r.outcome);
++  EXPECT_TRUE(store.writes.empty());
++}
++
++TEST_F(KeyringNameMigrationTest, ReReadErrorBeforeWrite) {
++  {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    s.legacy_item = kLegacySecret;
++    s.new_read_error_at = 2;
++    Result r = Resolve(s, f);
++    EXPECT_EQ(Outcome::kMigrationDeferred, r.outcome);
++    EXPECT_TRUE(s.writes.empty());
++  }
++  {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    s.new_read_error_at = 2;
++    Result r = Resolve(s, f);
++    EXPECT_EQ(Failure::kNewItemRecheckFailed, r.failure);
++    EXPECT_TRUE(s.writes.empty());
++  }
++}
++
++// ---- probe
++TEST_F(KeyringNameMigrationTest, ProbeFindsData) {
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, ""));
++  EXPECT_EQ(ExistingData::kNone, ProbeExistingData(files, kDir));
++  files.Add("/u/ClearPathIndexApproval.key", "v10abc");
++  EXPECT_EQ(ExistingData::kNone, ProbeExistingData(files, kDir));
++  files.Add("/u/ClearPathIndexApproval.key", "v11abc");
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  files.files.erase("/u/ClearPathIndexApproval.key");
++  files.Add("/u/Profile 2/Network/Cookies", "....xv11yy");
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  files.files.erase("/u/Profile 2/Network/Cookies");
++  files.Add("/u/Default/Extension Cookies", "v11");
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++}
++
++TEST_F(KeyringNameMigrationTest, ProbeUnreadableApprovalKeyIsData) {
++  files.Add("/u/ClearPathIndexApproval.key", "v10abc");
++  files.read_fails_path = "/u/ClearPathIndexApproval.key";
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++}
++
++TEST_F(KeyringNameMigrationTest, ProbeIgnoresOtherFolders) {
++  files.Add("/u/Crashpad/Cookies", "v11");
++  files.Add("/u/Default/Preferences", "v11");
++  EXPECT_EQ(ExistingData::kNone, ProbeExistingData(files, kDir));
++}
++
++TEST_F(KeyringNameMigrationTest, ProbeFindsTagAcrossChunks) {
++  std::string big(size_t{1} << 20, 'a');
++  big.replace(big.size() - 2, 2, "v1");
++  big += "1zz";
++  files.Add("/u/Default/Web Data-journal", big);
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  files.files["/u/Default/Web Data-journal"].replace(big.size() - 3, 1, "2");
++  EXPECT_EQ(ExistingData::kNone, ProbeExistingData(files, kDir));
++}
++
++TEST_F(KeyringNameMigrationTest, ProbeUnsureCountsAsData) {
++  files.Add("/u/Default/Cookies", "no tag here");
++  files.read_fails = true;
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  files.read_fails = false;
++  files.list_incomplete = true;
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  files.list_incomplete = false;
++  files.Add("/u/Default/Login Data",
++            std::string(static_cast<size_t>(kMaxScanBytesPerFile) + 1, 'a'));
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++}
++
++// ---- More than kMaxProfiles profiles
++void Add33Profiles(FakeFiles& files) {
++  files.Add("/u/Default/Cookies", "v10 only");
++  for (int i = 1; i <= 32; ++i) {
++    files.Add("/u/Profile " + std::to_string(i) + "/Cookies",
++              "v10 profile " + std::to_string(i));
++  }
++}
++
++TEST_F(KeyringNameMigrationTest, MoreThan32ProfilesIsData) {
++  Add33Profiles(files);
++  EXPECT_EQ(33u, CandidateStoreFiles(files, kDir).profiles);
++  EXPECT_EQ(ExistingData::kPresent, ProbeExistingData(files, kDir));
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files);
++  EXPECT_EQ(Outcome::kMigrated, r.outcome);  // never "fresh"
++}
++
++TEST_F(KeyringNameMigrationTest, BackupCopiesAllProfiles) {
++  Add33Profiles(files);
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Outcome::kRecovered, r.outcome);
++  for (int i = 1; i <= 32; ++i) {
++    const std::string rel = "/Profile " + std::to_string(i) + "/Cookies";
++    EXPECT_EQ(files.files.at("/u" + rel), files.files.at(r.backup_folder + rel))
++        << rel;
++  }
++  EXPECT_TRUE(files.files.count(r.backup_folder + "/Default/Cookies"));
++}
++
++TEST_F(KeyringNameMigrationTest, IncompleteListingBackupFails) {
++  AddProfileWithData(files);
++  files.list_incomplete = true;
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  EXPECT_EQ(Failure::kBackupFailed, r.failure);
++  EXPECT_TRUE(store.writes.empty());
++  EXPECT_FALSE(files.HasBackupFolder());
++}
++
++// ---- more tests
++
++// The marker file after a run (as the provider writes it).
++MarkerInfo MarkerFromResult(const Result& r, const MarkerInfo& previous) {
++  if (r.marker == Marker::kNone) {
++    return previous;  // nothing written: the file stays as it was
++  }
++  return ParseMarker(true,
++                     MarkerContents("item",
++                                    KeyringNameMigration::MarkerSource(r.marker),
++                                    r.marker_check));
++}
++
++// The FIRST migration of an unmarked folder meets another writer's
++// item at the re-read; the NEXT start must still use the legacy key.
++TEST_F(KeyringNameMigrationTest, RvwN3NextStartAfterReReadConflict) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.hook_before_new_read = 2;
++  store.hook = [](FakeStore& s) { s.new_item = kOtherSecret; };
++  Result one = Resolve(store, files);
++  ASSERT_EQ(Outcome::kMigrationConflict, one.outcome);
++  ASSERT_EQ(kLegacySecret, one.secret);
++  store.hook = nullptr;
++  Result two = Resolve(store, files, MarkerFromResult(one, NoMarker()));
++  EXPECT_EQ(kLegacySecret, two.secret);
++  EXPECT_EQ(Outcome::kMigrationConflict, two.outcome);
++  EXPECT_EQ(kOtherSecret, *store.new_item);  // never overwritten
++}
++
++// Same, seen at the read-back after this run's own write.
++TEST_F(KeyringNameMigrationTest, RvwN3NextStartAfterReadBackConflict) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  store.read_back_other = kOtherSecret;
++  Result one = Resolve(store, files);
++  ASSERT_EQ(Outcome::kMigrationConflict, one.outcome);
++  ASSERT_EQ(kLegacySecret, one.secret);
++  Result two = Resolve(store, files, MarkerFromResult(one, NoMarker()));
++  EXPECT_EQ(kLegacySecret, two.secret);
++}
++
++// A fresh key not read back still marks the folder as ClearPath's
++// own: at the next start Brave's key is never copied in.
++TEST_F(KeyringNameMigrationTest, RvwCreatedUnverifiedNeverCopiesBrave) {
++  store.legacy_item = kLegacySecret;
++  store.read_back_absent = true;
++  Result one = Resolve(store, files);
++  ASSERT_EQ(Outcome::kCreatedUnverified, one.outcome);
++  AddProfileWithData(files);
++  store.new_item.reset();
++  store.writes.clear();
++  store.read_back_absent = false;
++  const int legacy_before = store.legacy_reads;
++  Result two = Resolve(store, files, MarkerFromResult(one, NoMarker()));
++  EXPECT_EQ(legacy_before, store.legacy_reads);
++  EXPECT_NE(kLegacySecret, two.secret);
++}
++
++// While the recovery key cannot be written, later counted starts reuse
++// the first verified backup (the counter keeps backup=) instead of piling up
++// full copies; it is used when the write finally works.
++TEST_F(KeyringNameMigrationTest, RvwRecoveryWriteFailureReusesBackup) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  FailureCounter counter = ReadyCounter();
++  std::string first_folder;
++  for (int start = 0; start < 3; ++start) {
++    Result r = Resolve(store, files, NoMarker(), counter);
++    ASSERT_EQ(Failure::kRecoveryWriteFailed, r.failure) << start;
++    ASSERT_EQ(CounterAction::kWrite, r.counter);
++    ASSERT_FALSE(r.new_counter.backup.empty());
++    if (start == 0) {
++      first_folder = r.new_counter.backup;
++    }
++    EXPECT_EQ(first_folder, r.new_counter.backup) << start;
++    counter = ParseFailureCounter(FailureCounterContents(r.new_counter));
++  }
++  int folders = 0;
++  for (const std::string& d : files.dirs) {
++    if (d.rfind("/u/KeyringBackup-", 0) == 0 &&
++        d.find('/', 3) == std::string::npos) {
++      ++folders;
++    }
++  }
++  EXPECT_EQ(1, folders);
++  store.write_fails = false;
++  Result ok = Resolve(store, files, NoMarker(), counter);
++  EXPECT_EQ(Outcome::kRecovered, ok.outcome);
++  EXPECT_EQ(first_folder, ok.backup_folder);
++  EXPECT_EQ(CounterAction::kReset, ok.counter);
++}
++
++TEST_F(KeyringNameMigrationTest, PreviousBackupGoneOrForeignIsNotReused) {
++  AddProfileWithData(files);
++  // Named, but no longer there (deleted by the person): a new backup.
++  FailureCounter c = ReadyCounter();
++  c.backup = "/u/KeyringBackup-20200101T000000Z";
++  Result r = Resolve(store, files, NoMarker(), c);
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_EQ("/u/KeyringBackup-20261208T120000Z", r.backup_folder);
++  // Not a backup folder of this user-data folder: never reused.
++  for (const char* bad : {"/u/Default", "/elsewhere/KeyringBackup-x",
++                          "/u/KeyringBackup-x/../../etc"}) {
++    EXPECT_FALSE(IsOwnBackupFolder("/u", bad)) << bad;
++  }
++}
++
++TEST_F(KeyringNameMigrationTest, OwnBackupFolderGuard) {
++  EXPECT_TRUE(IsOwnBackupFolder("/u", "/u/KeyringBackup-20261208T120000Z"));
++  EXPECT_TRUE(IsOwnBackupFolder("/u/", "/u/KeyringBackup-x-2"));
++  EXPECT_FALSE(IsOwnBackupFolder("/u", "/u/KeyringBackup-"));
++  EXPECT_FALSE(IsOwnBackupFolder("/u", "/u/KeyringBackup-x/Default"));
++  EXPECT_FALSE(IsOwnBackupFolder("/u", "/u/KeyringBackup-.."));
++  EXPECT_FALSE(IsOwnBackupFolder("/u", "/u"));
++  EXPECT_FALSE(IsOwnBackupFolder("/u", "/u/Default"));
++  EXPECT_FALSE(IsOwnBackupFolder("", "/KeyringBackup-x"));
++}
++
++// Provider-level classification, in the pure class.
++TEST_F(KeyringNameMigrationTest, ReadErrorClassification) {
++  using R = ItemRead::Result;
++  EXPECT_EQ(R::kLocked,
++            ClassifyReadErrorName("org.freedesktop.Secret.Error.IsLocked").result);
++  EXPECT_EQ(R::kLocked,
++            ClassifyReadErrorName("org.freedesktop.Secret.Error.NoSession").result);
++  EXPECT_EQ(R::kLocked,
++            ClassifyReadErrorName("org.freedesktop.DBus.Error.AccessDenied").result);
++  EXPECT_EQ(R::kError,
++            ClassifyReadErrorName("org.freedesktop.DBus.Error.Failed").result);
++  EXPECT_EQ(R::kError,
++            ClassifyReadErrorName("org.freedesktop.DBus.Error.UnknownObject").result);
++  EXPECT_EQ(R::kError, ClassifyReadErrorName("").result);
++  EXPECT_EQ(R::kAbsent, ClassifyKWalletNoFolder(true, true).result);
++  EXPECT_EQ(R::kLocked, ClassifyKWalletNoFolder(true, false).result);
++  EXPECT_EQ(R::kLocked, ClassifyKWalletNoFolder(false, true).result);
++  EXPECT_EQ(R::kLocked, ClassifyKWalletNoFolder(false, false).result);
++}
++
++// 24 h boundary: 12 h and 23:59:59 no recovery; 24:00:00 recovery.
++TEST_F(KeyringNameMigrationTest, RvwV3SpanBoundary) {
++  for (int64_t span : {int64_t{12 * 3600}, kDay - 1}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    Result r = Resolve(s, f, NoMarker(), Counter(2, kNow - span));
++    EXPECT_EQ(Step::kFailed, r.step) << span;
++    EXPECT_FALSE(f.HasBackupFolder()) << span;
++    EXPECT_TRUE(s.writes.empty()) << span;
++  }
++  Events ev;
++  FakeStore s(&ev);
++  FakeFiles f(&ev);
++  AddProfileWithData(f);
++  Result r = Resolve(s, f, NoMarker(), Counter(2, kNow - kDay));
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_TRUE(f.HasBackupFolder());
++}
++
++// every step method refuses a call out of order and leaves no secret.
++TEST_F(KeyringNameMigrationTest, RvwV3EveryStepGuarded) {
++  for (int which = 0; which < 6; ++which) {
++    KeyringNameMigration m(NoMarker(), FailureCounter(), kNow, kFreshSecret,
++                           &FakeCheck);
++    m.Start();
++    Step s = Step::kReadNew;
++    switch (which) {
++      case 0: s = m.OnProbe(ExistingData::kNone); break;
++      case 1: s = m.OnReadLegacy(ItemRead::Found(kLegacySecret)); break;
++      case 2: s = m.OnBackup(true, "/u/KeyringBackup-x"); break;
++      case 3: s = m.OnReReadNew(ItemRead::Absent()); break;
++      case 4: s = m.OnWrite(true); break;
++      case 5: s = m.OnReadBack(ItemRead::Found(kFreshSecret)); break;
++    }
++    EXPECT_EQ(Step::kFailed, s) << which;
++    EXPECT_EQ(Failure::kBadStep, m.failure()) << which;
++    EXPECT_TRUE(m.secret().empty()) << which;
++  }
++  KeyringNameMigration m(NoMarker(), FailureCounter(), kNow, kFreshSecret,
++                         &FakeCheck);
++  m.Start();
++  m.OnReadNew(ItemRead::Absent());
++  m.OnProbe(ExistingData::kNone);
++  m.OnReReadNew(ItemRead::Absent());
++  m.OnWrite(true);
++  ASSERT_EQ(Step::kDone, m.OnReadBack(ItemRead::Found(kFreshSecret)));
++  EXPECT_EQ(Step::kFailed, m.OnReReadNew(ItemRead::Found(kOtherSecret)));
++  EXPECT_NE(kOtherSecret, m.secret());
++}
++
++TEST_F(KeyringNameMigrationTest, RvwV3ThirtyThirdProfileOnlyData) {
++  Add33Profiles(files);
++  files.Add("/u/Profile 9/Login Data", "rows v11\x01");
++  Result r = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_EQ(files.files.at("/u/Profile 9/Login Data"),
++            files.files.at(r.backup_folder + "/Profile 9/Login Data"));
++}
++
++TEST_F(KeyringNameMigrationTest, RvwV3IncompleteListingIsData) {
++  files.list_incomplete = true;
++  store.legacy_item = kLegacySecret;
++  Result r = Resolve(store, files);
++  EXPECT_NE(kFreshSecret, r.secret);
++  EXPECT_EQ(Outcome::kMigrated, r.outcome);
++}
++
++TEST_F(KeyringNameMigrationTest, RvwV3RecoveredMarkerNeverReadsBrave) {
++  AddProfileWithData(files);
++  store.legacy_item = kLegacySecret;
++  for (int i = 0; i < 3; ++i) {
++    Result r = Resolve(store, files, MarkerFor("recovered", kNewSecret),
++                       Counter(i, i ? kNow - 2 * kDay : 0));
++    EXPECT_NE(kLegacySecret, r.secret) << i;
++  }
++  EXPECT_EQ(0, store.legacy_reads);
++}
++
++TEST_F(KeyringNameMigrationTest, RvwV3LockedNewItemNeverCounted) {
++  AddProfileWithData(files);
++  store.new_read_locked = true;
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret),
++                     ReadyCounter());
++  EXPECT_EQ(CounterAction::kKeep, r.counter);
++  EXPECT_FALSE(files.HasBackupFolder());
++  EXPECT_TRUE(store.writes.empty());
++}
++
++// ---- tests for the reuse
++
++// The README is the "verified" mark: a named folder without it is not reused.
++TEST_F(KeyringNameMigrationTest, RvwV4ReuseNeedsReadme) {
++  AddProfileWithData(files);
++  files.dirs.insert("/u/KeyringBackup-20200101T000000Z");  // exists, no README
++  FailureCounter c = ReadyCounter();
++  c.backup = "/u/KeyringBackup-20200101T000000Z";
++  Result r = Resolve(store, files, NoMarker(), c);
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_EQ("/u/KeyringBackup-20261208T120000Z", r.backup_folder);
++  EXPECT_TRUE(
++      files.files.count("/u/KeyringBackup-20261208T120000Z/Default/Cookies"));
++}
++
++// A folder that is not this user-data folder's own backup is never reused,
++// even if it holds a README and identical copies of every store.
++TEST_F(KeyringNameMigrationTest, ForeignFolderWithIdenticalCopiesNotReused) {
++  for (const char* p : {"/other/KeyringBackup-x", "/u/Default/KeyringBackup-x"}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    for (const char* rel : {"Default/Cookies", "Default/Login Data",
++                            "ClearPathIndexApproval.key"}) {
++      f.Add(std::string(p) + "/" + rel, f.files.at(std::string("/u/") + rel));
++    }
++    f.Add(std::string(p) + "/README.txt", "fake");
++    FailureCounter c = ReadyCounter();
++    c.backup = p;
++    Result r = Resolve(s, f, NoMarker(), c);
++    EXPECT_EQ(Outcome::kRecovered, r.outcome) << p;
++    EXPECT_EQ("/u/KeyringBackup-20261208T120000Z", r.backup_folder) << p;
++  }
++}
++
++// Identical copies but no README (a backup that never finished): not reused.
++TEST_F(KeyringNameMigrationTest, ReuseNeedsReadmeEvenWithCopies) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  files.files.erase(one.new_counter.backup + "/README.txt");
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(),
++                       ParseFailureCounter(FailureCounterContents(one.new_counter)));
++  ASSERT_EQ(Outcome::kRecovered, two.outcome);
++  EXPECT_NE(one.new_counter.backup, two.backup_folder);
++}
++
++// A foreign folder with a README (named in a counter file) is never reused.
++TEST_F(KeyringNameMigrationTest, RvwV4ForeignFolderWithReadmeNotReused) {
++  for (const char* p : {"/u/Default/KeyringBackup-x", "/other/KeyringBackup-x",
++                        "/u/KeyringBackup-..x"}) {
++    Events ev;
++    FakeStore s(&ev);
++    FakeFiles f(&ev);
++    AddProfileWithData(f);
++    f.Add(std::string(p) + "/README.txt", "fake");
++    FailureCounter c = ReadyCounter();
++    c.backup = p;
++    Result r = Resolve(s, f, NoMarker(), c);
++    EXPECT_EQ(Outcome::kRecovered, r.outcome) << p;
++    EXPECT_EQ("/u/KeyringBackup-20261208T120000Z", r.backup_folder) << p;
++  }
++}
++
++// a start that handed out a key after the backup, whose counter reset was
++// not written, wrote new v11 data; the next recovery must not reuse the old
++// backup that lacks it.
++TEST_F(KeyringNameMigrationTest, RvwGapV4ReuseAfterUnrecordedSuccess) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  const FailureCounter kept =
++      ParseFailureCounter(FailureCounterContents(one.new_counter));
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(), kept);
++  ASSERT_EQ(Step::kDone, two.step);
++  files.files["/u/Default/Cookies"] += "NEWROW v11\x77\x88";
++  store.new_item.reset();
++  Result three = Resolve(
++      store, files,
++      ParseMarker(true, MarkerContents("item", "recovered", two.marker_check)),
++      kept);
++  ASSERT_EQ(Outcome::kRecovered, three.outcome);
++  EXPECT_NE(kept.backup, three.backup_folder);
++  EXPECT_EQ(files.files.at("/u/Default/Cookies"),
++            files.files.at(three.backup_folder + "/Default/Cookies"));
++}
++
++// copies deleted from a backup that kept its README: a new backup.
++TEST_F(KeyringNameMigrationTest, ReuseNeedsEveryCopy) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  files.files.erase(one.new_counter.backup + "/Default/Login Data");
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(),
++                       ParseFailureCounter(FailureCounterContents(one.new_counter)));
++  ASSERT_EQ(Outcome::kRecovered, two.outcome);
++  EXPECT_NE(one.new_counter.backup, two.backup_folder);
++  EXPECT_EQ(files.files.at("/u/Default/Login Data"),
++            files.files.at(two.backup_folder + "/Default/Login Data"));
++}
++
++// Same size, other bytes (e.g. a rewritten page): a new backup.
++TEST_F(KeyringNameMigrationTest, ReuseComparesBytesNotOnlySize) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  std::string& cookies = files.files["/u/Default/Cookies"];
++  cookies[cookies.size() - 1] ^= 0x01;
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(),
++                       ParseFailureCounter(FailureCounterContents(one.new_counter)));
++  ASSERT_EQ(Outcome::kRecovered, two.outcome);
++  EXPECT_NE(one.new_counter.backup, two.backup_folder);
++  EXPECT_EQ(cookies, files.files.at(two.backup_folder + "/Default/Cookies"));
++}
++
++// An incomplete folder listing never confirms a reuse (nor a new backup).
++TEST_F(KeyringNameMigrationTest, ReuseNeedsCompleteListing) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  files.list_incomplete = true;
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(),
++                       ParseFailureCounter(FailureCounterContents(one.new_counter)));
++  EXPECT_EQ(Failure::kBackupFailed, two.failure);
++  EXPECT_TRUE(store.writes.size() == 1u);  // only the failed write of start 1
++}
++
++// The reuse never copies: an unchanged folder is reused as it is.
++TEST_F(KeyringNameMigrationTest, UnchangedStoresReuseWithoutCopying) {
++  AddProfileWithData(files);
++  store.write_fails = true;
++  Result one = Resolve(store, files, NoMarker(), ReadyCounter());
++  ASSERT_EQ(Failure::kRecoveryWriteFailed, one.failure);
++  const size_t copies_before = std::count_if(
++      events.begin(), events.end(),
++      [](const std::string& e) { return e.rfind("copy ", 0) == 0; });
++  store.write_fails = false;
++  Result two = Resolve(store, files, NoMarker(),
++                       ParseFailureCounter(FailureCounterContents(one.new_counter)));
++  EXPECT_EQ(one.new_counter.backup, two.backup_folder);
++  const size_t copies_after = std::count_if(
++      events.begin(), events.end(),
++      [](const std::string& e) { return e.rfind("copy ", 0) == 0; });
++  EXPECT_EQ(copies_before, copies_after);
++}
++
++// ---- small files
++TEST_F(KeyringNameMigrationTest, SmallFiles) {
++  FailureCounter c = ParseFailureCounter("count=2\nfirst=100\nlast=200\n");
++  EXPECT_EQ(2, c.count);
++  EXPECT_EQ(100, c.first);
++  EXPECT_EQ(200, c.last);
++  EXPECT_EQ(0, ParseFailureCounter("count=x\nfirst=1\n").count);
++  EXPECT_EQ(0, ParseFailureCounter("count=2\n").count);  // no first
++  EXPECT_EQ("count=3\nfirst=1\nlast=2\n",
++            FailureCounterContents(FailureCounter{3, 1, 2, ""}));
++  FailureCounter b = ParseFailureCounter(
++      FailureCounterContents(FailureCounter{3, 1, 2, "/u/KeyringBackup-X"}));
++  EXPECT_EQ("/u/KeyringBackup-X", b.backup);
++  EXPECT_EQ(3, b.count);
++  EXPECT_EQ("/u/KeyringBackup-X",
++            ParseNoticeFolder(NoticeContents("/u/KeyringBackup-X", "T")));
++  MarkerInfo m = ParseMarker(true, MarkerContents("ClearPath Safe Storage",
++                                                  "recovered", "abcd"));
++  EXPECT_EQ("recovered", m.source);
++  EXPECT_EQ("abcd", m.check);
++  EXPECT_FALSE(ParseMarker(false, "source=created").present);
++  EXPECT_EQ(ItemRead::Result::kError, ItemRead::Found("").result);
++}
++
++// ---- The "keyring made its own key anew
++// at this start" comes from the keyring, never from the folder's files.
++TEST_F(KeyringNameMigrationTest, NewSecretOnlyWhenTheKeyringHadNoItem) {
++  for (Outcome outcome :
++       {Outcome::kCreated, Outcome::kCreatedUnverified, Outcome::kRecovered,
++        Outcome::kRecoveredUnverified}) {
++    EXPECT_TRUE(MadeNewKeyringSecret(outcome)) << static_cast<int>(outcome);
++  }
++  for (Outcome outcome :
++       {Outcome::kNone, Outcome::kFoundNew, Outcome::kMigrated,
++        Outcome::kMigrationDeferred, Outcome::kMigrationConflict,
++        Outcome::kCreatedConflict, Outcome::kRecoveredConflict}) {
++    EXPECT_FALSE(MadeNewKeyringSecret(outcome)) << static_cast<int>(outcome);
++  }
++}
++
++// The keyring lost ClearPath's item (a replaced or reset keyring): the
++// recovery writes a new secret - the signal is set.
++TEST_F(KeyringNameMigrationTest, ItemGoneRecoveryIsANewKeyringSecret) {
++  AddProfileWithData(files);
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret),
++                     ReadyCounter());
++  EXPECT_EQ(Outcome::kRecovered, r.outcome);
++  EXPECT_TRUE(MadeNewKeyringSecret(r.outcome));
++}
++
++// Files in the user-data folder only (a marker whose check does not match,
++// a counter ready for a recovery) while the keyring still holds ClearPath's
++// item: the item is kept as the key - the signal is NOT set.
++TEST_F(KeyringNameMigrationTest, ForgedFolderFilesWithItemPresentNoSignal) {
++  AddProfileWithData(files);
++  store.new_item = kNewSecret;
++  Result r = Resolve(store, files, MarkerFor("created", kOtherSecret),
++                     ReadyCounter());
++  EXPECT_EQ(kNewSecret, r.secret);
++  EXPECT_FALSE(MadeNewKeyringSecret(r.outcome));
++  EXPECT_TRUE(store.writes.empty());
++}
++
++// An ordinary start with the item there: no signal.
++TEST_F(KeyringNameMigrationTest, FoundItemIsNoNewKeyringSecret) {
++  store.new_item = kNewSecret;
++  AddProfileWithData(files);
++  Result r = Resolve(store, files, MarkerFor("created", kNewSecret));
++  EXPECT_EQ(Outcome::kFoundNew, r.outcome);
++  EXPECT_FALSE(MadeNewKeyringSecret(r.outcome));
++}
++
++TEST(KeyringOutcomeThisStartTest, NotedOnceReadBack) {
++  ResetKeyringOutcomeForTesting();
++  EXPECT_FALSE(NewKeyringSecretThisStart());
++  NoteKeyringOutcomeThisStart(KeyringNameMigration::Outcome::kFoundNew);
++  EXPECT_FALSE(NewKeyringSecretThisStart());
++  NoteKeyringOutcomeThisStart(KeyringNameMigration::Outcome::kRecovered);
++  EXPECT_TRUE(NewKeyringSecretThisStart());
++  ResetKeyringOutcomeForTesting();
++  EXPECT_FALSE(NewKeyringSecretThisStart());
++}
++
++}  // namespace
++}  // namespace web3_keyring_name

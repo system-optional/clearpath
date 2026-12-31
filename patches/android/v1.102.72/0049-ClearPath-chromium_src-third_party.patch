@@ -1,0 +1,617 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 049/135] ClearPath: chromium_src/third_party
+
+---
+ .../bindings/scripts/bind_gen/task_queue.py   |   8 +
+ .../renderer/core/fetch/fetch_manager.cc      |  16 +
+ .../blink/renderer/core/fetch/request.cc      |  17 +
+ .../core/fetch/web3_isolated_world_mark.h     |  38 ++
+ .../core/xmlhttprequest/xml_http_request.cc   |  15 +
+ .../modules/plugins/dom_plugin_array.cc       |   2 +-
+ .../webgl/webgl_rendering_context_base.cc     |   9 +-
+ .../fetch/url_loader/request_conversion.cc    |  31 ++
+ .../panels/application/ReportingApiView.ts    |  28 --
+ .../panels/settings/SettingsScreen.ts         | 343 +++++++++++++++++-
+ 10 files changed, 472 insertions(+), 35 deletions(-)
+ create mode 100644 chromium_src/third_party/blink/renderer/core/fetch/fetch_manager.cc
+ create mode 100644 chromium_src/third_party/blink/renderer/core/fetch/request.cc
+ create mode 100644 chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h
+ create mode 100644 chromium_src/third_party/blink/renderer/core/xmlhttprequest/xml_http_request.cc
+ create mode 100644 chromium_src/third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.cc
+ delete mode 100644 chromium_src/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts
+
+diff --git a/chromium_src/third_party/blink/renderer/bindings/scripts/bind_gen/task_queue.py b/chromium_src/third_party/blink/renderer/bindings/scripts/bind_gen/task_queue.py
+index 98d03c45c1000ace7c5c7a367f8d4845a91ce606..02b2f9a2540cd07997a34143ecc04d291f67cb22 100644
+--- a/chromium_src/third_party/blink/renderer/bindings/scripts/bind_gen/task_queue.py
++++ b/chromium_src/third_party/blink/renderer/bindings/scripts/bind_gen/task_queue.py
+@@ -4,6 +4,7 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import multiprocessing
++import os
+ import sys
+ 
+ import override_utils
+@@ -18,4 +19,11 @@ def cpu_count(original_function):
+     if sys.platform == 'darwin':
+         return min(result, 4)
+ 
++    # Respect the build's CPU affinity instead of spawning a host-sized pool.
++    if hasattr(os, 'sched_getaffinity'):
++        try:
++            result = min(result, len(os.sched_getaffinity(0)))
++        except OSError:
++            pass
++
+     return result
+diff --git a/chromium_src/third_party/blink/renderer/core/fetch/fetch_manager.cc b/chromium_src/third_party/blink/renderer/core/fetch/fetch_manager.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..6088df1f3dbd7dcc6a3ef72156adabef1a8af930
+--- /dev/null
++++ b/chromium_src/third_party/blink/renderer/core/fetch/fetch_manager.cc
+@@ -0,0 +1,16 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// See web3_isolated_world_mark.h. The only call in fetch_manager.cc is
++// FetchLoaderBase::PerformHTTPFetch, which knows the world that asked.
++#include "brave/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h"
++#include "third_party/blink/renderer/core/fetch/fetch_request_data.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
++
++#define SetIsolatedWorldOrigin(origin) \
++  SetIsolatedWorldOrigin(::blink::web3::MarkIsolatedWorld(world_.Get(), origin))
++
++#include <third_party/blink/renderer/core/fetch/fetch_manager.cc>
++
++#undef SetIsolatedWorldOrigin
+diff --git a/chromium_src/third_party/blink/renderer/core/fetch/request.cc b/chromium_src/third_party/blink/renderer/core/fetch/request.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d901293486f5f0fc64c415fd787fc7eb61b6c01
+--- /dev/null
++++ b/chromium_src/third_party/blink/renderer/core/fetch/request.cc
+@@ -0,0 +1,17 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// See web3_isolated_world_mark.h. The only call in request.cc is made
++// for a script of an isolated world.
++#include "brave/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h"
++#include "third_party/blink/renderer/core/fetch/fetch_request_data.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
++
++#define SetIsolatedWorldOrigin(origin) \
++  SetIsolatedWorldOrigin(              \
++      ::blink::web3::MarkIsolatedWorld(&script_state->World(), origin))
++
++#include <third_party/blink/renderer/core/fetch/request.cc>
++
++#undef SetIsolatedWorldOrigin
+diff --git a/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h b/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4d6f2f14c25fe13fd12724e717ae81f967a974b
+--- /dev/null
++++ b/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h
+@@ -0,0 +1,38 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_CHROMIUM_SRC_THIRD_PARTY_BLINK_RENDERER_CORE_FETCH_WEB3_ISOLATED_WORLD_MARK_H_
++#define BRAVE_CHROMIUM_SRC_THIRD_PARTY_BLINK_RENDERER_CORE_FETCH_WEB3_ISOLATED_WORLD_MARK_H_
++
++#include "base/logging.h"
++#include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
++#include "third_party/blink/renderer/platform/wtf/ref_counted.h"
++
++// A fetch() or XMLHttpRequest made by a script in
++// an isolated world (an extension's content script) carries an isolated-world
++// origin to the browser, so the browser can list it apart from the page's own
++// requests. The engine gives MV3 content-script worlds no security origin;
++// such a request then carries a NEW OPAQUE origin: it says "from an isolated
++// world" and nothing else. An opaque origin grants nothing: it can read no
++// content (cors checks treat it like none), and the network service ignores
++// the field for ordinary pages (ignore_isolated_world_origin).
++namespace blink::web3 {
++
++inline scoped_refptr<const SecurityOrigin> MarkIsolatedWorld(
++    const DOMWrapperWorld* world,
++    scoped_refptr<const SecurityOrigin> origin) {
++  VLOG(1) << "WEB3 ISOLATED WORLD mark: world "
++          << (world ? (world->IsIsolatedWorld() ? "isolated" : "main/other")
++                    : "none")
++          << " origin " << (origin ? "set" : "none");
++  if (origin || !world || !world->IsIsolatedWorld()) {
++    return origin;
++  }
++  return SecurityOrigin::CreateUniqueOpaque();
++}
++
++}  // namespace blink::web3
++
++#endif  // BRAVE_CHROMIUM_SRC_THIRD_PARTY_BLINK_RENDERER_CORE_FETCH_WEB3_ISOLATED_WORLD_MARK_H_
+diff --git a/chromium_src/third_party/blink/renderer/core/xmlhttprequest/xml_http_request.cc b/chromium_src/third_party/blink/renderer/core/xmlhttprequest/xml_http_request.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..908e8d4ff2dd03d531f6009384c1b3fdca41e802
+--- /dev/null
++++ b/chromium_src/third_party/blink/renderer/core/xmlhttprequest/xml_http_request.cc
+@@ -0,0 +1,15 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// See web3_isolated_world_mark.h.
++#include "brave/chromium_src/third_party/blink/renderer/core/fetch/web3_isolated_world_mark.h"
++#include "third_party/blink/renderer/core/fetch/fetch_request_data.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
++
++#define SetIsolatedWorldOrigin(origin) \
++  SetIsolatedWorldOrigin(::blink::web3::MarkIsolatedWorld(world_.Get(), origin))
++
++#include <third_party/blink/renderer/core/xmlhttprequest/xml_http_request.cc>
++
++#undef SetIsolatedWorldOrigin
+diff --git a/chromium_src/third_party/blink/renderer/modules/plugins/dom_plugin_array.cc b/chromium_src/third_party/blink/renderer/modules/plugins/dom_plugin_array.cc
+index 05b543f8b51793e18a15e72d35f92090ddba49cb..62ffd4573c813947e51200e15d4f14c3cdb8710b 100644
+--- a/chromium_src/third_party/blink/renderer/modules/plugins/dom_plugin_array.cc
++++ b/chromium_src/third_party/blink/renderer/modules/plugins/dom_plugin_array.cc
+@@ -38,7 +38,7 @@ namespace brave {
+ using brave_shields::FarblingPRNG;
+ 
+ String PluginReplacementName(FarblingPRNG* prng) {
+-  std::vector<String> chrome{"Chrome ", "Chromium ",   "Brave ",
++  std::vector<String> chrome{"Chrome ", "Chromium ",
+                              "Web ",    "Browser ",    "OpenSource ",
+                              "Online ", "JavaScript ", ""};
+   std::vector<String> pdf{"PDF ",
+diff --git a/chromium_src/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/chromium_src/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+index 23448ab813f3959a3cbd76a85638508d72bc4247..4e419a5ee260f6c5aea268c44e2b4e339bcfc42d 100644
+--- a/chromium_src/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/chromium_src/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -59,7 +59,14 @@ blink::ScriptValue GetWebGLDebugInfoValue(
+     case BraveFarblingLevel::BALANCED:
+       return base::FeatureList::IsEnabled(
+                  blink::features::kWebGLBalancedFingerprintingProtection)
+-                 ? blink::WebGLAny(script_state, blink::String("Brave"))
++                 // ClearPath: the masked value is the generic WebKit
++                 // string Chromium returns for VENDOR / RENDERER, not a
++                 // browser name.
++                 ? blink::WebGLAny(
++                       script_state,
++                       blink::String(type == WebGLDebugRendererInfoType::VENDOR
++                                         ? "WebKit"
++                                         : "WebKit WebGL"))
+                  : original_script_value;
+     case BraveFarblingLevel::MAXIMUM:
+       return blink::WebGLAny(
+diff --git a/chromium_src/third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.cc b/chromium_src/third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..934e2ed777e3243cbc1e09407210c3e05c29feb7
+--- /dev/null
++++ b/chromium_src/third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.cc
+@@ -0,0 +1,31 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// A request made by a script of an isolated world
++// (an extension's content script; marked in core/fetch and xmlhttprequest)
++// carries the CORS-exempt header web3_privacy::kIsolatedWorldMarkerHeader to
++// the browser. The isolated-world origin itself is removed by the network
++// service's CORS layer before ClearPath's loader sees the request; the header
++// survives it, and ClearPath's loader removes it before anything is sent.
++#include "third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.h"
++
++#define PopulateResourceRequest PopulateResourceRequest_ChromiumImpl
++
++#include <third_party/blink/renderer/platform/loader/fetch/url_loader/request_conversion.cc>
++
++#undef PopulateResourceRequest
++
++namespace blink {
++
++void PopulateResourceRequest(const ResourceRequestHead& src,
++                             ResourceRequestBody src_body,
++                             network::ResourceRequest* dest) {
++  PopulateResourceRequest_ChromiumImpl(src, std::move(src_body), dest);
++  if (src.IsolatedWorldOrigin()) {
++    // Same name as web3_privacy::kIsolatedWorldMarkerHeader.
++    dest->cors_exempt_headers.SetHeader("X-ClearPath-Isolated-World", "1");
++  }
++}
++
++}  // namespace blink
+diff --git a/chromium_src/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts b/chromium_src/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts
+deleted file mode 100644
+index 85939588866e0e620606026f3ac6c2969d69053f..0000000000000000000000000000000000000000
+--- a/chromium_src/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-/* Copyright (c) 2026 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-import * as Root from '../../core/root/root.js'
+-import * as UI from '../../ui/legacy/legacy.js'
+-
+-export function PatchReportingApiView(
+-  ReportingApiView: new (...args: any[]) => UI.Widget.VBox,
+-): any {
+-  return class extends ReportingApiView {
+-    constructor(...args: any[]) {
+-      super(...args)
+-      // Missing when the browser isn't Brave, e.g. when remote debugging.
+-      if (
+-        (Root.Runtime.hostConfig as any).braveReportingApi?.enabled === false
+-      ) {
+-        const infobar = new UI.Infobar.Infobar(
+-          UI.Infobar.Type.INFO,
+-          'Brave disables the Reporting API, so reports are not sent. '
+-            + 'To enable it, visit brave://flags/#brave-reporting-api',
+-        )
+-        this.element.prepend(infobar.element)
+-      }
+-    }
+-  }
+-}
+diff --git a/chromium_src/third_party/devtools-frontend/src/front_end/panels/settings/SettingsScreen.ts b/chromium_src/third_party/devtools-frontend/src/front_end/panels/settings/SettingsScreen.ts
+index 1f67efe783ec0e550413491130046f93944a389d..4d8d0536f6054d8e354f3de412bf55eaf6360cf2 100644
+--- a/chromium_src/third_party/devtools-frontend/src/front_end/panels/settings/SettingsScreen.ts
++++ b/chromium_src/third_party/devtools-frontend/src/front_end/panels/settings/SettingsScreen.ts
+@@ -3,12 +3,345 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+-// @brave/leo brave-icon-release-color.svg, inlined because devtools:// can't
+-// load chrome://resources.
+-const BRAVE_LOGO_SVG =
+-  '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><path fill="url(#a)" fill-rule="evenodd" d="m19.904 6.788.468-1.15s-.596-.637-1.32-1.36-2.258-.299-2.258-.299L15.047 2H8.913L7.166 3.98s-1.534-.426-2.258.297a62 62 0 0 0-1.32 1.362l.468 1.149L3.46 8.49s1.754 6.636 1.96 7.447c.404 1.596.68 2.213 1.831 3.021 1.15.809 3.238 2.213 3.579 2.426.34.212.767.575 1.15.575s.81-.363 1.15-.575c.34-.213 2.428-1.617 3.579-2.426 1.15-.808 1.427-1.425 1.832-3.021.205-.81 1.96-7.447 1.96-7.447z" clip-rule="evenodd"/><path fill="#fff" d="M14.153 5.596c.255 0 2.15-.361 2.15-.361s2.247 2.712 2.247 3.292c0 .48-.193.667-.42.888q-.072.068-.146.146l-1.685 1.787-.055.056c-.168.17-.415.418-.24.83q.016.043.035.085c.192.447.428 1 .127 1.56-.32.595-.869.992-1.22.927-.351-.066-1.177-.497-1.48-.694-.304-.197-1.266-.989-1.266-1.292 0-.253.692-.674 1.028-.878.067-.04.12-.073.15-.094l.164-.103c.307-.19.861-.534.875-.687.017-.188.01-.243-.237-.707a10 10 0 0 0-.177-.314c-.236-.405-.5-.858-.441-1.183.066-.366.64-.576 1.128-.754l.177-.066.507-.19c.486-.182 1.026-.384 1.115-.425.124-.057.092-.11-.282-.146l-.18-.019c-.463-.049-1.316-.14-1.73-.024l-.27.073c-.465.126-1.036.28-1.09.37l-.028.041c-.053.075-.087.123-.03.44l.098.509c.128.67.329 1.718.354 1.953l.011.095c.033.263.054.437-.251.507l-.08.018c-.344.08-.849.195-1.031.195-.183 0-.688-.116-1.032-.195l-.08-.018c-.304-.07-.283-.244-.25-.507l.01-.095c.026-.235.227-1.285.356-1.956l.096-.506c.058-.317.024-.365-.029-.44l-.028-.041c-.054-.09-.625-.244-1.09-.37l-.27-.073c-.414-.115-1.267-.025-1.73.024l-.18.019c-.374.035-.406.09-.283.146.09.041.63.243 1.115.425l.508.19.177.066c.487.178 1.062.388 1.128.754.058.325-.205.778-.44 1.183q-.098.165-.179.314c-.247.464-.253.52-.236.707.014.152.567.496.874.687.072.044.13.08.165.104.03.02.083.052.15.093.336.204 1.028.625 1.028.878 0 .303-.962 1.095-1.266 1.292-.303.197-1.129.628-1.48.694-.352.066-.9-.332-1.22-.927-.301-.56-.065-1.112.127-1.56l.036-.084c.174-.413-.073-.662-.242-.83l-.054-.057-1.685-1.787q-.074-.077-.146-.146c-.228-.22-.42-.408-.42-.888 0-.58 2.246-3.292 2.246-3.292s1.896.361 2.151.361c.204 0 .598-.135 1.009-.276l.312-.107c.511-.17.852-.171.852-.171s.34.001.852.171q.155.052.312.107c.41.14.805.276 1.009.276"/><path fill="#fff" d="M13.827 15.192c.4.206.685.352.793.42.139.086.054.25-.073.34-.126.09-1.829 1.406-1.994 1.552q-.032.027-.067.06c-.16.143-.362.326-.506.326s-.347-.183-.507-.327l-.066-.06a103 103 0 0 0-1.995-1.551c-.126-.09-.211-.254-.072-.34.108-.068.392-.214.793-.42l.382-.197c.6-.31 1.348-.574 1.465-.574s.865.264 1.465.574z"/><defs><linearGradient id="a" x1="3.46" x2="20.5" y1="22.1" y2="22.1" gradientUnits="userSpaceOnUse"><stop stop-color="#ff5601"/><stop offset=".5" stop-color="#ff4000"/><stop offset="1" stop-color="#ff1f01"/></linearGradient></defs></svg>'
++// ClearPath's own mark (browser/web3/web3_brand_mark_svg.inc), inlined because
++// devtools:// can't load chrome://resources.
++const CLEARPATH_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="192.78 213.53 873.44 873.44" color-interpolation="sRGB">
++  <title>ClearPath stylized 3 — Fresca colors</title>
++  <defs>
++    <clipPath id="silhouette" clipPathUnits="userSpaceOnUse">
++      <path id="clearpath-outline" d="M 425.73 295.20
++      L 1041.22 295.06
++      C 1014.60 349.07  980.07 401.08  938.68 445.86
++      C 897.30 490.64  849.06 528.20  795.52 558.35
++      C 841.76 564.35  893.75 575.98  931.49 606.73
++      C 969.23 637.49  992.73 687.38  990.87 735.22
++      C 989.02 783.05  961.81 828.84  924.09 859.71
++      C 886.37 890.57  838.14 906.52  790.16 916.91
++      C 742.18 927.31  694.46 932.15  645.93 934.61
++      C 597.40 937.07  548.08 937.15  499.20 939.28
++      C 450.33 941.42  401.90 945.60  354.03 954.80
++      C 306.16 964.01  258.83 978.25  217.79 1005.32
++      C 239.22 978.03  262.25 953.54  289.18 932.24
++      C 316.12 910.94  346.95 892.83  377.43 878.55
++      C 407.91 864.27  438.05 853.82  471.75 844.04
++      C 505.46 834.25  542.73 825.13  574.28 818.19
++      C 605.83 811.26  631.67 806.50  667.92 796.55
++      C 704.17 786.60  750.84 771.45  770.60 748.04
++      C 790.37 724.63  783.22 692.96  756.91 672.47
++      C 730.61 651.99  685.14 642.68  649.42 638.37
++      C 613.69 634.06  587.71 634.75  553.60 637.91
++      C 519.49 641.07  477.26 646.69  449.93 655.42
++      C 502.99 610.53  558.24 567.84  614.65 527.06
++      C 671.07 486.28  728.65 447.41  788.22 411.35
++      L 325.98 411.04
++      L 425.73 295.20
++      Z"/>
++    </clipPath>
++    <radialGradient id="upper-violet" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(1113.08432 -177.1732 79.56911 499.89006 1152.2925 259.85246)">
++      <stop offset="0" stop-color="#6b28ff" stop-opacity="1"/>
++      <stop offset="0.03571" stop-color="#6b28ff" stop-opacity="0.9928"/>
++      <stop offset="0.05357" stop-color="#6b28ff" stop-opacity="0.98307"/>
++      <stop offset="0.07143" stop-color="#6b28ff" stop-opacity="0.96904"/>
++      <stop offset="0.08929" stop-color="#6b28ff" stop-opacity="0.95076"/>
++      <stop offset="0.10714" stop-color="#6b28ff" stop-opacity="0.92836"/>
++      <stop offset="0.14286" stop-color="#6b28ff" stop-opacity="0.87209"/>
++      <stop offset="0.17566" stop-color="#6b28ff" stop-opacity="0.8088"/>
++      <stop offset="0.20845" stop-color="#6b28ff" stop-opacity="0.73702"/>
++      <stop offset="0.32559" stop-color="#6b28ff" stop-opacity="0.45567"/>
++      <stop offset="0.37245" stop-color="#6b28ff" stop-opacity="0.35153"/>
++      <stop offset="0.40434" stop-color="#6b28ff" stop-opacity="0.28807"/>
++      <stop offset="0.43622" stop-color="#6b28ff" stop-opacity="0.23176"/>
++      <stop offset="0.46811" stop-color="#6b28ff" stop-opacity="0.18303"/>
++      <stop offset="0.5" stop-color="#6b28ff" stop-opacity="0.14185"/>
++      <stop offset="0.53827" stop-color="#6b28ff" stop-opacity="0.1019"/>
++      <stop offset="0.57653" stop-color="#6b28ff" stop-opacity="0.07122"/>
++      <stop offset="0.62755" stop-color="#6b28ff" stop-opacity="0.04231"/>
++      <stop offset="0.67857" stop-color="#6b28ff" stop-opacity="0.02391"/>
++      <stop offset="0.72777" stop-color="#6b28ff" stop-opacity="0.01315"/>
++      <stop offset="0.79337" stop-color="#6b28ff" stop-opacity="0.00551"/>
++      <stop offset="1" stop-color="#6b28ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="lower-blue" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(446.78395 -413.73743 264.76329 285.91077 756.56588 1098.7652)">
++      <stop offset="0" stop-color="#7df1ff" stop-opacity="1"/>
++      <stop offset="0.21866" stop-color="#7df1ff" stop-opacity="0.99833"/>
++      <stop offset="0.30612" stop-color="#7df1ff" stop-opacity="0.98903"/>
++      <stop offset="0.34111" stop-color="#7df1ff" stop-opacity="0.97996"/>
++      <stop offset="0.37609" stop-color="#7df1ff" stop-opacity="0.96558"/>
++      <stop offset="0.40233" stop-color="#7df1ff" stop-opacity="0.95013"/>
++      <stop offset="0.42857" stop-color="#7df1ff" stop-opacity="0.92965"/>
++      <stop offset="0.46137" stop-color="#7df1ff" stop-opacity="0.8955"/>
++      <stop offset="0.49417" stop-color="#7df1ff" stop-opacity="0.85018"/>
++      <stop offset="0.52697" stop-color="#7df1ff" stop-opacity="0.79227"/>
++      <stop offset="0.55977" stop-color="#7df1ff" stop-opacity="0.7212"/>
++      <stop offset="0.58386" stop-color="#7df1ff" stop-opacity="0.66092"/>
++      <stop offset="0.60796" stop-color="#7df1ff" stop-opacity="0.5947"/>
++      <stop offset="0.69402" stop-color="#7df1ff" stop-opacity="0.3352"/>
++      <stop offset="0.72845" stop-color="#7df1ff" stop-opacity="0.23823"/>
++      <stop offset="0.74531" stop-color="#7df1ff" stop-opacity="0.19568"/>
++      <stop offset="0.76218" stop-color="#7df1ff" stop-opacity="0.15728"/>
++      <stop offset="0.77905" stop-color="#7df1ff" stop-opacity="0.12348"/>
++      <stop offset="0.79592" stop-color="#7df1ff" stop-opacity="0.09451"/>
++      <stop offset="0.81414" stop-color="#7df1ff" stop-opacity="0.06864"/>
++      <stop offset="0.83236" stop-color="#7df1ff" stop-opacity="0.04815"/>
++      <stop offset="0.85058" stop-color="#7df1ff" stop-opacity="0.03253"/>
++      <stop offset="0.8688" stop-color="#7df1ff" stop-opacity="0.0211"/>
++      <stop offset="0.89223" stop-color="#7df1ff" stop-opacity="0.01133"/>
++      <stop offset="0.91566" stop-color="#7df1ff" stop-opacity="0.00561"/>
++      <stop offset="1" stop-color="#7df1ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="slate" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(1057.36038 -319.23515 113.52775 376.02296 578.7175 799.86695)">
++      <stop offset="0" stop-color="#2b6bb3" stop-opacity="1"/>
++      <stop offset="0.07497" stop-color="#2b6bb3" stop-opacity="0.99556"/>
++      <stop offset="0.10308" stop-color="#2b6bb3" stop-opacity="0.98879"/>
++      <stop offset="0.1312" stop-color="#2b6bb3" stop-opacity="0.97749"/>
++      <stop offset="0.15579" stop-color="#2b6bb3" stop-opacity="0.96311"/>
++      <stop offset="0.18039" stop-color="#2b6bb3" stop-opacity="0.944"/>
++      <stop offset="0.20499" stop-color="#2b6bb3" stop-opacity="0.91974"/>
++      <stop offset="0.22959" stop-color="#2b6bb3" stop-opacity="0.8901"/>
++      <stop offset="0.25595" stop-color="#2b6bb3" stop-opacity="0.85229"/>
++      <stop offset="0.2823" stop-color="#2b6bb3" stop-opacity="0.80839"/>
++      <stop offset="0.30866" stop-color="#2b6bb3" stop-opacity="0.75886"/>
++      <stop offset="0.33502" stop-color="#2b6bb3" stop-opacity="0.7044"/>
++      <stop offset="0.37374" stop-color="#2b6bb3" stop-opacity="0.61751"/>
++      <stop offset="0.47056" stop-color="#2b6bb3" stop-opacity="0.3892"/>
++      <stop offset="0.49767" stop-color="#2b6bb3" stop-opacity="0.32921"/>
++      <stop offset="0.52478" stop-color="#2b6bb3" stop-opacity="0.27337"/>
++      <stop offset="0.5543" stop-color="#2b6bb3" stop-opacity="0.21843"/>
++      <stop offset="0.58382" stop-color="#2b6bb3" stop-opacity="0.17037"/>
++      <stop offset="0.61334" stop-color="#2b6bb3" stop-opacity="0.12957"/>
++      <stop offset="0.64286" stop-color="#2b6bb3" stop-opacity="0.09597"/>
++      <stop offset="0.67474" stop-color="#2b6bb3" stop-opacity="0.06727"/>
++      <stop offset="0.70663" stop-color="#2b6bb3" stop-opacity="0.04559"/>
++      <stop offset="0.73852" stop-color="#2b6bb3" stop-opacity="0.02983"/>
++      <stop offset="0.77041" stop-color="#2b6bb3" stop-opacity="0.01882"/>
++      <stop offset="0.85241" stop-color="#2b6bb3" stop-opacity="0.00482"/>
++      <stop offset="1" stop-color="#2b6bb3" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="lower-violet" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(2054.2303 -1590.34983 119.99008 154.98933 -29.80055 1227.27953)">
++      <stop offset="0" stop-color="#6744ff" stop-opacity="1"/>
++      <stop offset="0.04284" stop-color="#6744ff" stop-opacity="0.99874"/>
++      <stop offset="0.07497" stop-color="#6744ff" stop-opacity="0.99398"/>
++      <stop offset="0.10308" stop-color="#6744ff" stop-opacity="0.98538"/>
++      <stop offset="0.1312" stop-color="#6744ff" stop-opacity="0.9715"/>
++      <stop offset="0.15579" stop-color="#6744ff" stop-opacity="0.95431"/>
++      <stop offset="0.18039" stop-color="#6744ff" stop-opacity="0.93194"/>
++      <stop offset="0.20499" stop-color="#6744ff" stop-opacity="0.90411"/>
++      <stop offset="0.22959" stop-color="#6744ff" stop-opacity="0.87073"/>
++      <stop offset="0.27176" stop-color="#6744ff" stop-opacity="0.80101"/>
++      <stop offset="0.31393" stop-color="#6744ff" stop-opacity="0.71733"/>
++      <stop offset="0.35696" stop-color="#6744ff" stop-opacity="0.62131"/>
++      <stop offset="0.46454" stop-color="#6744ff" stop-opacity="0.36986"/>
++      <stop offset="0.49466" stop-color="#6744ff" stop-opacity="0.3055"/>
++      <stop offset="0.52478" stop-color="#6744ff" stop-opacity="0.24682"/>
++      <stop offset="0.5543" stop-color="#6744ff" stop-opacity="0.19581"/>
++      <stop offset="0.58382" stop-color="#6744ff" stop-opacity="0.15177"/>
++      <stop offset="0.61334" stop-color="#6744ff" stop-opacity="0.11481"/>
++      <stop offset="0.64286" stop-color="#6744ff" stop-opacity="0.08469"/>
++      <stop offset="0.67474" stop-color="#6744ff" stop-opacity="0.0592"/>
++      <stop offset="0.70663" stop-color="#6744ff" stop-opacity="0.04008"/>
++      <stop offset="0.73852" stop-color="#6744ff" stop-opacity="0.02626"/>
++      <stop offset="0.77041" stop-color="#6744ff" stop-opacity="0.01663"/>
++      <stop offset="0.85241" stop-color="#6744ff" stop-opacity="0.00435"/>
++      <stop offset="1" stop-color="#6744ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="tail-highlight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(725.42164 -383.29312 135.48024 256.41029 215.94092 981.48814)">
++      <stop offset="0" stop-color="#f5c8ff" stop-opacity="1"/>
++      <stop offset="0.00643" stop-color="#f5c8ff" stop-opacity="0.96757"/>
++      <stop offset="0.03121" stop-color="#f5c8ff" stop-opacity="0.82897"/>
++      <stop offset="0.04498" stop-color="#f5c8ff" stop-opacity="0.75549"/>
++      <stop offset="0.06997" stop-color="#f5c8ff" stop-opacity="0.63391"/>
++      <stop offset="0.08309" stop-color="#f5c8ff" stop-opacity="0.57654"/>
++      <stop offset="0.09621" stop-color="#f5c8ff" stop-opacity="0.52357"/>
++      <stop offset="0.10933" stop-color="#f5c8ff" stop-opacity="0.47484"/>
++      <stop offset="0.12245" stop-color="#f5c8ff" stop-opacity="0.43013"/>
++      <stop offset="0.13994" stop-color="#f5c8ff" stop-opacity="0.37638"/>
++      <stop offset="0.15743" stop-color="#f5c8ff" stop-opacity="0.3288"/>
++      <stop offset="0.17493" stop-color="#f5c8ff" stop-opacity="0.28679"/>
++      <stop offset="0.19242" stop-color="#f5c8ff" stop-opacity="0.24981"/>
++      <stop offset="0.21574" stop-color="#f5c8ff" stop-opacity="0.20741"/>
++      <stop offset="0.23907" stop-color="#f5c8ff" stop-opacity="0.17185"/>
++      <stop offset="0.26239" stop-color="#f5c8ff" stop-opacity="0.14213"/>
++      <stop offset="0.28571" stop-color="#f5c8ff" stop-opacity="0.11735"/>
++      <stop offset="0.32945" stop-color="#f5c8ff" stop-opacity="0.08159"/>
++      <stop offset="0.37318" stop-color="#f5c8ff" stop-opacity="0.05646"/>
++      <stop offset="0.42316" stop-color="#f5c8ff" stop-opacity="0.03687"/>
++      <stop offset="0.4898" stop-color="#f5c8ff" stop-opacity="0.02072"/>
++      <stop offset="0.56789" stop-color="#f5c8ff" stop-opacity="0.01045"/>
++      <stop offset="0.67201" stop-color="#f5c8ff" stop-opacity="0.00413"/>
++      <stop offset="1" stop-color="#f5c8ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="inner-violet" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(360.1312 -81.53457 38.4698 169.91781 610.01854 734.70077)">
++      <stop offset="0" stop-color="#755fff" stop-opacity="1"/>
++      <stop offset="0.21866" stop-color="#755fff" stop-opacity="0.9991"/>
++      <stop offset="0.30612" stop-color="#755fff" stop-opacity="0.99321"/>
++      <stop offset="0.34111" stop-color="#755fff" stop-opacity="0.98701"/>
++      <stop offset="0.37609" stop-color="#755fff" stop-opacity="0.97674"/>
++      <stop offset="0.40233" stop-color="#755fff" stop-opacity="0.96529"/>
++      <stop offset="0.42857" stop-color="#755fff" stop-opacity="0.94963"/>
++      <stop offset="0.46137" stop-color="#755fff" stop-opacity="0.92258"/>
++      <stop offset="0.49417" stop-color="#755fff" stop-opacity="0.88528"/>
++      <stop offset="0.52697" stop-color="#755fff" stop-opacity="0.83574"/>
++      <stop offset="0.55977" stop-color="#755fff" stop-opacity="0.7725"/>
++      <stop offset="0.5929" stop-color="#755fff" stop-opacity="0.69423"/>
++      <stop offset="0.62603" stop-color="#755fff" stop-opacity="0.60269"/>
++      <stop offset="0.65038" stop-color="#755fff" stop-opacity="0.5288"/>
++      <stop offset="0.71123" stop-color="#755fff" stop-opacity="0.33558"/>
++      <stop offset="0.74531" stop-color="#755fff" stop-opacity="0.23517"/>
++      <stop offset="0.77062" stop-color="#755fff" stop-opacity="0.17037"/>
++      <stop offset="0.79592" stop-color="#755fff" stop-opacity="0.1165"/>
++      <stop offset="0.81778" stop-color="#755fff" stop-opacity="0.07958"/>
++      <stop offset="0.83965" stop-color="#755fff" stop-opacity="0.05146"/>
++      <stop offset="0.86152" stop-color="#755fff" stop-opacity="0.03131"/>
++      <stop offset="0.88338" stop-color="#755fff" stop-opacity="0.01781"/>
++      <stop offset="0.92503" stop-color="#755fff" stop-opacity="0.00491"/>
++      <stop offset="1" stop-color="#755fff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="inner-highlight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(240.82031 -55.90601 33.45487 144.10995 655.86104 703.97116)">
++      <stop offset="0" stop-color="#f8c0ff" stop-opacity="1"/>
++      <stop offset="0.11808" stop-color="#f8c0ff" stop-opacity="0.99787"/>
++      <stop offset="0.18367" stop-color="#f8c0ff" stop-opacity="0.98821"/>
++      <stop offset="0.23469" stop-color="#f8c0ff" stop-opacity="0.96978"/>
++      <stop offset="0.2602" stop-color="#f8c0ff" stop-opacity="0.95524"/>
++      <stop offset="0.28571" stop-color="#f8c0ff" stop-opacity="0.93629"/>
++      <stop offset="0.31487" stop-color="#f8c0ff" stop-opacity="0.90849"/>
++      <stop offset="0.34402" stop-color="#f8c0ff" stop-opacity="0.87343"/>
++      <stop offset="0.37318" stop-color="#f8c0ff" stop-opacity="0.83065"/>
++      <stop offset="0.40233" stop-color="#f8c0ff" stop-opacity="0.78003"/>
++      <stop offset="0.43208" stop-color="#f8c0ff" stop-opacity="0.72062"/>
++      <stop offset="0.46183" stop-color="#f8c0ff" stop-opacity="0.65427"/>
++      <stop offset="0.49522" stop-color="#f8c0ff" stop-opacity="0.57338"/>
++      <stop offset="0.5787" stop-color="#f8c0ff" stop-opacity="0.36132"/>
++      <stop offset="0.61058" stop-color="#f8c0ff" stop-opacity="0.28553"/>
++      <stop offset="0.65223" stop-color="#f8c0ff" stop-opacity="0.19807"/>
++      <stop offset="0.67305" stop-color="#f8c0ff" stop-opacity="0.16055"/>
++      <stop offset="0.69388" stop-color="#f8c0ff" stop-opacity="0.12762"/>
++      <stop offset="0.72121" stop-color="#f8c0ff" stop-opacity="0.09148"/>
++      <stop offset="0.74854" stop-color="#f8c0ff" stop-opacity="0.0631"/>
++      <stop offset="0.77587" stop-color="#f8c0ff" stop-opacity="0.04177"/>
++      <stop offset="0.80321" stop-color="#f8c0ff" stop-opacity="0.02646"/>
++      <stop offset="0.83835" stop-color="#f8c0ff" stop-opacity="0.01373"/>
++      <stop offset="0.87349" stop-color="#f8c0ff" stop-opacity="0.00654"/>
++      <stop offset="0.92771" stop-color="#f8c0ff" stop-opacity="0.00174"/>
++      <stop offset="1" stop-color="#f8c0ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="violet-sweep" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(4693.34874 -1915.11255 67.43747 165.26839 -232.52755 966.10055)">
++      <stop offset="0" stop-color="#8927ff" stop-opacity="1"/>
++      <stop offset="0.00904" stop-color="#8927ff" stop-opacity="0.9926"/>
++      <stop offset="0.02108" stop-color="#8927ff" stop-opacity="0.97394"/>
++      <stop offset="0.03514" stop-color="#8927ff" stop-opacity="0.94488"/>
++      <stop offset="0.0492" stop-color="#8927ff" stop-opacity="0.91046"/>
++      <stop offset="0.07681" stop-color="#8927ff" stop-opacity="0.83304"/>
++      <stop offset="0.14912" stop-color="#8927ff" stop-opacity="0.61081"/>
++      <stop offset="0.17805" stop-color="#8927ff" stop-opacity="0.52586"/>
++      <stop offset="0.20382" stop-color="#8927ff" stop-opacity="0.4553"/>
++      <stop offset="0.22959" stop-color="#8927ff" stop-opacity="0.39054"/>
++      <stop offset="0.26148" stop-color="#8927ff" stop-opacity="0.31912"/>
++      <stop offset="0.29337" stop-color="#8927ff" stop-opacity="0.25748"/>
++      <stop offset="0.32526" stop-color="#8927ff" stop-opacity="0.20529"/>
++      <stop offset="0.35714" stop-color="#8927ff" stop-opacity="0.16184"/>
++      <stop offset="0.38174" stop-color="#8927ff" stop-opacity="0.13372"/>
++      <stop offset="0.40634" stop-color="#8927ff" stop-opacity="0.1098"/>
++      <stop offset="0.45554" stop-color="#8927ff" stop-opacity="0.07273"/>
++      <stop offset="0.51177" stop-color="#8927ff" stop-opacity="0.04417"/>
++      <stop offset="0.58673" stop-color="#8927ff" stop-opacity="0.02176"/>
++      <stop offset="0.64999" stop-color="#8927ff" stop-opacity="0.01155"/>
++      <stop offset="0.73433" stop-color="#8927ff" stop-opacity="0.00472"/>
++      <stop offset="1" stop-color="#8927ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="upper-tip" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(200.30171 208.55405 -339.01882 325.60408 1022.16609 292.46189)">
++      <stop offset="0" stop-color="#a249ff" stop-opacity="1"/>
++      <stop offset="0.03571" stop-color="#a249ff" stop-opacity="0.99366"/>
++      <stop offset="0.05357" stop-color="#a249ff" stop-opacity="0.98484"/>
++      <stop offset="0.07143" stop-color="#a249ff" stop-opacity="0.97197"/>
++      <stop offset="0.08929" stop-color="#a249ff" stop-opacity="0.955"/>
++      <stop offset="0.10714" stop-color="#a249ff" stop-opacity="0.93401"/>
++      <stop offset="0.14286" stop-color="#a249ff" stop-opacity="0.88067"/>
++      <stop offset="0.1793" stop-color="#a249ff" stop-opacity="0.81255"/>
++      <stop offset="0.21574" stop-color="#a249ff" stop-opacity="0.73376"/>
++      <stop offset="0.33288" stop-color="#a249ff" stop-opacity="0.45388"/>
++      <stop offset="0.36542" stop-color="#a249ff" stop-opacity="0.38052"/>
++      <stop offset="0.39796" stop-color="#a249ff" stop-opacity="0.31296"/>
++      <stop offset="0.42347" stop-color="#a249ff" stop-opacity="0.26486"/>
++      <stop offset="0.44898" stop-color="#a249ff" stop-opacity="0.22147"/>
++      <stop offset="0.47449" stop-color="#a249ff" stop-opacity="0.18294"/>
++      <stop offset="0.5" stop-color="#a249ff" stop-opacity="0.14927"/>
++      <stop offset="0.53827" stop-color="#a249ff" stop-opacity="0.10748"/>
++      <stop offset="0.57653" stop-color="#a249ff" stop-opacity="0.07524"/>
++      <stop offset="0.62755" stop-color="#a249ff" stop-opacity="0.04473"/>
++      <stop offset="0.67857" stop-color="#a249ff" stop-opacity="0.02526"/>
++      <stop offset="0.72777" stop-color="#a249ff" stop-opacity="0.01386"/>
++      <stop offset="0.79337" stop-color="#a249ff" stop-opacity="0.00577"/>
++      <stop offset="1" stop-color="#a249ff" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="inner-shadow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(951.3795 -658.06705 82.3765 119.0932 482.68007 635.55704)">
++      <stop offset="0" stop-color="#0d1111" stop-opacity="1"/>
++      <stop offset="0.00416" stop-color="#0d1111" stop-opacity="0.9866"/>
++      <stop offset="0.01166" stop-color="#0d1111" stop-opacity="0.95574"/>
++      <stop offset="0.05664" stop-color="#0d1111" stop-opacity="0.74794"/>
++      <stop offset="0.08163" stop-color="#0d1111" stop-opacity="0.63994"/>
++      <stop offset="0.09694" stop-color="#0d1111" stop-opacity="0.57906"/>
++      <stop offset="0.11224" stop-color="#0d1111" stop-opacity="0.52248"/>
++      <stop offset="0.12755" stop-color="#0d1111" stop-opacity="0.47026"/>
++      <stop offset="0.14286" stop-color="#0d1111" stop-opacity="0.4223"/>
++      <stop offset="0.16071" stop-color="#0d1111" stop-opacity="0.37153"/>
++      <stop offset="0.17857" stop-color="#0d1111" stop-opacity="0.32604"/>
++      <stop offset="0.19643" stop-color="#0d1111" stop-opacity="0.28546"/>
++      <stop offset="0.21429" stop-color="#0d1111" stop-opacity="0.24939"/>
++      <stop offset="0.25" stop-color="#0d1111" stop-opacity="0.18923"/>
++      <stop offset="0.28571" stop-color="#0d1111" stop-opacity="0.14258"/>
++      <stop offset="0.32945" stop-color="#0d1111" stop-opacity="0.09995"/>
++      <stop offset="0.37318" stop-color="#0d1111" stop-opacity="0.06949"/>
++      <stop offset="0.42316" stop-color="#0d1111" stop-opacity="0.04544"/>
++      <stop offset="0.4898" stop-color="#0d1111" stop-opacity="0.02544"/>
++      <stop offset="0.56789" stop-color="#0d1111" stop-opacity="0.01266"/>
++      <stop offset="0.67201" stop-color="#0d1111" stop-opacity="0.00486"/>
++      <stop offset="1" stop-color="#0d1111" stop-opacity="0"/>
++    </radialGradient>
++    <radialGradient id="middle-tip" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(1527.8715 -403.99439 43.96846 166.28488 -299.99307 942.15441)">
++      <stop offset="0" stop-color="#6809ff" stop-opacity="1"/>
++      <stop offset="0.19679" stop-color="#6809ff" stop-opacity="0.99862"/>
++      <stop offset="0.27551" stop-color="#6809ff" stop-opacity="0.99162"/>
++      <stop offset="0.31924" stop-color="#6809ff" stop-opacity="0.98161"/>
++      <stop offset="0.36297" stop-color="#6809ff" stop-opacity="0.96371"/>
++      <stop offset="0.39577" stop-color="#6809ff" stop-opacity="0.9429"/>
++      <stop offset="0.42857" stop-color="#6809ff" stop-opacity="0.91381"/>
++      <stop offset="0.45481" stop-color="#6809ff" stop-opacity="0.88339"/>
++      <stop offset="0.48105" stop-color="#6809ff" stop-opacity="0.84575"/>
++      <stop offset="0.50729" stop-color="#6809ff" stop-opacity="0.8003"/>
++      <stop offset="0.53353" stop-color="#6809ff" stop-opacity="0.74677"/>
++      <stop offset="0.5603" stop-color="#6809ff" stop-opacity="0.68404"/>
++      <stop offset="0.58708" stop-color="#6809ff" stop-opacity="0.61396"/>
++      <stop offset="0.6144" stop-color="#6809ff" stop-opacity="0.5365"/>
++      <stop offset="0.6827" stop-color="#6809ff" stop-opacity="0.33411"/>
++      <stop offset="0.72095" stop-color="#6809ff" stop-opacity="0.23021"/>
++      <stop offset="0.73969" stop-color="#6809ff" stop-opacity="0.18533"/>
++      <stop offset="0.75843" stop-color="#6809ff" stop-opacity="0.14546"/>
++      <stop offset="0.77718" stop-color="#6809ff" stop-opacity="0.11106"/>
++      <stop offset="0.79592" stop-color="#6809ff" stop-opacity="0.0823"/>
++      <stop offset="0.81414" stop-color="#6809ff" stop-opacity="0.05961"/>
++      <stop offset="0.83236" stop-color="#6809ff" stop-opacity="0.04177"/>
++      <stop offset="0.8688" stop-color="#6809ff" stop-opacity="0.01838"/>
++      <stop offset="0.91566" stop-color="#6809ff" stop-opacity="0.005"/>
++      <stop offset="1" stop-color="#6809ff" stop-opacity="0"/>
++    </radialGradient>
++  </defs>
++  <g id="clearpath-mark" clip-path="url(#silhouette)">
++    <rect id="graphite" width="1254" height="1254" fill="#161c26"/>
++    <rect width="1254" height="1254" fill="url(#upper-violet)"/>
++    <rect width="1254" height="1254" fill="url(#lower-blue)"/>
++    <rect width="1254" height="1254" fill="url(#slate)"/>
++    <rect width="1254" height="1254" fill="url(#lower-violet)"/>
++    <rect width="1254" height="1254" fill="url(#tail-highlight)"/>
++    <rect width="1254" height="1254" fill="url(#inner-violet)"/>
++    <rect width="1254" height="1254" fill="url(#inner-highlight)"/>
++    <rect width="1254" height="1254" fill="url(#violet-sweep)"/>
++    <rect width="1254" height="1254" fill="url(#upper-tip)"/>
++    <rect width="1254" height="1254" fill="url(#inner-shadow)"/>
++    <rect width="1254" height="1254" fill="url(#middle-tip)"/>
++  </g>
++</svg>`
+ 
+ document.documentElement.style.setProperty(
+   '--image-file-devtools',
+-  `url("data:image/svg+xml,${encodeURIComponent(BRAVE_LOGO_SVG)}")`
++  `url("data:image/svg+xml,${encodeURIComponent(CLEARPATH_LOGO_SVG)}")`
+ )

@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 100/135] ClearPath: components/skus
+
+---
+ components/skus/browser/rs/lib/src/sdk/mod.rs | 18 +++++----
+ components/skus/browser/skus_utils.cc         | 26 +++----------
+ .../skus/browser/skus_utils_unittest.cc       | 39 +++++++------------
+ components/skus/common/skus_utils.h           |  9 ++---
+ .../skus/renderer/skus_utils_unittest.cc      | 20 +++-------
+ 5 files changed, 40 insertions(+), 72 deletions(-)
+
+diff --git a/components/skus/browser/rs/lib/src/sdk/mod.rs b/components/skus/browser/rs/lib/src/sdk/mod.rs
+index 0bd934b0fdb6b374fc0056348a86ec24edb88448..276b3a192a292ee96ec506a79c02b835bc29e55c 100644
+--- a/components/skus/browser/rs/lib/src/sdk/mod.rs
++++ b/components/skus/browser/rs/lib/src/sdk/mod.rs
+@@ -41,18 +41,20 @@ where
+     ) -> Self {
+         let base_url = base_url.unwrap_or(match environment {
+             Environment::Local => "http://localhost:3333",
+-            Environment::Testing => "https://payment.rewards.brave.software",
+-            Environment::Development => "https://payment.rewards.brave.software",
+-            Environment::Staging => "https://payment.rewards.bravesoftware.com",
+-            Environment::Production => "https://payment.rewards.brave.com",
++            // ClearPath: no payment service host is compiled in; the SDK is never
++            // created, and an empty base URL cannot reach any server.
++            Environment::Testing
++            | Environment::Development
++            | Environment::Staging
++            | Environment::Production => "",
+         });
+ 
+         let remote_sdk_url = remote_sdk_url.unwrap_or(match environment {
+             Environment::Local => "http://localhost:8080",
+-            Environment::Testing => "https://account.brave.software/skus",
+-            Environment::Development => "https://account.brave.software/skus",
+-            Environment::Staging => "https://account.bravesoftware.com/skus",
+-            Environment::Production => "https://account.brave.com/skus",
++            Environment::Testing
++            | Environment::Development
++            | Environment::Staging
++            | Environment::Production => "",
+         });
+ 
+         SDK {
+diff --git a/components/skus/browser/skus_utils.cc b/components/skus/browser/skus_utils.cc
+index 6d8ff233bd24d6d1c79a3a94269230c087c71820..1b810e543e5f4366598fda571f592f50b866cb00 100644
+--- a/components/skus/browser/skus_utils.cc
++++ b/components/skus/browser/skus_utils.cc
+@@ -9,11 +9,9 @@
+ 
+ #include "base/check.h"
+ #include "base/notimplemented.h"
+-#include "base/notreached.h"
+ #include "brave/components/skus/browser/pref_names.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+-#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+ 
+ namespace skus {
+ 
+@@ -36,30 +34,18 @@ std::string GetVpnProductPrefix() {
+   return kProductVPN;
+ }
+ 
++// ClearPath: no SKU (purchase) domain of the engine maker is compiled in.
++// GetDomain() gives an empty domain for every product and environment, and no
++// domain maps to an environment (the answer an unknown domain always had).
++// The SKU service itself is never built (browser/skus/skus_service_factory.cc),
++// so nothing asks it for a credential of any domain.
+ std::string GetDomain(const std::string& prefix,
+                       const std::string& environment) {
+   DCHECK(prefix == kProductTalk || prefix == kProductVPN);
+-
+-  if (environment == kEnvProduction) {
+-    return prefix + ".brave.com";
+-  } else if (environment == kEnvStaging) {
+-    return prefix + ".bravesoftware.com";
+-  } else if (environment == kEnvDevelopment) {
+-    return prefix + ".brave.software";
+-  }
+-
+-  NOTREACHED() << "Unsupported environment: " << environment;
++  return std::string();
+ }
+ 
+ std::string GetEnvironmentForDomain(const std::string& domain) {
+-  auto base_domain = net::registry_controlled_domains::GetDomainAndRegistry(
+-      domain, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+-  if (base_domain == "brave.com")
+-    return kEnvProduction;
+-  if (base_domain == "bravesoftware.com")
+-    return kEnvStaging;
+-  if (base_domain == "brave.software")
+-    return kEnvDevelopment;
+   NOTIMPLEMENTED();
+   return "";
+ }
+diff --git a/components/skus/browser/skus_utils_unittest.cc b/components/skus/browser/skus_utils_unittest.cc
+index 8cb0f1cd695f792aa053fbbd037bf9a62aef94ea..ebe815373c24841eb68737383557ea222aeb481b 100644
+--- a/components/skus/browser/skus_utils_unittest.cc
++++ b/components/skus/browser/skus_utils_unittest.cc
+@@ -20,38 +20,27 @@ TEST(SkusUtilsUnittest, GetDefaultEnvironment) {
+ #endif
+ }
+ 
++// ClearPath: no SKU domain of the engine maker is compiled in, so no domain
++// maps to an environment (upstream maps its production, staging and
++// development domains to the three environments).
+ TEST(SkusUtilsUnittest, GetEnvironmentForDomain) {
+-  EXPECT_EQ(GetEnvironmentForDomain("account.brave.com"), kEnvProduction);
+-  EXPECT_EQ(GetEnvironmentForDomain("vpn.brave.com"), kEnvProduction);
+-
+-  EXPECT_EQ(GetEnvironmentForDomain("vpn.bravesoftware.com"), kEnvStaging);
+-  EXPECT_EQ(GetEnvironmentForDomain("account.bravesoftware.com"), kEnvStaging);
+-
+-  EXPECT_EQ(GetEnvironmentForDomain("vpn.brave.software"), kEnvDevelopment);
+-  EXPECT_EQ(GetEnvironmentForDomain("account.brave.software"), kEnvDevelopment);
++  EXPECT_EQ(GetEnvironmentForDomain("account.example.com"), "");
++  EXPECT_EQ(GetEnvironmentForDomain("vpn.example.com"), "");
++  EXPECT_EQ(GetEnvironmentForDomain(""), "");
+ }
+ 
++// ClearPath: every product and environment gives an empty domain.
+ TEST(SkusUtilsUnittest, GetDomain) {
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("vpn", kEnvDevelopment)),
+-            kEnvDevelopment);
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("talk", kEnvDevelopment)),
+-            kEnvDevelopment);
+-
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("vpn", kEnvStaging)),
+-            kEnvStaging);
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("talk", kEnvStaging)),
+-            kEnvStaging);
+-
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("vpn", kEnvProduction)),
+-            kEnvProduction);
+-  EXPECT_EQ(GetEnvironmentForDomain(GetDomain("talk", kEnvProduction)),
+-            kEnvProduction);
++  for (const char* env : {kEnvDevelopment, kEnvStaging, kEnvProduction}) {
++    EXPECT_EQ(GetDomain("vpn", env), "") << env;
++    EXPECT_EQ(GetDomain("talk", env), "") << env;
++  }
+ }
+ 
+ TEST(SkusUtilsUnittest, DomainIsForProduct) {
+-  EXPECT_EQ(DomainIsForProduct("vpn.brave.com", "vpn"), true);
+-  EXPECT_EQ(DomainIsForProduct("leo.brave.com", "vpn"), false);
+-  EXPECT_EQ(DomainIsForProduct("leon.brave.com", "leo"), false);
++  EXPECT_EQ(DomainIsForProduct("vpn.example.com", "vpn"), true);
++  EXPECT_EQ(DomainIsForProduct("leo.example.com", "vpn"), false);
++  EXPECT_EQ(DomainIsForProduct("leon.example.com", "leo"), false);
+ }
+ 
+ TEST(SkusUtilsUnittest, Migrate) {
+diff --git a/components/skus/common/skus_utils.h b/components/skus/common/skus_utils.h
+index 6b624e20658acc4695c6587ec18d7f189ad4ebcc..d5a0cdedcf13a24658c22e770d1b6c88f586f7b0 100644
+--- a/components/skus/common/skus_utils.h
++++ b/components/skus/common/skus_utils.h
+@@ -8,16 +8,15 @@
+ 
+ #include <array>
+ #include <string>
++#include <string_view>
+ 
+ class GURL;
+ 
+ namespace skus {
+ // NOTE: please open a security review when appending to this list.
+-inline constexpr auto kSafeOrigins = std::to_array<std::string_view>({
+-    "https://account.brave.com",
+-    "https://account.bravesoftware.com",
+-    "https://account.brave.software",
+-});
++// ClearPath: empty. Every SKU consumer (VPN, Rewards, Leo, Origin)
++// is compiled out, so no web page is allowed to reach the SKU service.
++inline constexpr std::array<std::string_view, 0> kSafeOrigins = {};
+ 
+ // This version is safe for use outside the renderer. The internal
+ // `IsSameOriginWith` check is different than the version in
+diff --git a/components/skus/renderer/skus_utils_unittest.cc b/components/skus/renderer/skus_utils_unittest.cc
+index fb92439ddee4a8121cc2f482072cf1d848e12e95..078e3327d246a98021e4af5411d40533724b19fd 100644
+--- a/components/skus/renderer/skus_utils_unittest.cc
++++ b/components/skus/renderer/skus_utils_unittest.cc
+@@ -12,25 +12,17 @@
+ 
+ namespace skus {
+ 
++// ClearPath: the list of safe origins is empty, so no origin is safe.
+ TEST(SkusUtilsUnitTest, IsSafeOrigin) {
+-  EXPECT_TRUE(skus::IsSafeOrigin(
+-      blink::WebSecurityOrigin::Create(GURL("https://account.brave.com"))));
+-  EXPECT_TRUE(skus::IsSafeOrigin(blink::WebSecurityOrigin::Create(
+-      GURL("https://account.bravesoftware.com"))));
+-  EXPECT_TRUE(skus::IsSafeOrigin(blink::WebSecurityOrigin::Create(
+-      GURL("https://account.brave.software"))));
+-
+-  EXPECT_FALSE(skus::IsSafeOrigin(blink::WebSecurityOrigin::Create(
+-      GURL("https://a.account.brave.software"))));
+   EXPECT_FALSE(skus::IsSafeOrigin(
+-      blink::WebSecurityOrigin::Create(GURL("https://vpm.brave.com"))));
+-  EXPECT_FALSE(skus::IsSafeOrigin(blink::WebSecurityOrigin::Create(GURL())));
++      blink::WebSecurityOrigin::Create(GURL("https://account.example.com"))));
+   EXPECT_FALSE(skus::IsSafeOrigin(
+-      blink::WebSecurityOrigin::Create(GURL("http://account.brave.com"))));
++      blink::WebSecurityOrigin::Create(GURL("https://example.com"))));
+   EXPECT_FALSE(skus::IsSafeOrigin(
+-      blink::WebSecurityOrigin::Create(GURL("https://brave.com"))));
++      blink::WebSecurityOrigin::Create(GURL("http://account.example.com"))));
++  EXPECT_FALSE(skus::IsSafeOrigin(blink::WebSecurityOrigin::Create(GURL())));
+   EXPECT_FALSE(skus::IsSafeOrigin(
+-      blink::WebSecurityOrigin::Create(GURL("file://brave.com"))));
++      blink::WebSecurityOrigin::Create(GURL("file://example.com"))));
+ }
+ 
+ }  // namespace skus

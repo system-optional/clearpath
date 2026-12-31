@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 095/105] ClearPath: installer
+
+---
+ installer/util/brave_shell_util.cc            | 33 ++++++++----------
+ .../prebuild/create_installer_string_rc.py    | 34 +++++++++++++++++++
+ ...reate_installer_string_rc_clearpath_dev.py | 12 +++++++
+ ...installer_string_rc_clearpath_localtest.py | 12 +++++++
+ ...e_installer_string_rc_clearpath_release.py | 12 +++++++
+ installer/util/sources.gni                    | 15 ++++----
+ 6 files changed, 92 insertions(+), 26 deletions(-)
+ create mode 100644 installer/util/prebuild/create_installer_string_rc_clearpath_dev.py
+ create mode 100644 installer/util/prebuild/create_installer_string_rc_clearpath_localtest.py
+ create mode 100644 installer/util/prebuild/create_installer_string_rc_clearpath_release.py
+
+diff --git a/installer/util/brave_shell_util.cc b/installer/util/brave_shell_util.cc
+index 8d9eb6c33891709f53bfde60d3510daa3bf11f5f..24a6fc678e1e723dcc0b277b7ec147d633af1f45 100644
+--- a/installer/util/brave_shell_util.cc
++++ b/installer/util/brave_shell_util.cc
+@@ -5,29 +5,24 @@
+ 
+ #include "brave/installer/util/brave_shell_util.h"
+ 
+-#include "base/notreached.h"
+-#include "chrome/install_static/install_util.h"
+-#include "components/version_info/channel.h"
++#include "chrome/install_static/install_details.h"
++#include "chrome/install_static/install_constants.h"
+ 
+ namespace installer {
+ 
++// ClearPath Windows: never Brave's own "BraveFile" / "BraveBFile" / ... ProgIDs.
++// Registering Brave's ID on install and deleting it on uninstall would break
++// a real Brave on the same computer; and on a non-official build (no Brave
++// channel) NOTREACHED() would make the uninstall crash. This build's own ID:
++// its install mode's ProgID prefix + "File"
++// ("ClearPathHTFile", "ClearPathLTFile", "ClearPathDvFile"). ClearPath offers no
++// web file handling, so the installer registers no file-type ID at all
++// (chromium_src/chrome/installer/util/shell_util.cc); the uninstaller's cleanup
++// of this ID only ever touches ClearPath's own key.
+ std::wstring GetProgIdForFileType() {
+-  switch (install_static::GetChromeChannel()) {
+-    case version_info::Channel::STABLE:
+-      return L"BraveFile";
+-    case version_info::Channel::BETA:
+-      return L"BraveBFile";
+-    case version_info::Channel::DEV:
+-      return L"BraveDFile";
+-    case version_info::Channel::CANARY:
+-      return L"BraveSSFile";
+-    default:
+-      break;
+-  }
+-  // install_static::GetChromeChannel() only gives above four types
+-  // for official build. And we don't support installer build for
+-  // unofficial build.
+-  NOTREACHED();
++  return std::wstring(
++             install_static::InstallDetails::Get().mode().browser_prog_id_prefix) +
++         L"File";
+ }
+ 
+ bool ShouldUseFileTypeProgId(std::wstring_view ext) {
+diff --git a/installer/util/prebuild/create_installer_string_rc.py b/installer/util/prebuild/create_installer_string_rc.py
+index ab68c7842bc5c302f37d0824255cc084fa597f61..794a4326c54be2c7d0626aaef72e930d49c003e8 100644
+--- a/installer/util/prebuild/create_installer_string_rc.py
++++ b/installer/util/prebuild/create_installer_string_rc.py
+@@ -50,3 +50,37 @@ MODE_SPECIFIC_STRINGS = {
+ # support delta updates on Windows until we are on Omaha 4. See:
+ # github.com/brave/brave-core/pull/31937
+ STRING_IDS.append('IDS_SETUP_PATCH_FAILED')
++
++# ClearPath Windows: the installer (setup.exe) speaks of ClearPath, not Brave.
++# Its texts come from the browser's string file, where these messages still say
++# "Brave"; at the time they are written into setup.exe's resources, in every
++# language: the product name (desktop / Start menu shortcut, Apps & Features
++# name), the apps folder and the firewall rule use this build's product name
++# (CLEARPATH_INSTALLER_PRODUCT, set by the per-build datafile
++# create_installer_string_rc_clearpath.py: "ClearPath", "ClearPath (DEV)" or
++# "ClearPath (LOCAL TEST)", so that the builds installed side by side never
++# share a shortcut); the publisher is ClearPath; every other "Brave" (error and
++# service texts naming the browser) becomes "ClearPath".
++_CLEARPATH_PRODUCT = locals().get('CLEARPATH_INSTALLER_PRODUCT', 'ClearPath')
++
++
++def _clearpath_branded(self,
++                       _read=StringRcMaker.
++                       _StringRcMaker__ReadSourceAndTranslatedStrings,
++                       _product=_CLEARPATH_PRODUCT):
++  out = _read(self)
++  for t in out:
++    rid = t.resource_id_str
++    if rid == 'IDS_ABOUT_VERSION_COMPANY_NAME':
++      t.translation = 'ClearPath'
++    elif rid in ('IDS_PRODUCT_NAME', 'IDS_APP_SHORTCUTS_SUBDIR_NAME',
++                 'IDS_INBOUND_MDNS_RULE_NAME'):
++      t.translation = t.translation.replace('Brave', 'ClearPath').replace(
++          'ClearPath', _product, 1)
++    else:
++      t.translation = t.translation.replace('Brave', 'ClearPath')
++  return out
++
++
++StringRcMaker._StringRcMaker__ReadSourceAndTranslatedStrings = (
++    _clearpath_branded)
+diff --git a/installer/util/prebuild/create_installer_string_rc_clearpath_dev.py b/installer/util/prebuild/create_installer_string_rc_clearpath_dev.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e9dc13f84653cffdb5b3610eed3b8e2c8d51e62
+--- /dev/null
++++ b/installer/util/prebuild/create_installer_string_rc_clearpath_dev.py
+@@ -0,0 +1,12 @@
++# ClearPath Windows: installer-strings datafile of the dev build (chosen by
++# web3_build_flavor in brave/installer/util/sources.gni; gn cannot pass a value
++# to a datafile). The installer names this build "ClearPath (DEV)".
++from brave_chromium_utils import inline_file
++
++CLEARPATH_INSTALLER_PRODUCT = 'ClearPath (DEV)'
++
++inline_file(
++    "//brave/installer/util/prebuild/create_installer_string_rc.py",
++    globals(),
++    locals(),
++)
+diff --git a/installer/util/prebuild/create_installer_string_rc_clearpath_localtest.py b/installer/util/prebuild/create_installer_string_rc_clearpath_localtest.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3514932b84acc1567e33199752ee96eab206a7a
+--- /dev/null
++++ b/installer/util/prebuild/create_installer_string_rc_clearpath_localtest.py
+@@ -0,0 +1,12 @@
++# ClearPath Windows: installer-strings datafile of the localtest build (chosen by
++# web3_build_flavor in brave/installer/util/sources.gni; gn cannot pass a value
++# to a datafile). The installer names this build "ClearPath (LOCAL TEST)".
++from brave_chromium_utils import inline_file
++
++CLEARPATH_INSTALLER_PRODUCT = 'ClearPath (LOCAL TEST)'
++
++inline_file(
++    "//brave/installer/util/prebuild/create_installer_string_rc.py",
++    globals(),
++    locals(),
++)
+diff --git a/installer/util/prebuild/create_installer_string_rc_clearpath_release.py b/installer/util/prebuild/create_installer_string_rc_clearpath_release.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7010ed9501645c1cc116bec4346d28048f18589a
+--- /dev/null
++++ b/installer/util/prebuild/create_installer_string_rc_clearpath_release.py
+@@ -0,0 +1,12 @@
++# ClearPath Windows: installer-strings datafile of the release build (chosen by
++# web3_build_flavor in brave/installer/util/sources.gni; gn cannot pass a value
++# to a datafile). The installer names this build "ClearPath".
++from brave_chromium_utils import inline_file
++
++CLEARPATH_INSTALLER_PRODUCT = 'ClearPath'
++
++inline_file(
++    "//brave/installer/util/prebuild/create_installer_string_rc.py",
++    globals(),
++    locals(),
++)
+diff --git a/installer/util/sources.gni b/installer/util/sources.gni
+index 0510766aa4c98ca4d5c9c9156146d7fe318fbe37..f725824e699006c0ae55f4e09f6943f8294bc812 100644
+--- a/installer/util/sources.gni
++++ b/installer/util/sources.gni
+@@ -3,10 +3,11 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+-if (is_official_build) {
+-  brave_installer_util_generate_strings_extractor_datafile =
+-      "//brave/installer/util/prebuild/create_installer_string_rc_official.py"
+-} else {
+-  brave_installer_util_generate_strings_extractor_datafile =
+-      "//brave/installer/util/prebuild/create_installer_string_rc.py"
+-}
++# ClearPath Windows: every build (official or not) has exactly ONE install mode
++# (chromium_src/chrome/install_static/chromium_install_modes.h), so the
++# installer's mode-specific strings always have one entry per message. Brave's
++# official list (stable/beta/dev/nightly, create_installer_string_rc_official.py)
++# is not used.
++# The installer's texts name this build (create_installer_string_rc.py).
++import("//brave/components/web3_flavor/flavor.gni")
++brave_installer_util_generate_strings_extractor_datafile = "//brave/installer/util/prebuild/create_installer_string_rc_clearpath_${web3_build_flavor}.py"

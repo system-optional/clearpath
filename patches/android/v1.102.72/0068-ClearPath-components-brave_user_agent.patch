@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 068/135] ClearPath: components/brave_user_agent
+
+---
+ .../browser/brave_user_agent_component_installer.cc             | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/brave_user_agent/browser/brave_user_agent_component_installer.cc b/components/brave_user_agent/browser/brave_user_agent_component_installer.cc
+index 923962698ea06f012606eb1beab6b7e108ca03a0..bafa0de96c885f98b7633ecf8861cf62cd8fee68 100644
+--- a/components/brave_user_agent/browser/brave_user_agent_component_installer.cc
++++ b/components/brave_user_agent/browser/brave_user_agent_component_installer.cc
+@@ -27,7 +27,7 @@ namespace brave_user_agent {
+ namespace {
+ 
+ inline constexpr char kBraveUserAgentExceptionsComponentName[] =
+-    "Brave User Agent Exceptions";
++    "User Agent Exceptions";
+ inline constexpr char kBraveUserAgentExceptionsComponentId[] =
+     "nlpaeekllejnmhoonlpcefpfnpbajbpe";
+ // This is the SHA-256 of the brave-user-agent component's public key.

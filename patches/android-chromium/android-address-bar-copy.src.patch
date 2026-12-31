@@ -1,0 +1,19 @@
+diff --git a/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java b/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java
+index fd29d92..14221a3 100644
+--- a/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java
++++ b/chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/UrlBarMediator.java
+@@ -450,6 +450,14 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
+         // Trim to just the currently selected text as that is the only text we are replacing.
+         currentText = currentText.substring(minSel, maxSel);
+ 
++        // ClearPath: its own pages show a short name; copying or sharing the whole
++        // name gives the address.
++        if ("boundary.web3.internal".equals(mUrlBarData.url.getHost())
++                && currentText.startsWith("ClearPath / ")
++                && TextUtils.equals(currentText, mUrlBarData.displayText)) {
++            return mUrlBarData.url.getSpec();
++        }
++
+         String formattedUrlLocation;
+         String originalUrlLocation;
+ 

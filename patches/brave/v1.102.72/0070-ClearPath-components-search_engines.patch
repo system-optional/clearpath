@@ -1,0 +1,625 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 070/105] ClearPath: components/search_engines
+
+---
+ .../brave_prepopulated_engines.cc             | 230 ++----------------
+ .../brave_prepopulated_engines.h              |  39 ++-
+ .../brave_prepopulated_engines_unittest.cc    |  48 ++--
+ .../search_engines/brave_web2_engine_check.h  | 107 ++++++++
+ .../search_engines/brave_web3_search_name.h   |  49 ++++
+ components/search_engines/sources.gni         |   2 +
+ 6 files changed, 203 insertions(+), 272 deletions(-)
+ create mode 100644 components/search_engines/brave_web2_engine_check.h
+ create mode 100644 components/search_engines/brave_web3_search_name.h
+
+diff --git a/components/search_engines/brave_prepopulated_engines.cc b/components/search_engines/brave_prepopulated_engines.cc
+index 143d9ed5bd434d7b77a7e7adae0867a28fdaf28d..004bd9602a1384f9fc1ec0aba3a3770b95092ce0 100644
+--- a/components/search_engines/brave_prepopulated_engines.cc
++++ b/components/search_engines/brave_prepopulated_engines.cc
+@@ -5,9 +5,6 @@
+ 
+ #include "brave/components/search_engines/brave_prepopulated_engines.h"
+ 
+-#include <optional>
+-
+-#include "base/containers/span.h"
+ #include "build/build_config.h"
+ #include "components/search_engines/search_engine_type.h"
+ #include "third_party/search_engines_data/resources/definitions/prepopulated_engines.h"
+@@ -61,83 +58,34 @@ PrepopulatedEngine MakeBravePrepopulatedEngine(
+           /*regulatory_extensions=*/{}};
+ }
+ 
+-PrepopulatedEngine ModifyEngineParams(
+-    const PrepopulatedEngine& engine,
+-    const char16_t* const name,
+-    const char16_t* const keyword,
+-    const char* const search_url,
+-    const char* const suggest_url,
+-    const char* const image_url,
+-    int id,
+-    std::optional<base::span<const RegulatoryExtension>> regulatory_extensions =
+-        std::nullopt) {
+-  return {name ? name : engine.name,
+-          keyword ? keyword : engine.keyword,
+-          engine.favicon_url,
+-          engine.base_builtin_resource_id,
+-          search_url ? search_url : engine.search_url,
+-          engine.encoding,
+-          suggest_url ? suggest_url : engine.suggest_url,
+-          image_url ? image_url : engine.image_url,
+-          engine.image_translate_url,
+-          engine.new_tab_url,
+-          engine.contextual_search_url,
+-          engine.logo_url,
+-          engine.doodle_url,
+-          engine.search_url_post_params,
+-          engine.suggest_url_post_params,
+-          engine.image_url_post_params,
+-          engine.image_translate_source_language_param_key,
+-          engine.image_translate_target_language_param_key,
+-          engine.image_search_branding_label,
+-          engine.search_intent_params,
+-          engine.alternate_urls,
+-          engine.type,
+-          engine.preconnect_to_search_url,
+-          engine.prefetch_likely_navigations,
+-          id > 0 ? id : engine.id,
+-          engine.migrate_to_id,
+-          engine.send_x_geo_header,
+-          regulatory_extensions.value_or(engine.regulatory_extensions)};
+-}
+-
+ }  // namespace
+ 
++// ClearPath: Brave's versions of Google, Bing,
++// Yandex, Startpage, Ecosia and its regional DuckDuckGo variants are deleted
++// with the per-country tables that offered them
++// (chromium_src/components/regional_capabilities/regional_capabilities_utils.cc).
++// The definitions below stay only because compiled code outside these tables
++// still names them (Brave's new-tab and private new-tab pages, the Tor window
++// service, the settings page); no country list offers any of them, so none is
++// an engine of the browser.
++// ClearPath: the engine maker's partner tags are removed from the
++// search URLs below, and its Yahoo! JAPAN override (its own partner tags and
++// app id) is deleted: id YAHOO_JP is the engine data's own yahoo_jp entry (see
++// kBraveEngines in the header).
++
+ // LINT.IfChange
+ const PrepopulatedEngine duckduckgo = MakeBravePrepopulatedEngine(
+     u"DuckDuckGo",
+     u":d",
+     "https://duckduckgo.com/favicon.ico",
+     "IDR_SEARCH_ENGINE_DUCKDUCKGO",
+-    "https://duckduckgo.com/?q={searchTerms}&t=brave",
++    "https://duckduckgo.com/?q={searchTerms}",
+     "UTF-8",
+     "https://ac.duckduckgo.com/ac/?q={searchTerms}&type=list",
+     SEARCH_ENGINE_DUCKDUCKGO,
+     PREPOPULATED_ENGINE_ID_DUCKDUCKGO);
+ // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+ 
+-// LINT.IfChange
+-const PrepopulatedEngine duckduckgo_de =
+-    ModifyEngineParams(duckduckgo,
+-                       nullptr,
+-                       nullptr,
+-                       "https://duckduckgo.com/?q={searchTerms}&t=bravened",
+-                       nullptr,
+-                       nullptr,
+-                       PREPOPULATED_ENGINE_ID_DUCKDUCKGO_DE);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine duckduckgo_au_nz_ie =
+-    ModifyEngineParams(duckduckgo,
+-                       nullptr,
+-                       nullptr,
+-                       "https://duckduckgo.com/?q={searchTerms}&t=braveed",
+-                       nullptr,
+-                       nullptr,
+-                       PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+ #if BUILDFLAG(IS_ANDROID)
+ // LINT.IfChange
+ const PrepopulatedEngine duckduckgo_lite = MakeBravePrepopulatedEngine(
+@@ -145,7 +93,7 @@ const PrepopulatedEngine duckduckgo_lite = MakeBravePrepopulatedEngine(
+     u":dl",
+     "https://duckduckgo.com/favicon.ico",
+     "IDR_SEARCH_ENGINE_DUCKDUCKGO",
+-    "https://duckduckgo.com/lite/?q={searchTerms}&t=brave",
++    "https://duckduckgo.com/lite/?q={searchTerms}",
+     "UTF-8",
+     "https://ac.duckduckgo.com/ac/?q={searchTerms}&type=list",
+     SEARCH_ENGINE_DUCKDUCKGO,
+@@ -153,163 +101,17 @@ const PrepopulatedEngine duckduckgo_lite = MakeBravePrepopulatedEngine(
+ // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+-// LINT.IfChange
+-const PrepopulatedEngine brave_ecosia =
+-    ModifyEngineParams(ecosia,
+-                       nullptr,
+-                       u":e",
+-                       "https://www.ecosia.org/search?tt="
+-#if BUILDFLAG(IS_ANDROID)
+-                       "42b8ae98"
+-#elif BUILDFLAG(IS_IOS)
+-                       "d188c5da"
+-#else
+-                       "e8eb07a6"
+-#endif
+-                       "&q={searchTerms}&addon=brave",
+-                       "https://ac.ecosia.org/?q={searchTerms}",
+-                       nullptr,
+-                       PREPOPULATED_ENGINE_ID_ECOSIA);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+ // LINT.IfChange
+ const PrepopulatedEngine qwant = MakeBravePrepopulatedEngine(
+     u"Qwant",
+     u":q",
+     "https://www.qwant.com/favicon.ico",
+     "IDR_SEARCH_ENGINE_QWANT",
+-    "https://www.qwant.com/?q={searchTerms}&client=brz-brave",
++    "https://www.qwant.com/?q={searchTerms}",
+     "UTF-8",
+     "https://api.qwant.com/api/suggest/?q={searchTerms}&client=opensearch",
+     SEARCH_ENGINE_QWANT,
+     PREPOPULATED_ENGINE_ID_QWANT);
+ // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+ 
+-// LINT.IfChange
+-const PrepopulatedEngine brave_startpage =
+-    ModifyEngineParams(startpage,
+-                       u"Startpage",
+-                       u":sp",
+-                       "https://www.startpage.com/do/"
+-                       "search?q={searchTerms}&segment=startpage.brave",
+-                       "https://www.startpage.com/cgi-bin/"
+-                       "csuggest?query={searchTerms}&limit=10&format=json",
+-                       nullptr,
+-                       PREPOPULATED_ENGINE_ID_STARTPAGE);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_yandex =
+-    ModifyEngineParams(yandex_com,
+-                       u"Yandex",
+-                       nullptr,
+-                       "https://yandex.ru/search/?clid="
+-#if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
+-                       "2423859"
+-#else
+-                       "2353835"
+-#endif
+-                       "&text={searchTerms}",
+-                       "https://suggest.yandex.ru/suggest-ff.cgi?"
+-                       "part={searchTerms}&v=3&sn=5&srv=brave_desktop",
+-                       nullptr,
+-                       PREPOPULATED_ENGINE_ID_YANDEX);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_search = MakeBravePrepopulatedEngine(
+-    u"Brave",
+-    u":br",
+-    "https://cdn.search.brave.com/serp/favicon.ico",
+-    "IDR_SEARCH_ENGINE_BRAVE",
+-    "https://search.brave.com/search?q={searchTerms}&source="
+-#if BUILDFLAG(IS_ANDROID)
+-    "android",
+-#elif BUILDFLAG(IS_IOS)
+-    "ios",
+-#else
+-    "desktop",
+-#endif
+-    "UTF-8",
+-    "https://search.brave.com/api/"
+-    "suggest?q={searchTerms}&rich=true&rich_verticals=true&source="
+-#if BUILDFLAG(IS_ANDROID)
+-    "android",
+-#elif BUILDFLAG(IS_IOS)
+-    "ios",
+-#else
+-    "desktop",
+-#endif
+-    SEARCH_ENGINE_OTHER,
+-    PREPOPULATED_ENGINE_ID_BRAVE);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_search_tor = ModifyEngineParams(
+-    brave_search,
+-    nullptr,
+-    u":search.brave4u7jddbv7cyviptqjc7jusxh72uik7zt6adtckl5f4nwy2v72qd.onion",
+-    "https://"
+-    "search.brave4u7jddbv7cyviptqjc7jusxh72uik7zt6adtckl5f4nwy2v72qd.onion/"
+-    "search?q={searchTerms}",
+-    "https://"
+-    "search.brave4u7jddbv7cyviptqjc7jusxh72uik7zt6adtckl5f4nwy2v72qd.onion/api/"
+-    "suggest?q={searchTerms}",
+-    nullptr,
+-    PREPOPULATED_ENGINE_ID_BRAVE_TOR);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_bing = ModifyEngineParams(
+-    bing,
+-    u"Bing",
+-    u":b",
+-    "https://www.bing.com/search?q={searchTerms}",
+-    "https://www.bing.com/osjson.aspx?query={searchTerms}&language={language}",
+-    "https://www.bing.com/images/detail/search?iss=sbiupload#enterInsights",
+-    PREPOPULATED_ENGINE_ID_BING);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_yahoo_jp = ModifyEngineParams(
+-    yahoo_jp,
+-    u"Yahoo! JAPAN",
+-    nullptr,  // keyword
+-    // search url
+-    "https://search.yahoo.co.jp/search?p={searchTerms}&ei={inputEncoding}&fr="
+-#if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
+-    "brave-mobile_ext",
+-#else
+-    "brave-desktop_ext",
+-#endif
+-    // suggest url
+-    "https://search.yahooapis.jp/AssistSearchService/V2/"
+-    "webassistSearch?p={searchTerms}&appid="
+-    "dj00aiZpPXVyZmc2WDgzWnA5SSZzPWNvbnN1bWVyc2VjcmV0Jng9MTE-"
+-    "&output=fxjson&fr="
+-#if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
+-    "brave-mobile_ext",
+-#else
+-    "brave-desktop_ext",
+-#endif
+-    // image url
+-    "https://search.yahoo.co.jp/image/"
+-    "search?p={searchTerms}&ei={inputEncoding}&fr="
+-#if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
+-    "brave-mobile_ext",
+-#else
+-    "brave-desktop_ext",
+-#endif
+-    PREPOPULATED_ENGINE_ID_YAHOO_JP,
+-    // Override the inherited regulatory extension with an empty one: the
+-    // search, suggest, and image URLs passed here already set their own
+-    // fr= param, so we don't want Chromium appending a conflicting one.
+-    base::span<const RegulatoryExtension>());
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-const PrepopulatedEngine brave_google =
+-    ModifyEngineParams(google, nullptr, u":g", nullptr, nullptr, nullptr, 0);
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+ }  // namespace TemplateURLPrepopulateData
+diff --git a/components/search_engines/brave_prepopulated_engines.h b/components/search_engines/brave_prepopulated_engines.h
+index fb7ba219075e58fae0a749b0fa33441e662d396c..0038655912ba296ef0b311e4b4315ec402cdb785 100644
+--- a/components/search_engines/brave_prepopulated_engines.h
++++ b/components/search_engines/brave_prepopulated_engines.h
+@@ -26,7 +26,11 @@ namespace TemplateURLPrepopulateData {
+ // For more info, see:
+ // ComputeMergeEnginesRequirements in components/search_engines/util.cc;
+ 
+-inline constexpr int kBraveCurrentDataVersion = 35;
++// Data version 36: the per-country engine tables
++// are deleted; a profile of an earlier version drops its stored engines.
++// Data version 37: Brave Search (and its Tor variant) is no longer an
++// engine at all; its definitions are deleted.
++inline constexpr int kBraveCurrentDataVersion = 37;
+ 
+ // DO NOT CHANGE THIS ONE. Used for backfilling kBraveDefaultSearchVersion.
+ inline constexpr int kBraveFirstTrackedDataVersion = 6;
+@@ -38,8 +42,8 @@ inline constexpr int kBraveFirstTrackedDataVersion = 6;
+ // at the top of the file. Currently taken ids range under 120, but we'd want to
+ // leave room for additions by Chromium, so starting our ids from 500. If
+ // Chromium adds one of these engines to their list with a different id we need
+-// to either patch theirs out or use ModifyEngineParams function to match our
+-// previous definition (likely including the engine id).
++// to either patch theirs out or define ours with the same id and the same
++// fields as the previous definition.
+ // LINT.IfChange
+ enum BravePrepopulatedEngineID : unsigned int {
+   PREPOPULATED_ENGINE_ID_INVALID = 0,
+@@ -120,45 +124,32 @@ enum BravePrepopulatedEngineID : unsigned int {
+   PREPOPULATED_ENGINE_ID_YAHOO_VE,
+   PREPOPULATED_ENGINE_ID_YAHOO_VN,
+ 
++  // ClearPath: the Brave Search engine definitions are deleted.
++  // These two ids are kept ONLY so that a stored engine row or default of an
++  // older profile can still be recognised and dropped at load (see
++  // brave_web2_engine_check.h). Never renumber them, never define an engine
++  // with these ids again.
+   PREPOPULATED_ENGINE_ID_BRAVE,
+   PREPOPULATED_ENGINE_ID_BRAVE_TOR,
+ };
+ // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+ 
+ extern const PrepopulatedEngine duckduckgo;
+-extern const PrepopulatedEngine duckduckgo_de;
+-extern const PrepopulatedEngine duckduckgo_au_nz_ie;
+ #if BUILDFLAG(IS_ANDROID)
+ extern const PrepopulatedEngine duckduckgo_lite;
+ #endif
+-extern const PrepopulatedEngine brave_ecosia;
+ extern const PrepopulatedEngine qwant;
+-extern const PrepopulatedEngine brave_startpage;
+-extern const PrepopulatedEngine brave_yandex;
+-extern const PrepopulatedEngine brave_search;
+-extern const PrepopulatedEngine brave_search_tor;
+-extern const PrepopulatedEngine brave_bing;
+-extern const PrepopulatedEngine brave_yahoo_jp;
+-extern const PrepopulatedEngine brave_google;
+ 
+ // Maps BravePrepopulatedEngineID to Chromium's PrepopulatedEngine.
+ // LINT.IfChange
++// ClearPath: only the engines whose definitions are still named by
++// compiled code; no country list offers them (see the .cc file).
+ inline constexpr auto kBraveEngines =
+     base::MakeFixedFlatMap<BravePrepopulatedEngineID,
+                            const PrepopulatedEngine*>({
+-        {PREPOPULATED_ENGINE_ID_GOOGLE, &brave_google},
+-        {PREPOPULATED_ENGINE_ID_YANDEX, &brave_yandex},
+-        {PREPOPULATED_ENGINE_ID_BING, &brave_bing},
+-        {PREPOPULATED_ENGINE_ID_NAVER, &naver},
+-        {PREPOPULATED_ENGINE_ID_DAUM, &daum},
+         {PREPOPULATED_ENGINE_ID_DUCKDUCKGO, &duckduckgo},
+-        {PREPOPULATED_ENGINE_ID_DUCKDUCKGO_DE, &duckduckgo_de},
+-        {PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE, &duckduckgo_au_nz_ie},
+         {PREPOPULATED_ENGINE_ID_QWANT, &qwant},
+-        {PREPOPULATED_ENGINE_ID_STARTPAGE, &brave_startpage},
+-        {PREPOPULATED_ENGINE_ID_ECOSIA, &brave_ecosia},
+-        {PREPOPULATED_ENGINE_ID_BRAVE, &brave_search},
+-        {PREPOPULATED_ENGINE_ID_YAHOO_JP, &brave_yahoo_jp},
++        {PREPOPULATED_ENGINE_ID_YAHOO_JP, &yahoo_jp},
+     });
+ // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+ 
+diff --git a/components/search_engines/brave_prepopulated_engines_unittest.cc b/components/search_engines/brave_prepopulated_engines_unittest.cc
+index 49a2d0cd267c4350014f7a72dd369893bf55f2ac..b2e2f21c4e8cd27ce28d0670afbec3cd33bc4368 100644
+--- a/components/search_engines/brave_prepopulated_engines_unittest.cc
++++ b/components/search_engines/brave_prepopulated_engines_unittest.cc
+@@ -43,41 +43,21 @@ TEST_F(BravePrepopulatedEnginesTest, ModifiedProviderTest) {
+   EXPECT_EQ(data->url(), "https://www.bing.com/search?q={searchTerms}");
+ }
+ 
+-TEST_F(BravePrepopulatedEnginesTest,
+-       Issue59394YahooJapanSearchUrlDoesNotGetExtraFrParamAppended) {
+-  search_engines_test_environment_.pref_service().SetInteger(
+-      regional_capabilities::prefs::kCountryIDAtInstall,
+-      country_codes::CountryId("JP").Serialize());
+-
+-  auto data = TemplateURLPrepopulateData::GetPrepopulatedEngine(
+-      search_engines_test_environment_.pref_service(),
+-      search_engines_test_environment_.regional_capabilities_service()
+-          .GetRegionalPrepopulatedEngines(),
+-      TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YAHOO_JP);
+-  ASSERT_TRUE(data);
+-
+-  TemplateURL template_url(*data);
+-  GURL search_url(template_url.url_ref().ReplaceSearchTerms(
+-      TemplateURLRef::SearchTermsArgs(u"query"), SearchTermsData()));
+-
+-  size_t fr_param_count = 0;
+-  std::string fr_param_value;
+-  for (net::QueryIterator it(search_url); !it.IsAtEnd(); it.Advance()) {
+-    if (it.GetKey() == "fr") {
+-      ++fr_param_count;
+-      fr_param_value = it.GetUnescapedValue();
+-    }
+-  }
+-  ASSERT_EQ(1u, fr_param_count) << search_url;
+-#if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
+-  EXPECT_EQ("brave-mobile_ext", fr_param_value);
+-#else
+-  EXPECT_EQ("brave-desktop_ext", fr_param_value);
++// ClearPath: the definitions carry no partner tag of the engine
++// maker, and Yahoo! JAPAN is the engine data's own entry.
++TEST_F(BravePrepopulatedEnginesTest, DefinitionsCarryNoPartnerTag) {
++  EXPECT_STREQ(TemplateURLPrepopulateData::duckduckgo.search_url,
++               "https://duckduckgo.com/?q={searchTerms}");
++  EXPECT_STREQ(TemplateURLPrepopulateData::qwant.search_url,
++               "https://www.qwant.com/?q={searchTerms}");
++#if BUILDFLAG(IS_ANDROID)
++  EXPECT_STREQ(TemplateURLPrepopulateData::duckduckgo_lite.search_url,
++               "https://duckduckgo.com/lite/?q={searchTerms}");
+ #endif
+ }
+ 
+-TEST_F(BravePrepopulatedEnginesTest,
+-       Issue59394YahooJapanHasNoRegulatoryExtensions) {
+-  EXPECT_THAT(TemplateURLPrepopulateData::brave_yahoo_jp.regulatory_extensions,
+-              testing::IsEmpty());
++TEST_F(BravePrepopulatedEnginesTest, YahooJapanIsTheEngineDataEntry) {
++  EXPECT_EQ(TemplateURLPrepopulateData::kBraveEngines.at(
++                TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YAHOO_JP),
++            &TemplateURLPrepopulateData::yahoo_jp);
+ }
+diff --git a/components/search_engines/brave_web2_engine_check.h b/components/search_engines/brave_web2_engine_check.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2317b809c68c25a878f3fce51e5adb44eb238b64
+--- /dev/null
++++ b/components/search_engines/brave_web2_engine_check.h
+@@ -0,0 +1,107 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB2_ENGINE_CHECK_H_
++#define BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB2_ENGINE_CHECK_H_
++
++#include <string>
++#include <string_view>
++
++#include "base/strings/string_util.h"
++#include "components/search_engines/search_engine_type.h"
++#include "components/search_engines/search_engine_utils.h"
++#include "components/search_engines/template_url_data.h"
++#include "url/gurl.h"
++
++// ClearPath: ClearPath is a Web3 browser with its own local search
++// page. Conventional web search engines (Google, Bing, DuckDuckGo, Brave
++// Search, ...) are not engines of ClearPath. An older profile can still carry
++// one as its default or as a keyword row. These helpers say which stored
++// engine data is dropped at profile load (chromium_src/components/
++// search_engines/default_search_manager.cc and util.cc).
++//
++// Header only on purpose: the two chromium_src files that use it and the unit
++// test include it, nothing needs to link against a new object file.
++namespace web2_engine_check {
++
++// The id of the local placeholder engine ("Web3"),
++// see chromium_src/components/search_engines/template_url_prepopulate_data.cc.
++inline constexpr int kWeb3PlaceholderPrepopulateId = 60900;
++
++// REMOVAL RULE, not a contact (nothing is ever requested
++// from this domain because of it): the one engine-maker domain this file still
++// names. A stored engine with a prepopulated id is recognised by that id alone
++// (IsWeb2SearchEngine() below: the engine maker's search engines had
++// PREPOPULATED_ENGINE_ID_BRAVE / _BRAVE_TOR, 550 / 551 on desktop, and
++// Chromium's own copy of it 109, before they were removed), so no
++// address is needed for those. An engine stored WITHOUT a prepopulated id
++// (0: typed in by hand, or made by Chromium itself from the site's search
++// description when the person visited the engine maker's search site) carries
++// nothing but its address, and since an earlier change no engine table knows that site
++// (search_engine_utils::GetEngineType() says SEARCH_ENGINE_OTHER for it). The
++// domain is the only mark such a row has, so it is kept here until no profile
++// made before ClearPath 0.3 can exist. The engine maker's staging and
++// development domains are not listed: no profile outside the engine
++// maker's own staff can hold an engine there, and such a row would be kept
++// like any other site's.
++inline constexpr std::string_view kRemovedSearchEngineDomain = "brave.com";
++
++// True when `host` is the domain above or one of its subdomains, or an onion
++// address (ClearPath has no Tor, so no engine on an onion address can work;
++// the engine maker's own onion address is not spelled out).
++inline bool IsBraveHost(std::string_view host) {
++  auto is_or_under = [&](std::string_view domain) {
++    return host == domain ||
++           (host.size() > domain.size() &&
++            host[host.size() - domain.size() - 1] == '.' &&
++            host.substr(host.size() - domain.size()) == domain);
++  };
++  return is_or_under(kRemovedSearchEngineDomain) ||
++         base::EndsWith(host, ".onion");
++}
++
++// Rule for "this stored engine is a web2 engine and must go":
++//  * any engine that carries a prepopulated id other than 0 (user made) and
++//    the placeholder's own id: it came from Chromium's or Brave's lists of
++//    conventional search engines (Google 1, Bing 3, Yandex 15, Naver 67,
++//    DuckDuckGo 501, Qwant 506, Brave 550/551, ...).
++//  * an engine with prepopulated id 0 (typed in by hand, imported, or made by
++//    Chromium while browsing a site) whose address is under
++//    kRemovedSearchEngineDomain or an onion address, or the
++//    address of a KNOWN web search engine: search_engine_utils::GetEngineType()
++//    (Chromium's table of every known engine by site: Google, Bing, DuckDuckGo,
++//    Yahoo, Yandex, Baidu, Naver, Ecosia, Qwant, Startpage, Seznam, ...) says
++//    something other than SEARCH_ENGINE_OTHER. Chromium's {google:baseURL}
++//    template counts as Google.
++//  * KEPT: Chromium's starter packs (@bookmarks, @history, @tabs; they carry
++//    starter_pack_id > 0) and an engine on a host no table knows (a web3
++//    gateway or any site the person typed in).
++// Policy and extension defaults are not decided here (see the callers).
++inline bool IsWeb2SearchEngine(const TemplateURLData& data) {
++  if (data.starter_pack_id != 0) {
++    return false;
++  }
++  if (data.prepopulate_id != 0 &&
++      data.prepopulate_id != kWeb3PlaceholderPrepopulateId) {
++    return true;
++  }
++  if (data.prepopulate_id == 0) {
++    if (data.url().find("{google:baseURL}") != std::string::npos) {
++      return true;
++    }
++    const GURL url(data.url());
++    if (!url.is_valid()) {
++      return false;
++    }
++    return IsBraveHost(url.host()) ||
++           (url.SchemeIsHTTPOrHTTPS() &&
++            search_engine_utils::GetEngineType(url) != SEARCH_ENGINE_OTHER);
++  }
++  return false;
++}
++
++}  // namespace web2_engine_check
++
++#endif  // BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB2_ENGINE_CHECK_H_
+diff --git a/components/search_engines/brave_web3_search_name.h b/components/search_engines/brave_web3_search_name.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b268d0579783ac488ce30af949a807c451a37606
+--- /dev/null
++++ b/components/search_engines/brave_web3_search_name.h
+@@ -0,0 +1,49 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB3_SEARCH_NAME_H_
++#define BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB3_SEARCH_NAME_H_
++
++#include <memory>
++
++#include "base/check.h"
++#include "components/search_engines/template_url.h"
++#include "components/search_engines/template_url_data.h"
++#include "components/search_engines/template_url_prepopulate_data.h"
++#include "components/search_engines/template_url_service.h"
++
++// A profile made by an earlier build stores the local
++// search row under the old name "Web3 search (not configured)", and Chromium
++// keeps the stored name of a row that is not safe_for_autoreplace. This renames
++// that one row to the current name. Header only on purpose (like
++// brave_web2_engine_check.h): the browser code and the unit test include it.
++namespace web3_search_name {
++
++// Finds the row by the local search engine's sync guid and renames it only
++// while its name is exactly the old one; a row the person renamed, a missing
++// row and a service that is not loaded are left alone. Returns true when a row
++// was renamed.
++inline bool RenameLegacyName(TemplateURLService& service) {
++  if (!service.loaded()) {
++    return false;
++  }
++  TemplateURL* url = service.GetTemplateURLForGUID(
++      TemplateURLPrepopulateData::kWeb3LocalSearchGuid);
++  if (!url ||
++      url->short_name() !=
++          TemplateURLPrepopulateData::kWeb3LocalSearchLegacyName) {
++    return false;
++  }
++  const std::unique_ptr<TemplateURLData> current =
++      TemplateURLPrepopulateData::Web3LocalSearchPlaceholder();
++  CHECK(current);
++  service.ResetTemplateURL(url, current->short_name(), url->keyword(),
++                           url->url());
++  return true;
++}
++
++}  // namespace web3_search_name
++
++#endif  // BRAVE_COMPONENTS_SEARCH_ENGINES_BRAVE_WEB3_SEARCH_NAME_H_
+diff --git a/components/search_engines/sources.gni b/components/search_engines/sources.gni
+index a85d5d237eae2c46a64e2712f6d5fc898f0e1eac..f5566282f3cafeef3bd299e51b34bbfbf9f3afe0 100644
+--- a/components/search_engines/sources.gni
++++ b/components/search_engines/sources.gni
+@@ -11,6 +11,8 @@ brave_components_search_engines_deps =
+ brave_third_party_search_engines_data_prepopulated_engines_sources = [
+   "//brave/components/search_engines/brave_prepopulated_engines.cc",
+   "//brave/components/search_engines/brave_prepopulated_engines.h",
++  "//brave/components/search_engines/brave_web2_engine_check.h",
++  "//brave/components/search_engines/brave_web3_search_name.h",
+ ]
+ 
+ brave_third_party_search_engines_data_prepopulated_engines_deps =

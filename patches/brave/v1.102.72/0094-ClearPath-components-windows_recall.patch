@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 094/105] ClearPath: components/windows_recall
+
+---
+ components/windows_recall/BUILD.gn | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/components/windows_recall/BUILD.gn b/components/windows_recall/BUILD.gn
+index 72fa8554724f0f2ae6f675c9fe36984d7db00f28..249de6f15836ccd1338ff981179acd8c0e9e1222 100644
+--- a/components/windows_recall/BUILD.gn
++++ b/components/windows_recall/BUILD.gn
+@@ -4,6 +4,7 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import("//brave/build/config.gni")
++import("//testing/test.gni")
+ 
+ assert(is_win)
+ 
+@@ -32,3 +33,14 @@ source_set("unit_tests") {
+     "//testing/gtest",
+   ]
+ }
++
++# ClearPath: stand-alone Windows test binary (the web3_resolver_unittests target does
++# not include these tests). Windows only: this
++# file asserts is_win and nothing outside is_win references the target.
++#   autoninja -C out/WinDev windows_recall_unittests
++test("windows_recall_unittests") {
++  deps = [
++    ":unit_tests",
++    "//base/test:run_all_unittests",
++  ]
++}

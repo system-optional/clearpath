@@ -1,0 +1,382 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 089/135] ClearPath: components/p3a
+
+---
+ components/p3a/BUILD.gn               |  1 +
+ components/p3a/network_annotations.cc |  3 +-
+ components/p3a/p3a_config.cc          | 26 +++--------
+ components/p3a/p3a_config_unittest.cc | 46 +++++++++++++++++++
+ components/p3a/p3a_service.cc         | 64 ++++++++++++++++++++++++---
+ components/p3a/p3a_service.h          |  4 +-
+ 6 files changed, 115 insertions(+), 29 deletions(-)
+ create mode 100644 components/p3a/p3a_config_unittest.cc
+
+diff --git a/components/p3a/BUILD.gn b/components/p3a/BUILD.gn
+index 3a1e32cb0d138b5e85f1edf2541ca96b06b71834..038bef30d71eaf810dee7da512c40bbea0e299e8 100644
+--- a/components/p3a/BUILD.gn
++++ b/components/p3a/BUILD.gn
+@@ -105,6 +105,7 @@ source_set("unit_tests") {
+     "metric_names_unittest.cc",
+     "nitro_utils/attestation_unittest.cc",
+     "nitro_utils/cose_unittest.cc",
++    "p3a_config_unittest.cc",
+     "p3a_message_unittest.cc",
+     "p3a_service_unittest.cc",
+     "region_unittest.cc",
+diff --git a/components/p3a/network_annotations.cc b/components/p3a/network_annotations.cc
+index 7e47e9d6dbe8f8de0213ee7c96c483df0a66ec4a..8048796f55a0fe82e1b45d856035f7620a0a4b61 100644
+--- a/components/p3a/network_annotations.cc
++++ b/components/p3a/network_annotations.cc
+@@ -61,8 +61,7 @@ net::NetworkTrafficAnnotationTag GetP3AUploadAnnotation() {
+       semantics {
+         sender: "Brave Privacy-Preserving Product Analytics Uploader"
+         description:
+-          "Report of anonymized usage statistics. For more info, see "
+-          "https://brave.com/P3A"
++          "Report of anonymized usage statistics."
+         trigger:
+           "Reports are automatically generated on startup and at intervals "
+           "while Brave is running."
+diff --git a/components/p3a/p3a_config.cc b/components/p3a/p3a_config.cc
+index 482faeafadf49556c70e223a02cae1c8f9a3758d..7eaf5a4f6b4507901db23f6cb468e36af2104805 100644
+--- a/components/p3a/p3a_config.cc
++++ b/components/p3a/p3a_config.cc
+@@ -8,23 +8,17 @@
+ #include <optional>
+ #include <utility>
+ 
+-#include "base/check.h"
+ #include "base/command_line.h"
+ #include "base/logging.h"
+-#include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
+-#include "brave/brave_domains/service_domains.h"
+ #include "brave/components/p3a/metric_log_type.h"
+ #include "brave/components/p3a/switches.h"
+-#include "url/url_constants.h"
+ 
+ namespace p3a {
+ 
+ namespace {
+ 
+ constexpr uint64_t kDefaultUploadIntervalSeconds = 60;  // 1 minute.
+-constexpr char kConstellationCollectorHostPrefix[] = "collector.bsg";
+-constexpr char kRandomnessHostPrefix[] = "star-randsrv.bsg";
+ 
+ base::TimeDelta MaybeOverrideTimeDeltaFromCommandLine(
+     base::CommandLine* cmdline,
+@@ -70,26 +64,16 @@ bool MaybeOverrideBoolFromCommandLine(base::CommandLine* cmdline,
+   return default_config_value;
+ }
+ 
+-inline void CheckURL(const GURL& url) {
+-#if defined(OFFICIAL_BUILD)
+-  CHECK(url.is_valid() && url.SchemeIsHTTPOrHTTPS());
+-#endif  // !OFFICIAL_BUILD
+-}
+-
+-std::string GetDefaultHost(const char* host_prefix) {
+-  return base::StrCat({url::kHttpsScheme, url::kStandardSchemeSeparator,
+-                       brave_domains::GetServicesDomain(host_prefix)});
+-}
+-
+ }  // namespace
+ 
+ P3AConfig::P3AConfig()
+     : average_upload_interval(base::Seconds(kDefaultUploadIntervalSeconds)),
+       randomize_upload_interval(true),
+-      p3a_constellation_upload_host(
+-          GetDefaultHost(kConstellationCollectorHostPrefix)),
+-      star_randomness_host(GetDefaultHost(kRandomnessHostPrefix)) {
+-  CheckURL(GURL(star_randomness_host));
++      // ClearPath: no collector and no randomness server is compiled in. The
++      // hosts are empty unless a test passes one on the command line, so no
++      // upload or randomness URL can name a Brave host.
++      p3a_constellation_upload_host(),
++      star_randomness_host() {
+   for (MetricLogType log_type : kAllMetricLogTypes) {
+     fake_star_epochs[log_type] = std::nullopt;
+   }
+diff --git a/components/p3a/p3a_config_unittest.cc b/components/p3a/p3a_config_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd5ff3708384edaaeadd3dac6cb6748088955de1
+--- /dev/null
++++ b/components/p3a/p3a_config_unittest.cc
+@@ -0,0 +1,46 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/p3a/p3a_config.h"
++
++#include <string>
++
++#include "base/strings/string_util.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++// ClearPath: the default P3A configuration names no collector
++// and no randomness server. Upstream's defaults are
++// https://collector.bsg.<services domain> and https://star-randsrv.bsg.<...>.
++namespace p3a {
++
++namespace {
++
++void ExpectNoBraveHost(const std::string& host) {
++  const std::string lower = base::ToLowerASCII(host);
++  EXPECT_EQ(std::string::npos, lower.find("brave")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("bsg")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("collector")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("randsrv")) << host;
++}
++
++}  // namespace
++
++TEST(P3AConfigTest, DefaultHostsAreEmpty) {
++  P3AConfig config;
++  EXPECT_TRUE(config.p3a_constellation_upload_host.empty())
++      << config.p3a_constellation_upload_host;
++  EXPECT_TRUE(config.star_randomness_host.empty())
++      << config.star_randomness_host;
++  ExpectNoBraveHost(config.p3a_constellation_upload_host);
++  ExpectNoBraveHost(config.star_randomness_host);
++}
++
++TEST(P3AConfigTest, CommandLineDefaultsAreEmptyToo) {
++  P3AConfig config = P3AConfig::LoadFromCommandLine();
++  EXPECT_TRUE(config.p3a_constellation_upload_host.empty());
++  EXPECT_TRUE(config.star_randomness_host.empty());
++}
++
++}  // namespace p3a
+diff --git a/components/p3a/p3a_service.cc b/components/p3a/p3a_service.cc
+index e533279ed759b5a2c580cefa2c5d7cc074c44348..1332a941b48f5631129b3032205411287091ee6f 100644
+--- a/components/p3a/p3a_service.cc
++++ b/components/p3a/p3a_service.cc
+@@ -76,24 +76,27 @@ P3AService::P3AService(PrefService& local_state,
+                        base::Time first_run_time,
+                        P3AConfig config)
+     : local_state_(local_state), config_(std::move(config)) {
++  remote_config_manager_ = std::make_unique<RemoteConfigManager>(this);
++  // ClearPath Android has no product analytics, including migrated opt-ins.
++  // Keep the config facade for inherited callers, without collectors or logs.
++#if !BUILDFLAG(IS_ANDROID)
+   LoadDynamicMetrics();
+   if (first_run_time.is_null()) {
+     first_run_time = base::Time::Now();
+   }
+-  remote_config_manager_ = std::make_unique<RemoteConfigManager>(this);
+-
+   message_manager_ = std::make_unique<MessageManager>(
+       local_state, &config_, *this, channel, first_run_time);
+ 
+   event_relay_observation_.Observe(p3a_utils::EventRelay::GetInstance());
++#endif  // !BUILDFLAG(IS_ANDROID)
+ }
+ 
+ P3AService::~P3AService() = default;
+ 
+ void P3AService::RegisterPrefs(PrefRegistrySimple* registry, bool first_run) {
+   MessageManager::RegisterPrefs(registry);
+-  registry->RegisterBooleanPref(kP3AEnabled,
+-                                !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED));
++  // Web3 browser: product analytics are off unless the user turns them on.
++  registry->RegisterBooleanPref(kP3AEnabled, false);
+   // New users are shown the P3A notice via the welcome page.
+   registry->RegisterBooleanPref(kP3ANoticeAcknowledged, first_run);
+ 
+@@ -110,6 +113,9 @@ void P3AService::InitCallback(std::string_view histogram_name) {
+ }
+ 
+ void P3AService::InitCallbacks() {
++  if (!message_manager_) {
++    return;
++  }
+   for (const auto& [histogram_name, _] : kCollectedTypicalHistograms) {
+     InitCallback(histogram_name);
+   }
+@@ -136,6 +142,9 @@ void P3AService::StartTeardown() {
+ void P3AService::RegisterDynamicMetric(const std::string& histogram_name,
+                                        MetricLogType log_type,
+                                        bool should_be_on_ui_thread) {
++  if (!message_manager_) {
++    return;
++  }
+   if (should_be_on_ui_thread) {
+     DCheckCurrentlyOnUIThread();
+   }
+@@ -153,6 +162,9 @@ void P3AService::RegisterDynamicMetric(const std::string& histogram_name,
+ }
+ 
+ void P3AService::RemoveDynamicMetric(const std::string& histogram_name) {
++  if (!message_manager_) {
++    return;
++  }
+   DCheckCurrentlyOnUIThread();
+   if (!dynamic_metric_log_types_.contains(histogram_name)) {
+     return;
+@@ -167,23 +179,32 @@ void P3AService::RemoveDynamicMetric(const std::string& histogram_name) {
+ 
+ base::CallbackListSubscription P3AService::RegisterRotationCallback(
+     base::RepeatingCallback<void(MetricLogType log_type)> callback) {
++  if (!message_manager_) {
++    return {};
++  }
+   DCheckCurrentlyOnUIThread();
+   return rotation_callbacks_.Add(std::move(callback));
+ }
+ 
+ base::CallbackListSubscription P3AService::RegisterMetricCycledCallback(
+     base::RepeatingCallback<void(const std::string& histogram_name)> callback) {
++  if (!message_manager_) {
++    return {};
++  }
+   DCheckCurrentlyOnUIThread();
+   return metric_cycled_callbacks_.Add(std::move(callback));
+ }
+ 
+ bool P3AService::IsP3AEnabled() const {
+-  return local_state_->GetBoolean(kP3AEnabled);
++  return message_manager_ && local_state_->GetBoolean(kP3AEnabled);
+ }
+ 
+ void P3AService::Init(
+     scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory,
+     component_updater::ComponentUpdateService* cus) {
++  if (!message_manager_) {
++    return;
++  }
+   if (url_loader_factory) {
+     url_loader_factory_ = url_loader_factory;
+   }
+@@ -218,10 +239,16 @@ void P3AService::Init(
+ }
+ 
+ void P3AService::OnRotation(MetricLogType log_type) {
++  if (!message_manager_) {
++    return;
++  }
+   rotation_callbacks_.Notify(log_type);
+ }
+ 
+ void P3AService::OnMetricCycled(const std::string& histogram_name) {
++  if (!message_manager_) {
++    return;
++  }
+   metric_cycled_callbacks_.Notify(histogram_name);
+ }
+ 
+@@ -235,6 +262,9 @@ std::optional<MetricLogType> P3AService::GetDynamicMetricLogType(
+ 
+ const MetricConfig* P3AService::GetMetricConfig(
+     std::string_view histogram_name) const {
++  if (!message_manager_) {
++    return nullptr;
++  }
+   // First check if there's a remote config for this metric
+   if (remote_config_manager_) {
+     const auto* remote_config =
+@@ -249,6 +279,9 @@ const MetricConfig* P3AService::GetMetricConfig(
+ }
+ 
+ void P3AService::OnRemoteConfigLoaded() {
++  if (!message_manager_) {
++    return;
++  }
+   if (!initialized_) {
+     Init(nullptr, nullptr);
+   } else {
+@@ -258,6 +291,9 @@ void P3AService::OnRemoteConfigLoaded() {
+ 
+ std::optional<MetricLogType> P3AService::GetLogTypeForHistogram(
+     std::string_view histogram_name) const {
++  if (!message_manager_) {
++    return std::nullopt;
++  }
+   if (remote_config_manager_) {
+     const auto* remote_config =
+         remote_config_manager_->GetRemoteMetricConfig(histogram_name);
+@@ -287,6 +323,9 @@ void P3AService::LoadDynamicMetrics() {
+ }
+ 
+ void P3AService::OnP3AEnabledChanged() {
++  if (!message_manager_) {
++    return;
++  }
+   if (initialized_) {
+     if (IsP3AEnabled()) {
+       message_manager_->Start(url_loader_factory_);
+@@ -301,6 +340,9 @@ void P3AService::OnP3AEnabledChanged() {
+ void P3AService::OnHistogramChanged(std::string_view histogram_name,
+                                     uint64_t name_hash,
+                                     base::HistogramBase::Sample32 sample) {
++  if (!message_manager_) {
++    return;
++  }
+   std::unique_ptr<base::HistogramSamples> samples =
+       base::StatisticsRecorder::FindHistogram(histogram_name)->SnapshotDelta();
+ 
+@@ -334,6 +376,9 @@ void P3AService::OnHistogramChanged(std::string_view histogram_name,
+ #if !BUILDFLAG(IS_IOS)
+ void P3AService::SetDefaultBrowserMonitor(
+     misc_metrics::DefaultBrowserMonitor* monitor) {
++  if (!message_manager_) {
++    return;
++  }
+   default_browser_observation_.Observe(monitor);
+   auto cached_status = monitor->GetCachedDefaultStatus();
+   if (cached_status.has_value()) {
+@@ -342,6 +387,9 @@ void P3AService::SetDefaultBrowserMonitor(
+ }
+ 
+ void P3AService::OnDefaultBrowserStatusChanged(bool is_default) {
++  if (!message_manager_) {
++    return;
++  }
+   message_manager_->SetIsBrowserDefault(is_default);
+ }
+ #endif  // !BUILDFLAG(IS_IOS)
+@@ -349,6 +397,9 @@ void P3AService::OnDefaultBrowserStatusChanged(bool is_default) {
+ void P3AService::OnCustomAttributeSet(
+     std::string_view attribute_name,
+     std::optional<std::string_view> attribute_value) {
++  if (!message_manager_) {
++    return;
++  }
+   ScopedDictPrefUpdate update(&*local_state_, kCustomAttributesDictPref);
+   if (attribute_value) {
+     update->Set(attribute_name, *attribute_value);
+@@ -359,6 +410,9 @@ void P3AService::OnCustomAttributeSet(
+ 
+ void P3AService::HandleHistogramChange(std::string_view histogram_name,
+                                        size_t bucket) {
++  if (!message_manager_) {
++    return;
++  }
+   VLOG(2) << "P3AService::OnHistogramChanged: histogram_name = "
+           << histogram_name << " Sample = " << bucket;
+ #if BUILDFLAG(IS_IOS)
+diff --git a/components/p3a/p3a_service.h b/components/p3a/p3a_service.h
+index cf097d980951e65d965b4ab470d7b4addb820830..172bf8a831af6bfe4aa6cc24bbee7e1570b07442 100644
+--- a/components/p3a/p3a_service.h
++++ b/components/p3a/p3a_service.h
+@@ -117,7 +117,8 @@ class P3AService : public base::RefCountedThreadSafe<P3AService>,
+   }
+ 
+   bool IsMessageManagerActiveForTesting() const {
+-    return message_manager_->IsActive();
++    // ClearPath Android creates no message manager.
++    return message_manager_ && message_manager_->IsActive();
+   }
+ 
+   // MessageManager::Delegate
+@@ -175,6 +176,7 @@ class P3AService : public base::RefCountedThreadSafe<P3AService>,
+       std::unique_ptr<base::StatisticsRecorder::ScopedHistogramSampleObserver>>
+       dynamic_metric_sample_callbacks_;
+ 
++  // Absent on ClearPath Android: no analytics collection, storage or upload.
+   std::unique_ptr<MessageManager> message_manager_;
+   std::unique_ptr<RemoteConfigManager> remote_config_manager_;
+ 

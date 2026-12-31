@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 099/135] ClearPath: components/sessions
+
+---
+ .../brave_content_serialized_navigation_driver_unittest.cc   | 5 +++++
+ .../sessions/content/content_serialized_navigation_driver.cc | 3 ++-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/components/sessions/content/brave_content_serialized_navigation_driver_unittest.cc b/components/sessions/content/brave_content_serialized_navigation_driver_unittest.cc
+index 49841ba43f78658765d4191710f361828ce8f069..eae2230a0d1a89d2db9f3041a03fe1d6f0252f08 100644
+--- a/components/sessions/content/brave_content_serialized_navigation_driver_unittest.cc
++++ b/components/sessions/content/brave_content_serialized_navigation_driver_unittest.cc
+@@ -66,6 +66,11 @@ TEST(BraveContentSerializedNavigationDriverTest,
+   navigation.set_virtual_url(GURL("brave://flags"));
+   driver->Sanitize(&navigation);
+   EXPECT_EQ(GURL("chrome://flags"), navigation.virtual_url());
++
++  // ClearPath's own display scheme is restored the same way.
++  navigation.set_virtual_url(GURL("clearpath://flags"));
++  driver->Sanitize(&navigation);
++  EXPECT_EQ(GURL("chrome://flags"), navigation.virtual_url());
+ }
+ 
+ }  // namespace sessions
+diff --git a/components/sessions/content/content_serialized_navigation_driver.cc b/components/sessions/content/content_serialized_navigation_driver.cc
+index 725b79337c37bb714c150e5440b94501e1ff00c2..bc998593afc62c117ac4b3c877aa93e51921264e 100644
+--- a/components/sessions/content/content_serialized_navigation_driver.cc
++++ b/components/sessions/content/content_serialized_navigation_driver.cc
+@@ -24,7 +24,8 @@ namespace {
+ 
+ void RestoreBraveSchemeAsChromeScheme(SerializedNavigationEntry& navigation) {
+   const GURL& virtual_url = navigation.virtual_url();
+-  if (virtual_url.SchemeIs(content::kBraveUIScheme)) {
++  if (virtual_url.SchemeIs(content::kBraveUIScheme) ||
++      virtual_url.SchemeIs(content::kClearPathUIScheme)) {
+     GURL::Replacements replacements;
+     replacements.SetSchemeStr(content::kChromeUIScheme);
+     navigation.set_virtual_url(virtual_url.ReplaceComponents(replacements));

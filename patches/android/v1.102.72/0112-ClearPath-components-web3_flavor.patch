@@ -1,0 +1,2048 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 112/135] ClearPath: components/web3_flavor
+
+---
+ components/web3_flavor/BUILD.gn               |  82 ++
+ components/web3_flavor/device_word.h          |  33 +
+ components/web3_flavor/flavor.gni             | 133 ++++
+ components/web3_flavor/web3_flavor.cc         | 749 ++++++++++++++++++
+ components/web3_flavor/web3_flavor.h          | 223 ++++++
+ .../web3_flavor/web3_flavor_unittest.cc       | 536 +++++++++++++
+ components/web3_flavor/web3_version.cc        | 167 ++++
+ components/web3_flavor/web3_version.h         |  53 ++
+ 8 files changed, 1976 insertions(+)
+ create mode 100644 components/web3_flavor/BUILD.gn
+ create mode 100644 components/web3_flavor/device_word.h
+ create mode 100644 components/web3_flavor/flavor.gni
+ create mode 100644 components/web3_flavor/web3_flavor.cc
+ create mode 100644 components/web3_flavor/web3_flavor.h
+ create mode 100644 components/web3_flavor/web3_flavor_unittest.cc
+ create mode 100644 components/web3_flavor/web3_version.cc
+ create mode 100644 components/web3_flavor/web3_version.h
+
+diff --git a/components/web3_flavor/BUILD.gn b/components/web3_flavor/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..521c539d307b8c4d74e0ffa1d30ee6788bcbce9b
+--- /dev/null
++++ b/components/web3_flavor/BUILD.gn
+@@ -0,0 +1,82 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import("//brave/build/version.gni")
++import("//brave/components/web3_flavor/flavor.gni")
++import("//build/buildflag_header.gni")
++
++# The Brave release this source is (brave-core's package.json "version"; see
++# web3_version.h). The file's top-level "version" line is the first one that
++# starts with "version" once each line is trimmed; checked to look like a
++# version number, so a format change stops the build instead of showing junk.
++_package_version_lines =
++    filter_include(read_file("//brave/package.json", "list lines"),
++                   [ "\"version\": \"*\"," ])
++assert(_package_version_lines != [], "no version in //brave/package.json")
++_web3_engine_version_parts = string_split(_package_version_lines[0], "\"")
++_web3_engine_version = _web3_engine_version_parts[3]
++_web3_engine_version_rest = _web3_engine_version
++foreach(c,
++        [
++          "0",
++          "1",
++          "2",
++          "3",
++          "4",
++          "5",
++          "6",
++          "7",
++          "8",
++          "9",
++          ".",
++        ]) {
++  _web3_engine_version_rest = string_replace(_web3_engine_version_rest, c, "")
++}
++assert(_web3_engine_version_rest == "" &&
++           string_split(_web3_engine_version, ".") != [ _web3_engine_version ],
++       "unexpected Brave version in //brave/package.json: " +
++           _web3_engine_version)
++
++buildflag_header("buildflags") {
++  header = "buildflags.h"
++  _localtest = web3_build_flavor == "localtest"
++  _release = web3_build_flavor == "release"
++  flags = [
++    "WEB3_FLAVOR_LOCALTEST=$_localtest",
++    "WEB3_FLAVOR_RELEASE=$_release",
++    "WEB3_RELEASE_RULES_KEY=\"$web3_release_rules_key\"",
++    "WEB3_HARNESS_PUBLIC_KEY=\"$web3_harness_public_key\"",
++    "WEB3_CLEARPATH_DATA_KEY=\"$web3_clearpath_data_key\"",
++    "WEB3_CLEARPATH_DATA_LOCATIONS=\"$web3_clearpath_data_locations\"",
++    "WEB3_ENGINE_VERSION=\"$_web3_engine_version\"",
++    "WEB3_CHROMIUM_VERSION=\"$chrome_version_string\"",
++  ]
++}
++
++# Which local build this is, and the guard that keeps the two builds' profiles
++# apart, and the check of the signed test grant. Depends on //base and
++# BoringSSL only: used from the earliest start-up code.
++static_library("web3_flavor") {
++  sources = [
++    "web3_flavor.cc",
++    "web3_flavor.h",
++    "web3_version.cc",
++    "web3_version.h",
++  ]
++  public_deps = [
++    ":device_word",
++    "//base",
++  ]
++  deps = [
++    ":buildflags",
++    "//third_party/boringssl",
++  ]
++}
++
++# The device word of the fixed sentences (device_word.h): depends on nothing
++# but //build, so components/ and browser/ can both use it.
++source_set("device_word") {
++  sources = [ "device_word.h" ]
++  public_deps = [ "//build:buildflag_header_h" ]
++}
+diff --git a/components/web3_flavor/device_word.h b/components/web3_flavor/device_word.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d60a6994be9755d4f5d134193e318c297d431af
+--- /dev/null
++++ b/components/web3_flavor/device_word.h
+@@ -0,0 +1,33 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_FLAVOR_DEVICE_WORD_H_
++#define BRAVE_COMPONENTS_WEB3_FLAVOR_DEVICE_WORD_H_
++
++#include <string_view>
++
++#include "build/build_config.h"
++
++// The device's own word in ClearPath's fixed sentences ("kept on this
++// computer" / "kept on this phone"). Chosen where the sentence is written, at
++// compile time, never by searching a finished page: a name, address, link, form
++// value or typed text that happens to contain "computer" is never touched.
++// DEVICE_WORD is a string literal, so it sits between literals:
++//   "kept on this " DEVICE_WORD ". Nothing is sent."
++// DeviceWord() is the same word where a literal is not possible.
++// This header depends on nothing but build_config.h, so components/ and
++// browser/ may both include it.
++#if BUILDFLAG(IS_ANDROID)
++#define DEVICE_WORD "phone"
++#else
++#define DEVICE_WORD "computer"
++#endif
++
++namespace web3 {
++inline constexpr std::string_view DeviceWord() {
++  return DEVICE_WORD;
++}
++}  // namespace web3
++
++#endif  // BRAVE_COMPONENTS_WEB3_FLAVOR_DEVICE_WORD_H_
+diff --git a/components/web3_flavor/flavor.gni b/components/web3_flavor/flavor.gni
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc0f30fed172aabd1c55afe91d39ce40df5ea6e9
+--- /dev/null
++++ b/components/web3_flavor/flavor.gni
+@@ -0,0 +1,133 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++declare_args() {
++  # Which build this is: "dev" (debug self-checks on), "localtest"
++  # (release-style: optimized, debug self-checks off), or, on Android,
++  # "release" (the public phone release: product name
++  # "ClearPath", no TEST/DEV mark, its own app tile; the release flavor).
++  # Compiled into the binary: it decides the product name, the marker inside
++  # the window, the desktop identity, and the default profile folder, so that
++  # the builds can be installed and run side by side and never share a profile.
++  web3_build_flavor = "dev"
++
++  # The PUBLIC Ed25519 key (64 hex digits) of the test harness of the machine
++  # this build is made on. Test-only switches (mock endpoints, remote
++  # debugging, sandbox and certificate switches, ...) are honoured only for a
++  # run that carries a grant signed with the matching private key, which never
++  # leaves that machine and is in no package. Empty (the default): the binary
++  # honours no test-only switch at all. A release build must leave it empty.
++  web3_harness_public_key = ""
++
++  # Fuzzing builds only (use_libfuzzer): leave Brave's own fuzz targets out
++  # of the build, so that the project's fuzz targets can be built by
++  # themselves. No effect on any other build.
++  web3_own_fuzzers_only = false
++
++  # ClearPath's own protection-data publisher: its PUBLIC Ed25519 key (64 hex digits)
++  # and its locations ("https://host", comma-separated, at most 4). Both are
++  # supplied by the publisher (a production key and a publication place: external). Empty
++  # (the default): the built-in "ClearPath" publisher is shown as not
++  # available and nothing is asked. Never a test or development key.
++  web3_clearpath_data_key = ""
++  web3_clearpath_data_locations = ""
++
++  # RELEASE flavour only (Android): the PRODUCTION
++  # protection-rules public key (64 lower-case hex digits). The release trusts
++  # only this key for protection rules, never the published development key.
++  # Same argument as the desktop release build.
++  web3_release_rules_key = ""
++
++  # RELEASE flavour only (Android): the PRODUCTION
++  # protection-rules list to bundle instead of the development-signed
++  # assets/clearpath-rules.cprs, as an absolute path, and its expected
++  # SHA-256 (64 lower-case hex). The build checks the file with the browser's
++  # own verifier, accepting only web3_release_rules_key
++  # (//brave/components/web3_protection:cprs_release_check), copies the checked
++  # bytes into the out dir and pins them; the source tree is never written.
++  web3_release_rules_file = ""
++  web3_release_rules_sha256 = ""
++}
++
++# "release" here is the Android release (this source tree builds the phone;
++# the host toolchain of that build sees the same value).
++assert(web3_build_flavor == "dev" || web3_build_flavor == "localtest" ||
++           web3_build_flavor == "release",
++       "web3_build_flavor must be \"dev\", \"localtest\" or \"release\"")
++
++assert(web3_build_flavor != "release" || web3_harness_public_key == "",
++       "a release build must not carry a test-harness key")
++
++assert(web3_build_flavor == "release" ||
++           (web3_release_rules_key == "" && web3_release_rules_file == "" &&
++            web3_release_rules_sha256 == ""),
++       "web3_release_rules_key/_file/_sha256 belong to the release flavour only")
++
++assert(web3_build_flavor != "release" ||
++           (web3_release_rules_file != "" && web3_release_rules_sha256 != ""),
++       "a release build bundles the production rules list: set " +
++           "web3_release_rules_file and web3_release_rules_sha256")
++
++_web3_rules_sha_rest = web3_release_rules_sha256
++foreach(c,
++        [
++          "0",
++          "1",
++          "2",
++          "3",
++          "4",
++          "5",
++          "6",
++          "7",
++          "8",
++          "9",
++          "a",
++          "b",
++          "c",
++          "d",
++          "e",
++          "f",
++        ]) {
++  _web3_rules_sha_rest = string_replace(_web3_rules_sha_rest, c, "")
++}
++assert(_web3_rules_sha_rest == "",
++       "web3_release_rules_sha256 must be lower-case hex digits only")
++
++# Only lower-case hex digits, so no other spelling of the
++# development key can slip past the compare below (ruleset.h refuses it in any
++# case as well; the length is checked there by static_assert).
++_web3_rules_key_rest = web3_release_rules_key
++foreach(c,
++        [
++          "0",
++          "1",
++          "2",
++          "3",
++          "4",
++          "5",
++          "6",
++          "7",
++          "8",
++          "9",
++          "a",
++          "b",
++          "c",
++          "d",
++          "e",
++          "f",
++        ]) {
++  _web3_rules_key_rest = string_replace(_web3_rules_key_rest, c, "")
++}
++assert(_web3_rules_key_rest == "",
++       "web3_release_rules_key must be lower-case hex digits only")
++
++assert(web3_build_flavor != "release" ||
++           (web3_release_rules_key != "" &&
++            web3_release_rules_key !=
++                "6f673c1336cd118e2d0b19b50acf5b8da13c9e288793d1080a5a231c993a119a"),
++       "a release build needs web3_release_rules_key (the production " +
++           "protection-rules key, never the development key)")
++
++assert(!is_official_build || web3_harness_public_key == "",
++       "an official build must not carry a test-harness key")
+diff --git a/components/web3_flavor/web3_flavor.cc b/components/web3_flavor/web3_flavor.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..b21f7f689220353d59edb8fbda60d6e2d10aa599
+--- /dev/null
++++ b/components/web3_flavor/web3_flavor.cc
+@@ -0,0 +1,749 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_flavor/web3_flavor.h"
++
++#include <errno.h>
++#include <signal.h>
++#include <stdio.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <memory>
++
++#include "base/command_line.h"
++#include "base/containers/span.h"
++#include "base/environment.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/logging.h"
++#include "base/process/launch.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "brave/components/web3_flavor/buildflags.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++namespace web3_flavor {
++
++namespace {
++
++bool g_test_switches_allowed = false;
++
++constexpr size_t kMaxMarkerBytes = 256;
++
++bool IsVersion(std::string_view text) {
++  return !text.empty() && text.size() <= 40 &&
++         std::ranges::all_of(text, [](char c) {
++           return base::IsAsciiDigit(c) || c == '.';
++         });
++}
++
++std::vector<uint32_t> VersionParts(std::string_view text) {
++  std::vector<uint32_t> parts;
++  for (std::string_view piece : base::SplitStringPiece(
++           text, ".", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
++    unsigned value = 0;
++    base::StringToUint(piece, &value);
++    parts.push_back(value);
++  }
++  return parts;
++}
++
++}  // namespace
++
++std::string_view Token() {
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++  return "release";
++#elif BUILDFLAG(WEB3_FLAVOR_LOCALTEST)
++  return "localtest";
++#else
++  return "dev";
++#endif
++}
++
++std::string_view Mark() {
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++  // The public release carries NO mark (no "beta"). Empty = no mark in the page header.
++  return "";
++#elif BUILDFLAG(WEB3_FLAVOR_LOCALTEST)
++  return "LOCAL TEST";
++#else
++  return "DEV";
++#endif
++}
++
++std::string_view ProductName() {
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++  return "ClearPath";
++#elif BUILDFLAG(WEB3_FLAVOR_LOCALTEST)
++  return "ClearPath (LOCAL TEST)";
++#else
++  return "ClearPath (DEV)";
++#endif
++}
++
++std::string_view PackageName() {
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++  return "clearpath";
++#elif BUILDFLAG(WEB3_FLAVOR_LOCALTEST)
++  return "clearpath-localtest";
++#else
++  return "clearpath-dev";
++#endif
++}
++
++std::string DesktopEntryId() {
++  return base::StrCat({PackageName(), ".desktop"});
++}
++
++bool IsNewerVersion(std::string_view a, std::string_view b) {
++  const std::vector<uint32_t> left = VersionParts(a);
++  const std::vector<uint32_t> right = VersionParts(b);
++  for (size_t i = 0; i < std::max(left.size(), right.size()); ++i) {
++    const uint32_t l = i < left.size() ? left[i] : 0;
++    const uint32_t r = i < right.size() ? right[i] : 0;
++    if (l != r) {
++      return l > r;
++    }
++  }
++  return false;
++}
++
++ProfileVerdict CheckProfile(const base::FilePath& user_data_dir,
++                            std::string_view own_version) {
++  ProfileVerdict verdict;
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(
++          user_data_dir.AppendASCII(kMarkerFileName), &text,
++          kMaxMarkerBytes)) {
++    return verdict;  // no marker
++  }
++  for (std::string_view line : base::SplitStringPiece(
++           text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    if (line.starts_with("flavor=")) {
++      verdict.marker_flavor = std::string(line.substr(7));
++    } else if (line.starts_with("version=")) {
++      verdict.marker_version = std::string(line.substr(8));
++    }
++  }
++  // A marker that cannot be read as one is not this build's: refused rather
++  // than guessed at.
++  if ((verdict.marker_flavor != "dev" && verdict.marker_flavor != "localtest" &&
++       verdict.marker_flavor != "release") ||
++      !IsVersion(verdict.marker_version)) {
++    verdict.marker_flavor = "unknown";
++    verdict.check = ProfileCheck::kOtherFlavor;
++    return verdict;
++  }
++  if (verdict.marker_flavor != Token()) {
++    verdict.check = ProfileCheck::kOtherFlavor;
++  } else if (IsNewerVersion(verdict.marker_version, own_version)) {
++    verdict.check = ProfileCheck::kNewerVersion;
++  }
++  return verdict;
++}
++
++bool WriteProfileMarker(const base::FilePath& user_data_dir,
++                        std::string_view own_version) {
++  return base::ImportantFileWriter::WriteFileAtomically(
++      user_data_dir.AppendASCII(kMarkerFileName),
++      base::StrCat({"flavor=", Token(), "\nversion=", own_version, "\n"}));
++}
++
++std::string RefusalMessage(const ProfileVerdict& verdict,
++                           const base::FilePath& user_data_dir,
++                           std::string_view own_version) {
++  if (verdict.check == ProfileCheck::kNewerVersion) {
++    return base::StrCat(
++        {ProductName(), " did not start.\n\nThe profile folder\n  ",
++         user_data_dir.value(), "\nwas last used by a NEWER version of this "
++         "browser (", verdict.marker_version, "); this is version ",
++         own_version, ". An older browser must not open a newer profile: it "
++         "could damage it.\n\nNothing in the folder was changed. Install the "
++         "newer version again, or start this one with another profile "
++         "folder."});
++  }
++  return base::StrCat(
++      {ProductName(), " did not start.\n\nThe profile folder\n  ",
++       user_data_dir.value(), "\nbelongs to the other build of this browser (",
++       verdict.marker_flavor == "localtest"   ? "LOCAL TEST"
++       : verdict.marker_flavor == "dev"       ? "DEV"
++       : verdict.marker_flavor == "release"   ? "the release"
++                                              : "unknown",
++       "). The two builds keep separate profiles and never open each "
++       "other's.\n\nNothing in the folder was changed. Start this build "
++       "with its own launcher (", PackageName(), "), which uses its own "
++       "folder."});
++}
++
++namespace {
++
++// The start-up code runs before any window toolkit exists. So that a person
++// who started the browser from an icon sees why nothing opened, the reason is
++// handed to whichever small dialog program the desktop has. Best effort: the
++// reason is always on stderr as well.
++void ShowRefusalWindow(const std::string& message) {
++  std::unique_ptr<base::Environment> env = base::Environment::Create();
++  if (!env->HasVar("DISPLAY") && !env->HasVar("WAYLAND_DISPLAY")) {
++    return;
++  }
++  const std::string title(ProductName());
++  const std::vector<std::vector<std::string>> candidates = {
++      {"zenity", "--error", "--no-markup", "--width=520",
++       base::StrCat({"--title=", title}), base::StrCat({"--text=", message})},
++      {"kdialog", "--title", title, "--error", message},
++      {"xmessage", "-center", "-title", title, message},
++  };
++  for (const auto& argv : candidates) {
++    if (!base::ExecutableExistsInPath(env.get(), argv[0])) {
++      continue;
++    }
++    base::LaunchOptions options;
++    options.new_process_group = true;
++    if (base::LaunchProcess(argv, options).IsValid()) {
++      return;
++    }
++  }
++}
++
++}  // namespace
++
++int EarlyStartup(base::CommandLine* command_line,
++                 const base::FilePath& user_data_dir,
++                 const base::FilePath& default_user_data_dir,
++                 std::string_view own_version) {
++  // Desktop identity, also when the binary is started without its launcher:
++  // never grouped under (or mistaken for) an installed Brave or the other
++  // build.
++  std::unique_ptr<base::Environment> env = base::Environment::Create();
++  if (!env->HasVar("CHROME_DESKTOP")) {
++    env->SetVar("CHROME_DESKTOP", DesktopEntryId());
++  }
++  if (!command_line->HasSwitch("class")) {
++    command_line->AppendSwitchASCII("class", PackageName());
++  }
++
++  const HarnessGrant grant =
++      ReadHarnessGrant(user_data_dir, default_user_data_dir);
++  const std::vector<std::string> removed =
++      EnforceTestSwitchPolicy(command_line, grant);
++  SetTestSwitchesAllowed(grant.valid);
++  if (!grant.refusal.empty()) {
++    LOG(ERROR) << ProductName() << ": the test grant file in "
++               << user_data_dir.value() << " was NOT accepted: "
++               << grant.refusal << ". No test-only switch is honoured.";
++  }
++  for (const std::string& name : removed) {
++    LOG(ERROR) << ProductName() << ": --" << name
++               << " is a test-only switch and was ignored: this run has no "
++                  "signed test grant that allows it.";
++  }
++  if (grant.valid) {
++    LOG(ERROR) << ProductName()
++               << ": TEST RUN. A signed test grant was accepted for this "
++                  "profile folder; test-only switches are honoured"
++               << (grant.no_sandbox ? ", including switching the sandbox off"
++                                    : "")
++               << (grant.tls_off ? ", including ignoring certificate errors"
++                                 : "")
++               << ". This is not an ordinary browsing session.";
++  } else {
++    // Chromium also takes a TLS key log file from the environment.
++    env->UnSetVar("SSLKEYLOGFILE");
++  }
++
++  const ProfileVerdict verdict = CheckProfile(user_data_dir, own_version);
++  if (verdict.check != ProfileCheck::kOk) {
++    const std::string message =
++        RefusalMessage(verdict, user_data_dir, own_version);
++    LOG(ERROR) << message;
++    ShowRefusalWindow(message);
++    return kRefusedExitCode;
++  }
++  // The marker is written before anything else touches the folder, so a
++  // crash right after cannot leave an unmarked profile of this build.
++  if (!base::CreateDirectory(user_data_dir) ||
++      !WriteProfileMarker(user_data_dir, own_version)) {
++    LOG(ERROR) << ProductName() << ": could not mark the profile folder "
++               << user_data_dir.value();
++  }
++  return 0;
++}
++
++std::vector<std::string_view> SandboxOffSwitches() {
++  return {
++      "no-sandbox",
++      "disable-setuid-sandbox",
++      "disable-namespace-sandbox",
++      "disable-seccomp-filter-sandbox",
++      "disable-gpu-sandbox",
++      "no-zygote",
++      "single-process",
++      "disable-site-isolation-trials",
++      // GPU code in the browser process, outside the GPU sandbox.
++      "in-process-gpu",
++      // A command put in front of a child process runs outside the sandbox.
++      "renderer-cmd-prefix",
++      "utility-cmd-prefix",
++      "gpu-launcher",
++      "ppapi-plugin-launcher",
++  };
++}
++
++std::vector<std::string_view> TlsOffSwitches() {
++  return {
++      "ignore-certificate-errors",
++      "ignore-certificate-errors-spki-list",
++      "ignore-urlfetcher-cert-requests",
++      "allow-insecure-localhost",
++      "unsafely-treat-insecure-origin-as-secure",
++      "allow-running-insecure-content",
++      "disable-web-security",
++      // Writes the session keys of every TLS connection to a file.
++      "ssl-key-log-file",
++  };
++}
++
++std::vector<std::string_view> TestOnlySwitches() {
++  std::vector<std::string_view> all = {
++      "web3-resolver-config",
++      "web3-discovery-index",
++      "web3-protection-rules",
++      "web3-handoff-dry-run",
++      "web3-no-dns-rule",
++      "web3-legacy-security-ui",
++      "web3-index-test-addresses",
++      "web3-index-test-config",
++      "web3-test-clock-offset",
++      "web3-protection-test-engine-delay-ms",
++      "web3-protection-test-no-startup-gate",
++      "web3-protection-test-engine-fail-version",
++      "web3-protection-test-engine-fail",
++      "web3-test-frame-policy-seed",
++      "web3-data-test-config",
++      "web3-ct-test-config",
++      "web3-threat-test-config",
++      // Certificate components (web3_cert_components.h): a test update
++      // address on 127.0.0.1.
++      "web3-component-test-url",
++      "web3-test-index-file",
++      "web3-test-extension-file",
++      "web3-test-extension-prompt",
++      // The browser stops at a stage of a data
++      // update; a test stand-in for Google's update address and a
++      // shorter schedule of ClearPath's own wallet update check.
++      "web3-data-test-kill-at",
++      "web3-ext-test-google",
++      "web3-ext-test-schedule-seconds",
++      "web3-ext-test-listed",
++      // A test key standing in for the Chrome Web
++      // Store's, for files from the test stand-in for Google.
++      "web3-ext-test-store-key",
++      // The app menu writes its items to the log, so a
++      // test can read the native menus (they are not web pages).
++      "web3-test-log-menus",
++      // The page-information bubble writes its
++      // accessibility tree (the words assistive technology reads) to the log.
++      "web3-test-log-bubble-a11y",
++      // A signed test run's settings seals behave as without
++      // a keyring in a person's browser (web3_approval.cc).
++      "web3-test-approval-strict-keyring",
++      // Chromium's own. A debugging port gives full control of the browser.
++      "remote-debugging-port",
++      "remote-debugging-pipe",
++      "remote-debugging-address",
++      "remote-allow-origins",
++      "remote-debugging-io-pipes",
++      "enable-ui-devtools",
++      // Resolver overrides: a name answered with an address of the caller's
++      // choice.
++      "host-resolver-rules",
++      "host-rules",
++      "load-extension",
++      // The same as "load-extension" (extensions are loaded
++      // from the folders it names), or a way round the restrictions on
++      // ClearPath's own pages.
++      "disable-extensions-except",
++      "allowlisted-extension-id",
++      "extensions-on-chrome-urls",
++      "extensions-on-extension-urls",
++      "silent-debugger-extension-api",
++      "enable-unsafe-extension-debugging",
++      "enable-automation",
++      // Hides Chromium's own warnings about unsafe switches.
++      "test-type",
++      // Switches that
++      // weaken the extension or renderer boundary.
++      "allow-unpacked-perfetto-extension",  // trusted debugger for one key
++      "load-apps",
++      "disable-extensions-file-access-check",
++      "custom-devtools-frontend",
++      "apps-gallery-url",
++      "apps-gallery-update-url",
++      "apps-gallery-download-url",
++      "js-flags",
++      // More of Chromium's extension switches that
++      // widen what an extension may do or load.
++      "enable-experimental-extension-apis",
++      "allow-legacy-extension-manifests",
++      "allow-http-background-page",
++      "allow-future-manifest-version",
++      "extension-test-api-on-web-pages",
++      "load-signin-profile-test-extension",
++      "load-guest-mode-test-extension",
++      "disable-app-content-verification",
++      "enable-extension-ai-data-collection",
++      "enable-extension-actor-api",
++  };
++  for (std::string_view name : SandboxOffSwitches()) {
++    all.push_back(name);
++  }
++  for (std::string_view name : TlsOffSwitches()) {
++    all.push_back(name);
++  }
++  return all;
++}
++
++namespace {
++
++constexpr char kGrantHeader[] = "clearpath-test-grant 1";
++constexpr size_t kMaxGrantBytes = 8192;
++
++HarnessGrant Refused(std::string_view why) {
++  HarnessGrant grant;
++  grant.refusal = std::string(why);
++  return grant;
++}
++
++// The public harness key compiled into this binary, or empty.
++std::vector<uint8_t> CompiledHarnessKey() {
++  std::vector<uint8_t> key;
++  if constexpr (std::string_view(BUILDFLAG(WEB3_HARNESS_PUBLIC_KEY)).size() ==
++                2 * ED25519_PUBLIC_KEY_LEN) {
++    if (!base::HexStringToBytes(BUILDFLAG(WEB3_HARNESS_PUBLIC_KEY), &key)) {
++      key.clear();
++    }
++  }
++  return key;
++}
++
++}  // namespace
++
++bool HasHarnessKey() {
++  return !CompiledHarnessKey().empty();
++}
++
++HarnessGrant VerifyHarnessGrant(std::string_view text,
++                                base::span<const uint8_t> public_key,
++                                const base::FilePath& real_profile_dir,
++                                base::Time now) {
++  if (public_key.size() != ED25519_PUBLIC_KEY_LEN) {
++    return Refused("this build has no harness key");
++  }
++  if (text.empty() || text.size() > kMaxGrantBytes) {
++    return Refused("it is empty or too large: not a signed grant");
++  }
++  // The signature covers every byte before the last line.
++  const size_t sig_at = text.rfind("\nsig=");
++  if (sig_at == std::string_view::npos || !text.ends_with("\n")) {
++    return Refused("it carries no signature");
++  }
++  const std::string_view body = text.substr(0, sig_at + 1);
++  const std::string_view sig_hex =
++      text.substr(sig_at + 5, text.size() - sig_at - 6);
++  std::vector<uint8_t> signature;
++  if (sig_hex.size() != 2 * ED25519_SIGNATURE_LEN ||
++      !base::HexStringToBytes(sig_hex, &signature)) {
++    return Refused("its signature is not readable");
++  }
++  if (ED25519_verify(reinterpret_cast<const uint8_t*>(body.data()),
++                     body.size(), signature.data(), public_key.data()) != 1) {
++    return Refused("its signature was not made with this build's harness key");
++  }
++  // Only now is the text read: every field below is covered by the signature.
++  const std::vector<std::string_view> lines = base::SplitStringPiece(
++      body, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++  if (lines.size() != 6 || lines[0] != kGrantHeader ||
++      !lines[1].starts_with("flavor=") || !lines[2].starts_with("profile=") ||
++      !lines[3].starts_with("issued=") || !lines[4].starts_with("expires=") ||
++      !lines[5].starts_with("caps=")) {
++    return Refused("it is not in the grant format");
++  }
++  if (lines[1].substr(7) != Token()) {
++    return Refused("it was issued for the other build");
++  }
++  if (real_profile_dir.empty() ||
++      lines[2].substr(8) != real_profile_dir.value()) {
++    return Refused("it was issued for another profile folder");
++  }
++  int64_t issued = 0;
++  int64_t expires = 0;
++  if (!base::StringToInt64(lines[3].substr(7), &issued) ||
++      !base::StringToInt64(lines[4].substr(8), &expires) || issued <= 0 ||
++      expires <= issued || expires - issued > kMaxGrantLifetimeSeconds) {
++    return Refused("its validity period is not acceptable");
++  }
++  const int64_t now_s = now.InSecondsFSinceUnixEpoch();
++  if (issued > now_s + kGrantClockSkewSeconds) {
++    return Refused("it is dated in the future");
++  }
++  if (now_s >= expires) {
++    return Refused("it has expired");
++  }
++  HarnessGrant grant;
++  for (std::string_view cap : base::SplitStringPiece(
++           lines[5].substr(5), ",", base::KEEP_WHITESPACE,
++           base::SPLIT_WANT_NONEMPTY)) {
++    if (cap == "nosandbox") {
++      grant.no_sandbox = true;
++    } else if (cap == "tls-off") {
++      grant.tls_off = true;
++    } else {
++      return Refused("it names a permission this build does not know");
++    }
++  }
++  grant.valid = true;
++  return grant;
++}
++
++HarnessGrant ReadHarnessGrant(const base::FilePath& user_data_dir,
++                              const base::FilePath& default_user_data_dir) {
++  if (user_data_dir.empty()) {
++    return HarnessGrant();
++  }
++  const base::FilePath grant_file =
++      user_data_dir.AppendASCII(kHarnessGrantFileName);
++  if (!base::PathExists(grant_file)) {
++    return HarnessGrant();
++  }
++  const std::vector<uint8_t> key = CompiledHarnessKey();
++  if (key.empty()) {
++    return Refused("this build has no harness key");
++  }
++  // Symbolic links are resolved first: a link to the default folder is the
++  // default folder.
++  const base::FilePath real = base::MakeAbsoluteFilePath(user_data_dir);
++  if (real.empty() || user_data_dir == default_user_data_dir ||
++      real == default_user_data_dir ||
++      real == base::MakeAbsoluteFilePath(default_user_data_dir)) {
++    return Refused("the build's own default profile folder is never a test "
++                   "profile");
++  }
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(grant_file, &text, kMaxGrantBytes)) {
++    return Refused("it is empty or too large: not a signed grant");
++  }
++  return VerifyHarnessGrant(text, key, real, base::Time::Now());
++}
++
++std::vector<std::string> EnforceTestSwitchPolicy(
++    base::CommandLine* command_line,
++    const HarnessGrant& grant) {
++  std::vector<std::string> removed;
++  auto remove = [&](std::string_view name) {
++    if (command_line->HasSwitch(name)) {
++      command_line->RemoveSwitch(name);
++      removed.emplace_back(name);
++    }
++  };
++  // Engine features ClearPath's security depends on cannot be switched on or
++  // off from the command line, also not in a test run. The strict
++  // extension-debugger refusal is Chromium's feature
++  // "ExtensionDebuggerStrictPolicyRestrictions", a kill switch that would let
++  // extensions attach the debugger to Web3 pages.
++  // "Web3UserEnabledRemoteDebugging" would open a debugging port from Local
++  // State (chrome://inspect's switch). "PageGraph" (the engine
++  // maker's page-graph recorder, brave_page_graph::features::kPageGraph, off
++  // by default) cannot be switched on with --enable-features either. PageGraph
++  // is compiled into desktop builds today (gn arg enable_brave_page_graph),
++  // so this entry is the guard. Android builds with that arg off and also calls
++  // this function at start
++  // (browser/web3/android/clearpath_android_startup.cc).
++  constexpr std::string_view kKeptOn[] = {
++      "ExtensionDebuggerStrictPolicyRestrictions"};
++  constexpr std::string_view kKeptOff[] = {"Web3UserEnabledRemoteDebugging",
++                                           "PageGraph"};
++  auto filter_features = [&](std::string_view list_switch,
++                             base::span<const std::string_view> protected_names) {
++    if (!command_line->HasSwitch(list_switch)) {
++      return;
++    }
++    std::vector<std::string> kept;
++    bool changed = false;
++    for (const std::string& entry : base::SplitString(
++             command_line->GetSwitchValueASCII(list_switch), ",",
++             base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++      // "Name", "Name<Trial", "Name:param/value"; "*" marks a default.
++      std::string_view name = entry;
++      name = name.substr(name.starts_with("*") ? 1 : 0);
++      name = name.substr(0, name.find_first_of("<:"));
++      if (std::ranges::find(protected_names, name) != protected_names.end()) {
++        removed.push_back(base::StrCat({list_switch, "=", name}));
++        changed = true;
++        continue;
++      }
++      kept.push_back(entry);
++    }
++    if (changed) {
++      command_line->RemoveSwitch(list_switch);
++      if (!kept.empty()) {
++        command_line->AppendSwitchASCII(list_switch,
++                                        base::JoinString(kept, ","));
++      }
++    }
++  };
++  filter_features("disable-features", kKeptOn);
++  filter_features("enable-features", kKeptOff);
++  // The engine ships ExtensionDebuggerStrictPolicyRestrictions
++  // DISABLED by default, so removing the kill switch would not keep it on and
++  // extensions could attach the debugger to ordinary Web3 pages. A feature
++  // ClearPath keeps on is switched on explicitly, in every run.
++  {
++    std::vector<std::string> enabled = base::SplitString(
++        command_line->GetSwitchValueASCII("enable-features"), ",",
++        base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++    bool added = false;
++    for (std::string_view name : kKeptOn) {
++      const bool listed = std::ranges::any_of(
++          enabled, [&](const std::string& entry) {
++            std::string_view n = entry;
++            n = n.substr(n.starts_with("*") ? 1 : 0);
++            return n.substr(0, n.find_first_of("<:")) == name;
++          });
++      if (!listed) {
++        enabled.emplace_back(name);
++        added = true;
++      }
++    }
++    if (added) {
++      command_line->RemoveSwitch("enable-features");
++      command_line->AppendSwitchASCII("enable-features",
++                                      base::JoinString(enabled, ","));
++    }
++  }
++  if (!grant.valid) {
++    for (std::string_view name : TestOnlySwitches()) {
++      remove(name);
++    }
++    return removed;
++  }
++  if (!grant.no_sandbox) {
++    for (std::string_view name : SandboxOffSwitches()) {
++      remove(name);
++    }
++  }
++  if (!grant.tls_off) {
++    for (std::string_view name : TlsOffSwitches()) {
++      remove(name);
++    }
++  }
++  return removed;
++}
++
++bool TestSwitchesAllowed() {
++  return g_test_switches_allowed;
++}
++
++void SetTestSwitchesAllowed(bool allowed) {
++  g_test_switches_allowed = allowed;
++}
++
++std::string_view LegacyPackageName() {
++  // Profile folders of the earlier package name web3-browser-* are moved to
++  // clearpath-* at the first start (chrome_paths_linux.cc).
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++  return "";
++#elif BUILDFLAG(WEB3_FLAVOR_LOCALTEST)
++  return "web3-browser-localtest";
++#else
++  return "web3-browser-dev";
++#endif
++}
++
++namespace {
++
++bool ProcessIsAlive(int pid) {
++  return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
++}
++
++std::string ThisHostName() {
++  char name[256] = {};
++  if (gethostname(name, sizeof(name) - 1) != 0) {
++    return std::string();
++  }
++  return name;
++}
++
++// A Chromium "SingletonLock" is a symbolic link whose target is
++// "<hostname>-<pid>". Held: it names a live process of this computer, or any
++// process of another computer (that one cannot be checked from here).
++bool FolderIsHeld(const base::FilePath& dir,
++                  std::string_view this_host,
++                  bool (*live)(int pid)) {
++  base::FilePath target;
++  if (!base::ReadSymbolicLink(dir.Append("SingletonLock"), &target)) {
++    return false;
++  }
++  const std::string value = target.value();
++  const size_t dash = value.rfind('-');
++  int pid = 0;
++  if (dash == std::string::npos ||
++      !base::StringToInt(std::string_view(value).substr(dash + 1), &pid)) {
++    return true;  // a lock that cannot be read counts as held
++  }
++  if (std::string_view(value).substr(0, dash) != this_host) {
++    return true;
++  }
++  return live(pid);
++}
++
++}  // namespace
++
++LegacyDirMove MoveLegacyUserDataDirForTesting(
++    const base::FilePath& config_dir,
++    std::string_view legacy_name,
++    std::string_view new_name,
++    std::string_view this_host,
++    bool (*live)(int pid),
++    base::FilePath* use_dir) {
++  const base::FilePath new_dir = config_dir.Append(new_name);
++  *use_dir = new_dir;
++  if (legacy_name.empty() || legacy_name == new_name) {
++    return LegacyDirMove::kNothingToDo;
++  }
++  const base::FilePath old_dir = config_dir.Append(legacy_name);
++  base::FilePath ignored;
++  if (base::PathExists(new_dir) ||
++      base::ReadSymbolicLink(new_dir, &ignored) ||
++      !base::DirectoryExists(old_dir) ||
++      base::IsLink(old_dir)) {
++    return LegacyDirMove::kNothingToDo;
++  }
++  if (FolderIsHeld(old_dir, this_host, live)) {
++    *use_dir = old_dir;
++    return LegacyDirMove::kOldInUse;
++  }
++  if (rename(old_dir.value().c_str(), new_dir.value().c_str()) != 0) {
++    *use_dir = old_dir;
++    return LegacyDirMove::kFailed;
++  }
++  // The old name points to the new folder (relative: both are in
++  // |config_dir|), so an older launcher still finds the same profile; that
++  // older version then refuses it as written by a newer one.
++  base::CreateSymbolicLink(base::FilePath(new_name), old_dir);
++  return LegacyDirMove::kMoved;
++}
++
++LegacyDirMove MoveLegacyUserDataDir(const base::FilePath& config_dir,
++                                    std::string_view legacy_name,
++                                    std::string_view new_name,
++                                    base::FilePath* use_dir) {
++  return MoveLegacyUserDataDirForTesting(config_dir, legacy_name, new_name,
++                                         ThisHostName(), &ProcessIsAlive,
++                                         use_dir);
++}
++
++}  // namespace web3_flavor
+diff --git a/components/web3_flavor/web3_flavor.h b/components/web3_flavor/web3_flavor.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a17bc6112b100d503f305692e5fa665703922d5f
+--- /dev/null
++++ b/components/web3_flavor/web3_flavor.h
+@@ -0,0 +1,223 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_FLAVOR_H_
++#define BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_FLAVOR_H_
++
++#include <stdint.h>
++
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/time/time.h"
++
++namespace base {
++class CommandLine;
++}
++
++namespace web3_flavor {
++
++// The two local builds: DEV (debug self-checks on) and LOCAL TEST
++// (release-style). Which one a binary is, is compiled in. Neither is a public
++// release.
++
++// "dev" or "localtest".
++std::string_view Token();
++// "DEV" or "LOCAL TEST": the mark shown inside the window.
++std::string_view Mark();
++// "ClearPath (DEV)" / "ClearPath (LOCAL TEST)".
++std::string_view ProductName();
++// "clearpath-dev" / "clearpath-localtest":
++// package name, launcher
++// command, window class, and the name of the default profile folder under
++// the user's configuration folder.
++std::string_view PackageName();
++// "<package name>.desktop": this build's own desktop entry.
++std::string DesktopEntryId();
++
++// ---- profile guard ---------------------------------------------------------
++
++// A profile folder (user-data folder) says which build wrote it, in a small
++// file "ClearPathBuild" at its top:
++//   flavor=<token>
++//   version=<a.b.c.d of the browser that last wrote it>
++// A build refuses to open a profile of the other flavor, or one written by a
++// newer version: profiles are not compatible backwards, and the two builds
++// must never mix their data.
++inline constexpr char kMarkerFileName[] = "ClearPathBuild";
++
++// A profile used by the test harness carries a SIGNED GRANT in this file. The
++// file's existence alone means nothing: see "test-only switches" below.
++inline constexpr char kHarnessGrantFileName[] = "ClearPathTestProfile";
++
++enum class ProfileCheck {
++  // No marker (a new folder, or one from before the marker existed) or this
++  // flavor's marker with the same or an older version.
++  kOk,
++  kOtherFlavor,
++  kNewerVersion,
++};
++
++struct ProfileVerdict {
++  ProfileCheck check = ProfileCheck::kOk;
++  // What the marker says, if there is one.
++  std::string marker_flavor;
++  std::string marker_version;
++};
++
++// Reads the marker of |user_data_dir| and compares it with this build
++// (|own_version| is "a.b.c.d"). Changes nothing.
++ProfileVerdict CheckProfile(const base::FilePath& user_data_dir,
++                            std::string_view own_version);
++
++// Writes this build's marker into |user_data_dir| (which must exist).
++bool WriteProfileMarker(const base::FilePath& user_data_dir,
++                        std::string_view own_version);
++
++// The message for a refused start, in plain words.
++std::string RefusalMessage(const ProfileVerdict& verdict,
++                           const base::FilePath& user_data_dir,
++                           std::string_view own_version);
++
++// True if |a| is a higher version than |b| ("1.101.62.0" vs "1.100.61.0").
++bool IsNewerVersion(std::string_view a, std::string_view b);
++
++// Exit code of a start refused by the profile guard.
++inline constexpr int kRefusedExitCode = 77;
++
++// Everything the earliest start-up code of the browser process does for the
++// two-build rules, in order: identity for the desktop (window class, own
++// desktop entry), the test-switch policy, the profile guard, the marker.
++// |user_data_dir| is the folder this run will use; |default_user_data_dir| the
++// build's own default. Returns kRefusedExitCode if the browser must not
++// start (the reason has been printed and, where a display exists, shown in a
++// small window); nothing in the folder has been touched in that case.
++// Otherwise returns 0.
++int EarlyStartup(base::CommandLine* command_line,
++                 const base::FilePath& user_data_dir,
++                 const base::FilePath& default_user_data_dir,
++                 std::string_view own_version);
++
++// ---- test-only switches ----------------------------------------------------
++//
++// Some switches exist for tests and development only: the mock endpoint file,
++// the index test configuration and its address exemptions, remote debugging,
++// Chromium's resolver overrides, its certificate-error and sandbox switches.
++// Each of them can undo a protection of the browser, so none of them is
++// honoured unless the run is AUTHORISED BY A SIGNED GRANT:
++//
++//   - the grant is a small text file in the profile folder, signed (Ed25519)
++//     with the private harness key of the machine the build was made on;
++//   - the matching public key is compiled into the binary
++//     (web3_harness_public_key). A build made without one honours no test-only
++//     switch at all, whatever is on disk;
++//   - the grant names the build (dev / localtest), the real path of the one
++//     profile folder it is for, the time it was issued and when it expires (at
++//     most kMaxGrantLifetime later), and what it allows;
++//   - it is never honoured on a build's own default profile folder.
++//
++// A file anyone can create (an empty or copied "ClearPathTestProfile") is
++// therefore worth nothing: without the private key no grant for another
++// folder, another build or another day can be made.
++//
++// Format, lines ending in "\n", in this order:
++//   clearpath-test-grant 1
++//   flavor=<dev|localtest>
++//   profile=<absolute real path of the profile folder>
++//   issued=<unix seconds>
++//   expires=<unix seconds>
++//   caps=<comma list of: nosandbox, tls-off; may be empty>
++//   sig=<128 hex digits: Ed25519 over every byte before this line>
++
++inline constexpr int64_t kMaxGrantLifetimeSeconds = 24 * 60 * 60;
++// How far in the future "issued" may lie (clock differences).
++inline constexpr int64_t kGrantClockSkewSeconds = 5 * 60;
++
++struct HarnessGrant {
++  // The run may use the test-only switches.
++  bool valid = false;
++  // ... including the switches that take the sandbox away.
++  bool no_sandbox = false;
++  // ... including the switches that ignore certificate errors.
++  bool tls_off = false;
++  // Why a grant file that exists was not accepted (empty if there is none or
++  // it is valid). For the log.
++  std::string refusal;
++};
++
++// Checks the text of a grant file. |public_key| is the 32-byte Ed25519 key;
++// |real_profile_dir| the profile folder with symbolic links resolved.
++HarnessGrant VerifyHarnessGrant(std::string_view text,
++                                base::span<const uint8_t> public_key,
++                                const base::FilePath& real_profile_dir,
++                                base::Time now);
++
++// The grant of this run: reads the grant file of |user_data_dir| and checks
++// it against the key compiled into this binary. Never valid for
++// |default_user_data_dir|, and never valid in a build without a harness key.
++HarnessGrant ReadHarnessGrant(const base::FilePath& user_data_dir,
++                              const base::FilePath& default_user_data_dir);
++
++// True if this binary was built with a harness key (so a grant can exist).
++bool HasHarnessKey();
++
++// The switches that exist for tests and development only.
++std::vector<std::string_view> TestOnlySwitches();
++// The subset that takes the sandbox away / that ignores certificate errors.
++std::vector<std::string_view> SandboxOffSwitches();
++std::vector<std::string_view> TlsOffSwitches();
++
++// Removes from |command_line| every test-only switch that |grant| does not
++// allow. Returns the names of the switches it removed.
++std::vector<std::string> EnforceTestSwitchPolicy(
++    base::CommandLine* command_line,
++    const HarnessGrant& grant);
++
++// Whether this browser run honours test-only switches (it has a valid
++// grant). Set once by the start-up code; false until then.
++bool TestSwitchesAllowed();
++void SetTestSwitchesAllowed(bool allowed);
++
++// ---- profile folder of an earlier package name ----------------------
++
++// The package name of earlier versions of this build ("web3-browser-dev" /
++// "web3-browser-localtest") when the package has been renamed; empty while
++// the name is unchanged (nothing is moved).
++std::string_view LegacyPackageName();
++
++enum class LegacyDirMove {
++  kNothingToDo,  // no earlier folder, or the new one already exists
++  kMoved,        // renamed to the new name; the old name is a link to it
++  kOldInUse,     // a running browser holds the old folder: keep using it
++  kFailed,       // the rename failed: keep using the old folder
++};
++
++// The default profile folder <config_dir>/<new_name>, after moving the folder
++// of the earlier package name <config_dir>/<legacy_name> to it when that is
++// safe: only if the new folder does not exist yet, the old one is a real
++// folder (not a link) and no running browser holds it (its "SingletonLock"
++// does not name a live process of this computer; a lock of another computer
++// counts as held). The move is one rename(2) in the same folder (atomic);
++// afterwards the old name is a relative symbolic link to the new folder.
++// Nothing is ever copied or deleted. |*use_dir| is the folder to use for this
++// run: the old one when it is held or the move failed (tried again at the
++// next start). |live| answers whether a process id is alive (tests).
++LegacyDirMove MoveLegacyUserDataDir(const base::FilePath& config_dir,
++                                    std::string_view legacy_name,
++                                    std::string_view new_name,
++                                    base::FilePath* use_dir);
++LegacyDirMove MoveLegacyUserDataDirForTesting(
++    const base::FilePath& config_dir,
++    std::string_view legacy_name,
++    std::string_view new_name,
++    std::string_view this_host,
++    bool (*live)(int pid),
++    base::FilePath* use_dir);
++
++}  // namespace web3_flavor
++
++#endif  // BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_FLAVOR_H_
+diff --git a/components/web3_flavor/web3_flavor_unittest.cc b/components/web3_flavor/web3_flavor_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..eaaed6132d9b749da038702d5837c9b43f6ec39b
+--- /dev/null
++++ b/components/web3_flavor/web3_flavor_unittest.cc
+@@ -0,0 +1,536 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_flavor/web3_flavor.h"
++#include "brave/components/web3_flavor/web3_version.h"
++
++#include <algorithm>
++#include <string>
++#include <vector>
++
++#include "base/command_line.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/time/time.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
++
++namespace web3_flavor {
++
++TEST(Web3FlavorTest, IdentityIsOneOfTheTwoBuilds) {
++  const bool dev = Token() == "dev";
++  EXPECT_TRUE(dev || Token() == "localtest");
++  EXPECT_EQ(Mark(), dev ? "DEV" : "LOCAL TEST");
++  EXPECT_EQ(ProductName(),
++            dev ? "ClearPath (DEV)" : "ClearPath (LOCAL TEST)");
++  EXPECT_EQ(PackageName(), dev ? "clearpath-dev" : "clearpath-localtest");
++  EXPECT_EQ(LegacyPackageName(),
++            dev ? "web3-browser-dev" : "web3-browser-localtest");
++  EXPECT_EQ(DesktopEntryId(), std::string(PackageName()) + ".desktop");
++}
++
++TEST(Web3FlavorTest, Versions) {
++  EXPECT_TRUE(IsNewerVersion("1.97.56.0", "1.96.61.0"));
++  EXPECT_TRUE(IsNewerVersion("1.97.56.1", "1.97.56.0"));
++  EXPECT_TRUE(IsNewerVersion("2.0.0.0", "1.99.99.99"));
++  EXPECT_TRUE(IsNewerVersion("1.97.100.0", "1.97.56.0"));
++  EXPECT_FALSE(IsNewerVersion("1.97.56.0", "1.97.56.0"));
++  EXPECT_FALSE(IsNewerVersion("1.96.61.0", "1.97.56.0"));
++  EXPECT_FALSE(IsNewerVersion("1.97.56", "1.97.56.0"));
++}
++
++// Wrong-flavor profile, newer-version profile; the check changes nothing.
++TEST(Web3FlavorTest, ProfileGuard) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath dir = temp.GetPath();
++  const base::FilePath marker = dir.AppendASCII(kMarkerFileName);
++  // A new folder is fine, and checking it does not create the marker.
++  EXPECT_EQ(CheckProfile(dir, "1.97.56.0").check, ProfileCheck::kOk);
++  EXPECT_FALSE(base::PathExists(marker));
++
++  ASSERT_TRUE(WriteProfileMarker(dir, "1.97.56.0"));
++  ProfileVerdict verdict = CheckProfile(dir, "1.97.56.0");
++  EXPECT_EQ(verdict.check, ProfileCheck::kOk);
++  EXPECT_EQ(verdict.marker_flavor, Token());
++  // A newer browser opens an older profile; an older browser refuses a newer
++  // one.
++  EXPECT_EQ(CheckProfile(dir, "1.98.1.0").check, ProfileCheck::kOk);
++  verdict = CheckProfile(dir, "1.96.61.0");
++  EXPECT_EQ(verdict.check, ProfileCheck::kNewerVersion);
++  EXPECT_NE(RefusalMessage(verdict, dir, "1.96.61.0").find("NEWER version"),
++            std::string::npos);
++  EXPECT_NE(RefusalMessage(verdict, dir, "1.96.61.0").find("Nothing in the "
++                                                          "folder was changed"),
++            std::string::npos);
++
++  // The other build's profile.
++  const std::string other = Token() == "dev" ? "localtest" : "dev";
++  ASSERT_TRUE(base::WriteFile(marker, "flavor=" + other + "\nversion=1.0.0.0\n"));
++  std::string before;
++  ASSERT_TRUE(base::ReadFileToString(marker, &before));
++  verdict = CheckProfile(dir, "1.97.56.0");
++  EXPECT_EQ(verdict.check, ProfileCheck::kOtherFlavor);
++  EXPECT_EQ(verdict.marker_flavor, other);
++  EXPECT_NE(RefusalMessage(verdict, dir, "1.97.56.0").find("other build"),
++            std::string::npos);
++  std::string after;
++  ASSERT_TRUE(base::ReadFileToString(marker, &after));
++  EXPECT_EQ(before, after);
++
++  // A marker that cannot be read as one: refused, not guessed at.
++  for (const char* junk : {"", "garbage", "flavor=brave\nversion=1.0\n",
++                           "flavor=dev\n", "flavor=dev\nversion=one\n"}) {
++    ASSERT_TRUE(base::WriteFile(marker, junk));
++    EXPECT_EQ(CheckProfile(dir, "1.97.56.0").check, ProfileCheck::kOtherFlavor)
++        << junk;
++  }
++}
++
++namespace {
++
++struct TestKey {
++  uint8_t public_key[ED25519_PUBLIC_KEY_LEN];
++  uint8_t private_key[ED25519_PRIVATE_KEY_LEN];
++  TestKey() { ED25519_keypair(public_key, private_key); }
++};
++
++std::string GrantBody(std::string_view flavor,
++                      const base::FilePath& profile,
++                      int64_t issued,
++                      int64_t expires,
++                      std::string_view caps) {
++  return base::StrCat({"clearpath-test-grant 1\nflavor=", flavor, "\nprofile=",
++                       profile.value(), "\nissued=",
++                       base::NumberToString(issued), "\nexpires=",
++                       base::NumberToString(expires), "\ncaps=", caps, "\n"});
++}
++
++std::string Sign(const TestKey& key, const std::string& body) {
++  uint8_t signature[ED25519_SIGNATURE_LEN];
++  ED25519_sign(signature, reinterpret_cast<const uint8_t*>(body.data()),
++               body.size(), key.private_key);
++  return base::StrCat({body, "sig=", base::HexEncode(signature), "\n"});
++}
++
++}  // namespace
++
++// Test-only switches are honoured only for
++// a run with a grant SIGNED for this build, this profile folder and this
++// time. A file that merely exists, a copied grant, a forged or edited one, an
++// expired one or one for the other build is worth nothing.
++TEST(Web3FlavorTest, HarnessGrantMustBeSigned) {
++  const TestKey key;
++  const TestKey other_key;
++  const base::FilePath profile(FILE_PATH_LITERAL("/tmp/test-profile"));
++  const base::Time now = base::Time::FromSecondsSinceUnixEpoch(1'800'000'000);
++  const int64_t t = 1'800'000'000;
++  const std::string good =
++      Sign(key, GrantBody(Token(), profile, t - 60, t + 3600, "nosandbox"));
++
++  // The control: the honest grant.
++  HarnessGrant grant = VerifyHarnessGrant(good, key.public_key, profile, now);
++  EXPECT_TRUE(grant.valid) << grant.refusal;
++  EXPECT_TRUE(grant.no_sandbox);
++  EXPECT_FALSE(grant.tls_off);
++
++  // What a person without the private key can make.
++  for (std::string_view text :
++       {std::string_view(), std::string_view("1"), std::string_view("\n"),
++        std::string_view("clearpath-test-grant 1\n"),
++        std::string_view("sig=\n"), std::string_view("\nsig=00\n")}) {
++    EXPECT_FALSE(VerifyHarnessGrant(text, key.public_key, profile, now).valid)
++        << text;
++  }
++  // The unsigned body, and a body signed with another key.
++  const std::string body =
++      GrantBody(Token(), profile, t - 60, t + 3600, "nosandbox");
++  EXPECT_FALSE(VerifyHarnessGrant(body, key.public_key, profile, now).valid);
++  EXPECT_FALSE(VerifyHarnessGrant(Sign(other_key, body), key.public_key,
++                                  profile, now)
++                   .valid);
++  // A valid grant copied into another profile folder.
++  EXPECT_FALSE(VerifyHarnessGrant(
++                   good, key.public_key,
++                   base::FilePath(FILE_PATH_LITERAL("/tmp/other-profile")),
++                   now)
++                   .valid);
++  // Every single-byte change of a valid grant.
++  for (size_t i = 0; i < good.size(); ++i) {
++    std::string changed = good;
++    changed[i] ^= 0x01;
++    EXPECT_FALSE(
++        VerifyHarnessGrant(changed, key.public_key, profile, now).valid)
++        << i;
++  }
++  // Anything added before or after.
++  EXPECT_FALSE(VerifyHarnessGrant(good + "caps=tls-off\n", key.public_key,
++                                  profile, now)
++                   .valid);
++  EXPECT_FALSE(
++      VerifyHarnessGrant("x" + good, key.public_key, profile, now).valid);
++  // Time: expired, not yet valid, a lifetime longer than a day.
++  EXPECT_FALSE(VerifyHarnessGrant(good, key.public_key, profile,
++                                  now + base::Hours(2))
++                   .valid);
++  EXPECT_FALSE(VerifyHarnessGrant(good, key.public_key, profile,
++                                  now - base::Hours(2))
++                   .valid);
++  EXPECT_FALSE(
++      VerifyHarnessGrant(
++          Sign(key, GrantBody(Token(), profile, t - 60,
++                              t + kMaxGrantLifetimeSeconds + 10, "")),
++          key.public_key, profile, now)
++          .valid);
++  // Correctly signed, but for the other build / with an unknown permission /
++  // with a line too many.
++  const std::string_view other_flavor =
++      Token() == "dev" ? "localtest" : "dev";
++  EXPECT_FALSE(
++      VerifyHarnessGrant(
++          Sign(key, GrantBody(other_flavor, profile, t - 60, t + 3600, "")),
++          key.public_key, profile, now)
++          .valid);
++  EXPECT_FALSE(
++      VerifyHarnessGrant(
++          Sign(key, GrantBody(Token(), profile, t - 60, t + 3600, "all")),
++          key.public_key, profile, now)
++          .valid);
++  EXPECT_FALSE(
++      VerifyHarnessGrant(
++          Sign(key, GrantBody(Token(), profile, t - 60, t + 3600, "") +
++                        "caps=nosandbox\n"),
++          key.public_key, profile, now)
++          .valid);
++  // A build without a harness key accepts nothing.
++  EXPECT_FALSE(VerifyHarnessGrant(good, {}, profile, now).valid);
++  // Permissions are exactly what the grant says.
++  grant = VerifyHarnessGrant(
++      Sign(key, GrantBody(Token(), profile, t - 60, t + 3600, "")),
++      key.public_key, profile, now);
++  EXPECT_TRUE(grant.valid);
++  EXPECT_FALSE(grant.no_sandbox);
++  EXPECT_FALSE(grant.tls_off);
++}
++
++// The grant file on disk: the predictable file an ordinary user (or another
++// program) could create never makes a test profile.
++TEST(Web3FlavorTest, AFileAnyoneCanCreateIsNotAGrant) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath profile = temp.GetPath().AppendASCII("profile");
++  const base::FilePath default_dir = temp.GetPath().AppendASCII("default");
++  ASSERT_TRUE(base::CreateDirectory(profile));
++  ASSERT_TRUE(base::CreateDirectory(default_dir));
++  // No file: no grant, and nothing to report.
++  HarnessGrant grant = ReadHarnessGrant(profile, default_dir);
++  EXPECT_FALSE(grant.valid);
++  EXPECT_TRUE(grant.refusal.empty());
++  for (std::string_view content :
++       {std::string_view(), std::string_view("1"),
++        std::string_view("clearpath-test-grant 1\nflavor=dev\n")}) {
++    ASSERT_TRUE(
++        base::WriteFile(profile.AppendASCII(kHarnessGrantFileName), content));
++    grant = ReadHarnessGrant(profile, default_dir);
++    EXPECT_FALSE(grant.valid);
++    EXPECT_FALSE(grant.refusal.empty());
++  }
++  ASSERT_TRUE(
++      base::WriteFile(default_dir.AppendASCII(kHarnessGrantFileName), "1"));
++  EXPECT_FALSE(ReadHarnessGrant(default_dir, default_dir).valid);
++  EXPECT_FALSE(ReadHarnessGrant(base::FilePath(), default_dir).valid);
++}
++
++TEST(Web3FlavorTest, TestSwitchPolicy) {
++  auto make = [] {
++    base::CommandLine line(base::CommandLine::NO_PROGRAM);
++    line.AppendSwitchASCII("remote-debugging-port", "9444");
++    line.AppendSwitchASCII("web3-resolver-config", "/tmp/x.json");
++    line.AppendSwitchASCII("web3-index-test-addresses", "127.0.0.1:1");
++    line.AppendSwitch("web3-no-dns-rule");
++    line.AppendSwitch("no-sandbox");
++    line.AppendSwitch("ignore-certificate-errors");
++    line.AppendSwitchASCII("host-resolver-rules", "MAP * 127.0.0.1");
++    line.AppendSwitch("mute-audio");  // an ordinary switch
++    return line;
++  };
++  // No grant: every test-only switch goes.
++  {
++    base::CommandLine line = make();
++    EXPECT_EQ(EnforceTestSwitchPolicy(&line, HarnessGrant()).size(), 7u);
++    for (std::string_view name : TestOnlySwitches()) {
++      EXPECT_FALSE(line.HasSwitch(name)) << name;
++    }
++    EXPECT_TRUE(line.HasSwitch("mute-audio"));
++  }
++  // A grant without extra permissions: the sandbox and certificate switches
++  // still go.
++  {
++    HarnessGrant grant;
++    grant.valid = true;
++    base::CommandLine line = make();
++    const std::vector<std::string> removed =
++        EnforceTestSwitchPolicy(&line, grant);
++    EXPECT_EQ(removed.size(), 2u);
++    EXPECT_FALSE(line.HasSwitch("no-sandbox"));
++    EXPECT_FALSE(line.HasSwitch("ignore-certificate-errors"));
++    EXPECT_TRUE(line.HasSwitch("remote-debugging-port"));
++    EXPECT_TRUE(line.HasSwitch("web3-resolver-config"));
++  }
++  {
++    HarnessGrant grant;
++    grant.valid = true;
++    grant.no_sandbox = true;
++    base::CommandLine line = make();
++    EXPECT_EQ(EnforceTestSwitchPolicy(&line, grant).size(), 1u);
++    EXPECT_TRUE(line.HasSwitch("no-sandbox"));
++    EXPECT_FALSE(line.HasSwitch("ignore-certificate-errors"));
++  }
++  {
++    HarnessGrant grant;
++    grant.valid = true;
++    grant.no_sandbox = true;
++    grant.tls_off = true;
++    base::CommandLine line = make();
++    EXPECT_TRUE(EnforceTestSwitchPolicy(&line, grant).empty());
++  }
++  // Every switch that can undo a protection is on the list.
++  for (const char* name :
++       {"web3-resolver-config", "web3-discovery-index", "web3-protection-rules",
++        "web3-handoff-dry-run", "web3-no-dns-rule", "web3-legacy-security-ui",
++        "web3-index-test-addresses", "web3-protection-test-engine-delay-ms",
++        "web3-protection-test-no-startup-gate", "web3-test-clock-offset",
++        "web3-index-test-config", "no-sandbox", "disable-setuid-sandbox",
++        "disable-seccomp-filter-sandbox", "single-process",
++        "ignore-certificate-errors", "ignore-certificate-errors-spki-list",
++        "host-resolver-rules", "host-rules", "remote-debugging-port",
++        "remote-debugging-pipe", "disable-web-security"}) {
++    const std::vector<std::string_view> all = TestOnlySwitches();
++    EXPECT_TRUE(std::ranges::contains(all, std::string_view(name))) << name;
++  }
++}
++
++// Protected engine features stay as ClearPath sets them,
++// with or without a grant; the other entries of the same lists are kept.
++TEST(Web3FlavorTest, ProtectedFeaturesCannotBeFlipped) {
++  for (bool valid : {false, true}) {
++    HarnessGrant grant;
++    grant.valid = valid;
++    grant.no_sandbox = true;
++    base::CommandLine line(base::FilePath("brave"));
++    line.AppendSwitchASCII(
++        "disable-features",
++        "Foo,ExtensionDebuggerStrictPolicyRestrictions<Trial,Bar:p/1");
++    line.AppendSwitchASCII("enable-features",
++                           "*Web3UserEnabledRemoteDebugging,Baz");
++    const std::vector<std::string> removed =
++        EnforceTestSwitchPolicy(&line, grant);
++    EXPECT_TRUE(std::ranges::contains(
++        removed,
++        "disable-features=ExtensionDebuggerStrictPolicyRestrictions"));
++    EXPECT_TRUE(std::ranges::contains(
++        removed, "enable-features=Web3UserEnabledRemoteDebugging"));
++    EXPECT_EQ(line.GetSwitchValueASCII("disable-features"), "Foo,Bar:p/1");
++    EXPECT_EQ(line.GetSwitchValueASCII("enable-features"), "Baz");
++  }
++  // Only the protected name: the switch goes entirely.
++  base::CommandLine line(base::FilePath("brave"));
++  line.AppendSwitchASCII("enable-features", "Web3UserEnabledRemoteDebugging");
++  EnforceTestSwitchPolicy(&line, HarnessGrant());
++  EXPECT_FALSE(line.HasSwitch("enable-features"));
++  // the page-graph recorder's feature cannot be switched on either
++  // (also with a trial or a "*" default mark); other features stay.
++  base::CommandLine graph(base::FilePath(FILE_PATH_LITERAL("brave")));
++  graph.AppendSwitchASCII("enable-features",
++                          "Foo,PageGraph,*PageGraph<Trial,Bar");
++  const std::vector<std::string> graph_removed =
++      EnforceTestSwitchPolicy(&graph, HarnessGrant());
++  EXPECT_TRUE(std::ranges::contains(graph_removed,
++                                    "enable-features=PageGraph"));
++  const std::string graph_enabled =
++      graph.GetSwitchValueASCII("enable-features");
++  EXPECT_EQ(graph_enabled.find("PageGraph"), std::string::npos);
++  EXPECT_NE(graph_enabled.find("Foo,Bar"), std::string::npos);
++  // The extension switches are test-only.
++  for (const char* name :
++       {"allow-unpacked-perfetto-extension", "load-apps",
++        "disable-extensions-file-access-check", "custom-devtools-frontend",
++        "apps-gallery-url", "js-flags", "in-process-gpu",
++        "enable-experimental-extension-apis",
++        "allow-legacy-extension-manifests", "extension-test-api-on-web-pages"}) {
++    EXPECT_TRUE(std::ranges::contains(TestOnlySwitches(),
++                                      std::string_view(name)))
++        << name;
++  }
++}
++
++
++// ---- the profile folder of the earlier package name -----------------
++
++namespace {
++bool NoneAlive(int) {
++  return false;
++}
++bool AllAlive(int) {
++  return true;
++}
++void MakeLock(const base::FilePath& dir, const std::string& target) {
++  ASSERT_TRUE(base::CreateSymbolicLink(base::FilePath(target),
++                                       dir.Append("SingletonLock")));
++}
++std::string ReadFile(const base::FilePath& file) {
++  std::string out;
++  return base::ReadFileToString(file, &out) ? out : std::string("<missing>");
++}
++}  // namespace
++
++TEST(Web3FlavorTest, LegacyFolderNothingToDo) {
++  base::ScopedTempDir config;
++  ASSERT_TRUE(config.CreateUniqueTempDir());
++  base::FilePath use;
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "", "new-name",
++                                            "host", &NoneAlive, &use),
++            LegacyDirMove::kNothingToDo);
++  EXPECT_EQ(use, config.GetPath().Append("new-name"));
++  // No earlier folder.
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "host", &NoneAlive,
++                                            &use),
++            LegacyDirMove::kNothingToDo);
++  EXPECT_FALSE(base::PathExists(config.GetPath().Append("new-name")));
++}
++
++TEST(Web3FlavorTest, LegacyFolderMovedOnceWithLink) {
++  base::ScopedTempDir config;
++  ASSERT_TRUE(config.CreateUniqueTempDir());
++  const base::FilePath old_dir = config.GetPath().Append("old-name");
++  const base::FilePath new_dir = config.GetPath().Append("new-name");
++  ASSERT_TRUE(base::CreateDirectory(old_dir.Append("Default")));
++  ASSERT_TRUE(base::WriteFile(old_dir.Append("Default").Append("Bookmarks"),
++                              "my bookmarks"));
++  // A stale lock of a process that is gone does not stop the move.
++  MakeLock(old_dir, "host-4242");
++  base::FilePath use;
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "host", &NoneAlive,
++                                            &use),
++            LegacyDirMove::kMoved);
++  EXPECT_EQ(use, new_dir);
++  EXPECT_EQ(ReadFile(new_dir.Append("Default").Append("Bookmarks")),
++            "my bookmarks");
++  // The old name is now a relative link to the new folder.
++  base::FilePath target;
++  ASSERT_TRUE(base::ReadSymbolicLink(old_dir, &target));
++  EXPECT_EQ(target.value(), "new-name");
++  EXPECT_EQ(ReadFile(old_dir.Append("Default").Append("Bookmarks")),
++            "my bookmarks");
++  // A second start: nothing more to do, the new folder is used.
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "host", &NoneAlive,
++                                            &use),
++            LegacyDirMove::kNothingToDo);
++  EXPECT_EQ(use, new_dir);
++}
++
++TEST(Web3FlavorTest, LegacyFolderInUseIsNotMoved) {
++  base::ScopedTempDir config;
++  ASSERT_TRUE(config.CreateUniqueTempDir());
++  const base::FilePath old_dir = config.GetPath().Append("old-name");
++  const base::FilePath new_dir = config.GetPath().Append("new-name");
++  ASSERT_TRUE(base::CreateDirectory(old_dir));
++  MakeLock(old_dir, "host-4242");
++  base::FilePath use;
++  // A live browser of this computer holds it: used where it is, not moved.
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "host", &AllAlive,
++                                            &use),
++            LegacyDirMove::kOldInUse);
++  EXPECT_EQ(use, old_dir);
++  EXPECT_FALSE(base::PathExists(new_dir));
++  EXPECT_FALSE(base::IsLink(old_dir));
++  // A lock of another computer counts as held, whatever the process id.
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "other-host",
++                                            &NoneAlive, &use),
++            LegacyDirMove::kOldInUse);
++  EXPECT_EQ(use, old_dir);
++}
++
++TEST(Web3FlavorTest, LegacyFolderNeverOverwritesOrMergesIntoNewOne) {
++  base::ScopedTempDir config;
++  ASSERT_TRUE(config.CreateUniqueTempDir());
++  const base::FilePath old_dir = config.GetPath().Append("old-name");
++  const base::FilePath new_dir = config.GetPath().Append("new-name");
++  ASSERT_TRUE(base::CreateDirectory(old_dir));
++  ASSERT_TRUE(base::WriteFile(old_dir.Append("a"), "old"));
++  ASSERT_TRUE(base::CreateDirectory(new_dir));
++  ASSERT_TRUE(base::WriteFile(new_dir.Append("a"), "new"));
++  base::FilePath use;
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config.GetPath(), "old-name",
++                                            "new-name", "host", &NoneAlive,
++                                            &use),
++            LegacyDirMove::kNothingToDo);
++  EXPECT_EQ(use, new_dir);
++  EXPECT_EQ(ReadFile(old_dir.Append("a")), "old");  // kept, not deleted
++  EXPECT_EQ(ReadFile(new_dir.Append("a")), "new");
++  // An old name that is already a link is left alone.
++  base::ScopedTempDir config2;
++  ASSERT_TRUE(config2.CreateUniqueTempDir());
++  ASSERT_TRUE(base::CreateDirectory(config2.GetPath().Append("elsewhere")));
++  ASSERT_TRUE(base::CreateSymbolicLink(base::FilePath("elsewhere"),
++                                       config2.GetPath().Append("old-name")));
++  EXPECT_EQ(MoveLegacyUserDataDirForTesting(config2.GetPath(), "old-name",
++                                            "new-name", "host", &NoneAlive,
++                                            &use),
++            LegacyDirMove::kNothingToDo);
++  EXPECT_FALSE(base::PathExists(config2.GetPath().Append("new-name")));
++}
++
++// ClearPath's version line comes from the
++// package's build-info.json; the engine's version
++// is compiled in from brave-core's package.json.
++TEST(Web3FlavorTest, VersionLineFromThePackagesBuildInfo) {
++  const std::string candidate =
++      R"({"package": "clearpath", "flavor": "release", "product": "ClearPath",
++          "version": "0.3.0~rc20261112.0247+4033a8b87",
++          "release_candidate": true, "built_utc": "2026-11-12T02:47:31Z"})";
++  EXPECT_EQ(VersionLineFrom(candidate, "clearpath", "ClearPath"),
++            "ClearPath 0.3.0 release candidate (12 Nov 2026)");
++  EXPECT_EQ(ShortVersionFrom(candidate, "clearpath"),
++            "0.3.0 release candidate");
++  const std::string release =
++      R"({"package": "clearpath", "version": "0.3.0+20261201.0900.abcdef123",
++          "release_candidate": false, "built_utc": "2026-12-01T09:00:00Z"})";
++  EXPECT_EQ(VersionLineFrom(release, "clearpath", "ClearPath"),
++            "ClearPath 0.3.0 (1 Dec 2026)");
++  const std::string dev =
++      R"({"package": "clearpath-dev", "version": "0.2.0~dev20261112.0247+4033a8b87",
++          "release_candidate": false, "built_utc": "2026-11-12T02:47:31Z"})";
++  EXPECT_EQ(VersionLineFrom(dev, "clearpath-dev", "ClearPath (DEV)"),
++            "ClearPath (DEV) 0.2.0 (12 Nov 2026)");
++  // Another package's file, no file, a broken one: said plainly.
++  EXPECT_EQ(VersionLineFrom(dev, "clearpath", "ClearPath"),
++            "ClearPath, not installed from a package");
++  EXPECT_EQ(VersionLineFrom("", "clearpath", "ClearPath"),
++            "ClearPath, not installed from a package");
++  EXPECT_EQ(VersionLineFrom(R"({"package": "clearpath", "version": "x1"})",
++                            "clearpath", "ClearPath"),
++            "ClearPath, not installed from a package");
++  EXPECT_EQ(ShortVersionFrom("{}", "clearpath"), "");
++  // A time that is not one: no date rather than a wrong one.
++  EXPECT_EQ(VersionLineFrom(R"({"package": "clearpath", "version": "0.3.0",
++                               "built_utc": "yesterday"})",
++                            "clearpath", "ClearPath"),
++            "ClearPath 0.3.0");
++}
++
++TEST(Web3FlavorTest, EngineVersionIsTheBraveRelease) {
++  // brave-core 1.99.55 (package.json), not chrome/VERSION's "1.99.0".
++  EXPECT_EQ(EngineVersion(), "1.99.55");
++  EXPECT_EQ(ChromiumVersion(), "157.0.8103.39");
++}
++
++}  // namespace web3_flavor
+diff --git a/components/web3_flavor/web3_version.cc b/components/web3_flavor/web3_version.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8ca144d7629557e1e55528d65e4d6bae71c4232
+--- /dev/null
++++ b/components/web3_flavor/web3_version.cc
+@@ -0,0 +1,167 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_flavor/web3_version.h"
++
++#include <array>
++#include <optional>
++#include "build/build_config.h"
++#if BUILDFLAG(IS_ANDROID)
++#include "base/android/apk_info.h"
++#endif
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/no_destructor.h"
++#include "base/path_service.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/values.h"
++#include "brave/components/web3_flavor/buildflags.h"
++#include "brave/components/web3_flavor/web3_flavor.h"
++
++namespace web3_flavor {
++
++namespace {
++
++#if !BUILDFLAG(IS_ANDROID)
++constexpr size_t kMaxBuildInfoBytes = 256 * 1024;
++#endif
++
++struct PackageVersion {
++  std::string number;  // "0.3.0"
++  bool candidate = false;
++  std::string date;  // "D Mon YYYY"
++};
++
++// "YYYY-MM-DDThh:mm:ssZ" -> "D Mon YYYY"; empty if it is not such a time.
++std::string DisplayDate(std::string_view utc) {
++  static constexpr std::array<std::string_view, 12> kMonths = {
++      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
++      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
++  int year = 0, month = 0, day = 0;
++  if (utc.size() < 10 || utc[4] != '-' || utc[7] != '-' ||
++      !base::StringToInt(utc.substr(0, 4), &year) ||
++      !base::StringToInt(utc.substr(5, 2), &month) ||
++      !base::StringToInt(utc.substr(8, 2), &day) || year < 2000 ||
++      month < 1 || month > 12 || day < 1 || day > 31) {
++    return std::string();
++  }
++  return base::StrCat({base::NumberToString(day), " ", kMonths[static_cast<size_t>(month - 1)], " ",
++                       base::NumberToString(year)});
++}
++
++std::optional<PackageVersion> Parse(std::string_view json,
++                                    std::string_view package) {
++  std::optional<base::DictValue> info = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
++  if (!info) {
++    return std::nullopt;
++  }
++  const std::string* name = info->FindString("package");
++  const std::string* version = info->FindString("version");
++  if (!name || *name != package || !version) {
++    return std::nullopt;
++  }
++  // "0.3.0~rc20261112.0247+<commit>" -> "0.3.0": the leading number.
++  PackageVersion out;
++  for (char c : *version) {
++    if (!base::IsAsciiDigit(c) && c != '.') {
++      break;
++    }
++    out.number.push_back(c);
++  }
++  base::TrimString(out.number, ".", &out.number);
++  if (out.number.empty() || out.number.size() > 20) {
++    return std::nullopt;
++  }
++  out.candidate = info->FindBool("release_candidate").value_or(false);
++  if (const std::string* built = info->FindString("built_utc")) {
++    out.date = DisplayDate(*built);
++  }
++  return out;
++}
++
++std::string Short(const PackageVersion& v) {
++  return v.candidate ? base::StrCat({v.number, " release candidate"})
++                     : v.number;
++}
++
++std::string Line(const std::optional<PackageVersion>& v,
++                 std::string_view product) {
++  if (!v) {
++    return base::StrCat({product, ", not installed from a package"});
++  }
++  std::string line = base::StrCat({product, " ", Short(*v)});
++  if (!v->date.empty()) {
++    base::StrAppend(&line, {" (", v->date, ")"});
++  }
++  return line;
++}
++
++#if !BUILDFLAG(IS_ANDROID)
++std::optional<PackageVersion>& Loaded() {
++  static base::NoDestructor<std::optional<PackageVersion>> loaded;
++  return *loaded;
++}
++#endif
++
++}  // namespace
++
++std::string_view EngineVersion() {
++  return BUILDFLAG(WEB3_ENGINE_VERSION);
++}
++
++std::string_view ChromiumVersion() {
++  return BUILDFLAG(WEB3_CHROMIUM_VERSION);
++}
++
++void LoadPackageInfo() {
++  #if !BUILDFLAG(IS_ANDROID)
++  base::FilePath exe_dir;
++  std::string text;
++  if (!base::PathService::Get(base::DIR_EXE, &exe_dir) ||
++      !base::ReadFileToStringWithMaxSize(
++          exe_dir.AppendASCII("build-info.json"), &text,
++          kMaxBuildInfoBytes)) {
++    return;
++  }
++  Loaded() = Parse(text, PackageName());
++  #endif
++}
++
++std::string VersionLine() {
++#if BUILDFLAG(IS_ANDROID)
++  // Same words as the computers' build line: "ClearPath 1.0.0 (build N)".
++  return base::StrCat({ProductName(), " ",
++                       base::android::apk_info::package_version_name(),
++                       " (build ",
++                       base::android::apk_info::package_version_code(), ")"});
++#else
++  return Line(Loaded(), ProductName());
++#endif
++}
++
++std::string ShortVersion() {
++#if BUILDFLAG(IS_ANDROID)
++  return base::android::apk_info::package_version_code();
++#else
++  return Loaded() ? Short(*Loaded()) : std::string();
++#endif
++}
++
++std::string VersionLineFrom(std::string_view build_info_json,
++                            std::string_view package,
++                            std::string_view product) {
++  return Line(Parse(build_info_json, package), product);
++}
++
++std::string ShortVersionFrom(std::string_view build_info_json,
++                             std::string_view package) {
++  std::optional<PackageVersion> v = Parse(build_info_json, package);
++  return v ? Short(*v) : std::string();
++}
++
++}  // namespace web3_flavor
+diff --git a/components/web3_flavor/web3_version.h b/components/web3_flavor/web3_version.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..41e37a643fb411f69d55b0c2db5cc8e348bc8a39
+--- /dev/null
++++ b/components/web3_flavor/web3_version.h
+@@ -0,0 +1,53 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_VERSION_H_
++#define BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_VERSION_H_
++
++#include <string>
++#include <string_view>
++
++// ClearPath's own version and the engine's.
++//
++// ClearPath's version is given to a build when it is PACKAGED
++// (the packaging step writes /opt/<package>/build-info.json
++// beside the executable: "version", "release_candidate", "built_utc"), so the
++// browser reads it from there, once, at start. A build that was not installed
++// from a package has no such file and says so.
++//
++// The engine's version is compiled in: the Brave release the source is
++// (brave-core's package.json, read by the build), and the Chromium version
++// under it. (Brave's development setup writes the Brave version without its
++// last number into chrome/VERSION, which is why other places say "1.101.0".)
++
++namespace web3_flavor {
++
++// The Brave release ClearPath is built on.
++std::string_view EngineVersion();
++// The Chromium version of that release.
++std::string_view ChromiumVersion();
++
++// Reads build-info.json beside the executable (browser process, early start,
++// before any thread exists). Missing or unusable file: no package information.
++void LoadPackageInfo();
++
++// "ClearPath 0.3.0 release candidate (D Mon YYYY)",
++// "ClearPath (DEV) 0.2.0 (D Mon YYYY)", or, without package information,
++// "ClearPath (DEV), not installed from a package".
++std::string VersionLine();
++// "0.3.0 release candidate", "0.2.0", or "" without package information.
++std::string ShortVersion();
++
++// The same, from the text of a build-info.json (for tests). |package| and
++// |product| are this build's package and product names; a file of another
++// package is not used.
++std::string VersionLineFrom(std::string_view build_info_json,
++                            std::string_view package,
++                            std::string_view product);
++std::string ShortVersionFrom(std::string_view build_info_json,
++                             std::string_view package);
++
++}  // namespace web3_flavor
++
++#endif  // BRAVE_COMPONENTS_WEB3_FLAVOR_WEB3_VERSION_H_

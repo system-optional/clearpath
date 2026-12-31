@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 060/135] ClearPath: components/brave_new_tab_ui
+
+---
+ .../brave_new_tab_ui/components/search/EngineContext.tsx  | 4 ++--
+ .../brave_new_tab_ui/components/search/SearchBox.tsx      | 8 +++-----
+ .../components/search/SearchEngineIcon.tsx                | 1 -
+ components/brave_new_tab_ui/components/search/config.ts   | 1 -
+ 4 files changed, 5 insertions(+), 9 deletions(-)
+
+diff --git a/components/brave_new_tab_ui/components/search/EngineContext.tsx b/components/brave_new_tab_ui/components/search/EngineContext.tsx
+index 135921596f848b843ff1759b4606cf3cef97f1a8..ec144930f22f58aa6c3e63c3f037cf3a4fdc3ec9 100644
+--- a/components/brave_new_tab_ui/components/search/EngineContext.tsx
++++ b/components/brave_new_tab_ui/components/search/EngineContext.tsx
+@@ -30,7 +30,7 @@ const searchEngineConfig = () => {
+     return JSON.parse(localStorageValue);
+   }
+   return {
+-    // Default to enabling Brave Search
++    // Default to enabling the default engine
+     [defaultSearchHost]: true
+   };
+ }
+@@ -55,7 +55,7 @@ export function EngineContextProvider(props: React.PropsWithChildren<{}>) {
+     }
+ 
+     // If the last search engine we used has been disabled or doesn't exist in the config, return the first enabled
+-    // one, or Brave Search.
++    // one, or the default engine.
+     // Note: The key for `Google` is the empty string which is falsey so we need
+     // to check for undefined here.
+     if (last === undefined || !config[last]) {
+diff --git a/components/brave_new_tab_ui/components/search/SearchBox.tsx b/components/brave_new_tab_ui/components/search/SearchBox.tsx
+index bd9f58295144da0baf53881be48de34258ccf0c3..236e6cd9ff8752f23abafdb94198da492386ffdf 100644
+--- a/components/brave_new_tab_ui/components/search/SearchBox.tsx
++++ b/components/brave_new_tab_ui/components/search/SearchBox.tsx
+@@ -11,7 +11,7 @@ import * as React from 'react';
+ import styled from 'styled-components';
+ import EnginePicker from './EnginePicker';
+ import { useSearchContext } from './SearchContext';
+-import { braveSearchHost, searchBoxRadius } from './config';
++import { searchBoxRadius } from './config';
+ 
+ const searchBoxClass = 'ntp-search-box'
+ 
+@@ -47,10 +47,8 @@ const Container = styled.div`
+ `
+ 
+ export default function SearchBox() {
+-  const { searchEngine, query, setQuery } = useSearchContext()
+-  const placeholderText = searchEngine?.host === braveSearchHost
+-    ? getLocale('searchBravePlaceholder')
+-    : getLocale('searchNonBravePlaceholder')
++  const { query, setQuery } = useSearchContext()
++  const placeholderText = getLocale('searchNonBravePlaceholder')
+   const searchInput = React.useRef<HTMLElement>(null)
+   React.useEffect(() => {
+     const listener = (e: KeyboardEvent) => {
+diff --git a/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx b/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
+index fb87bab4f2260a30d63f8e456f9b9a5fd974ec43..909b0bf6eebd5a6f5699021e79507ae3d383b4c6 100644
+--- a/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
++++ b/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
+@@ -14,7 +14,6 @@ const icons = {
+   // The Google search provider has the empty origin :O
+   '': 'google-color',
+   'duckduckgo.com': 'duckduckgo-color',
+-  'search.brave.com': 'social-brave-release-favicon-fullheight-color',
+   'www.bing.com': 'bing-color',
+   'www.qwant.com': 'qwant-color',
+   'www.startpage.com': 'startpage-color',
+diff --git a/components/brave_new_tab_ui/components/search/config.ts b/components/brave_new_tab_ui/components/search/config.ts
+index 4b1f8c9d80127c8c79313d5f73246c3feea841e9..a46a47a62e9bdb332dc062876296141d06e38132 100644
+--- a/components/brave_new_tab_ui/components/search/config.ts
++++ b/components/brave_new_tab_ui/components/search/config.ts
+@@ -9,7 +9,6 @@ import { radius } from "@brave/nala/tokens/css/variables"
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ export const ENABLED_SEARCH_ENGINES_KEY = 'search-engines'
+ export const LAST_SEARCH_ENGINE_KEY = 'last-search-engine'
+-export const braveSearchHost = 'search.brave.com'
+ export const defaultSearchHost = loadTimeData.getString(
+   'searchWidgetDefaultHost')
+ export const searchBoxRadius = radius.xl

@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 014/105] ClearPath: browser/farbling
+
+---
+ ...avigator_useragent_farbling_browsertest.cc | 24 ++++++++-----------
+ .../brave_webgl_farbling_browsertest.cc       | 12 +++++-----
+ 2 files changed, 16 insertions(+), 20 deletions(-)
+
+diff --git a/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc b/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
+index f8118e298af6c8d0ee50775a7a6b443f53379222..e9689a6e84300a482cabd2e0594aaf76af61f386 100644
+--- a/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
++++ b/browser/farbling/brave_navigator_useragent_farbling_browsertest.cc
+@@ -9,6 +9,7 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "base/path_service.h"
+ #include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
+ #include "base/test/thread_test_helper.h"
+ #include "base/token.h"
+ #include "base/version.h"
+@@ -60,8 +61,7 @@ constexpr char kUserAgentScript[] = "navigator.userAgent";
+ 
+ constexpr char kBrandScript[] =
+     "navigator.userAgentData.brands[0].brand + '|' + "
+-    "navigator.userAgentData.brands[1].brand + '|' + "
+-    "navigator.userAgentData.brands[2].brand";
++    "navigator.userAgentData.brands[1].brand";
+ 
+ constexpr char kGetHighEntropyValuesScript[] = R"(
+   navigator.userAgentData.getHighEntropyValues(
+@@ -73,27 +73,23 @@ void CheckUserAgentMetadataVersionsList(
+     const base::ListValue& versions_list,
+     const std::string& expected_version,
+     base::FunctionRef<void(const std::string&)> check_greased_version) {
+-  // Expect 3 items in the list: Brave, Chromium, and greased.
+-  EXPECT_EQ(3UL, versions_list.size());
++  // Expect 2 items in the list: Chromium and greased (no "Brave" brand).
++  EXPECT_EQ(2UL, versions_list.size());
+ 
+-  bool has_brave_brand = false;
+   bool has_chromium_brand = false;
+   for (auto& brand_version : versions_list) {
+     const std::string* brand = brand_version.GetDict().FindString("brand");
+     ASSERT_NE(nullptr, brand);
+     const std::string* version = brand_version.GetDict().FindString("version");
+     ASSERT_NE(nullptr, version);
+-    if (*brand == "Brave") {
+-      has_brave_brand = true;
+-      EXPECT_EQ(expected_version, *version);
+-    } else if (*brand == "Chromium") {
++    EXPECT_EQ(std::string::npos, base::ToLowerASCII(*brand).find("brave"));
++    if (*brand == "Chromium") {
+       has_chromium_brand = true;
+       EXPECT_EQ(expected_version, *version);
+     } else {
+       check_greased_version(*version);
+     }
+   }
+-  EXPECT_TRUE(has_brave_brand);
+   EXPECT_TRUE(has_chromium_brand);
+ }
+ 
+@@ -468,11 +464,11 @@ IN_PROC_BROWSER_TEST_F(BraveNavigatorUserAgentFarblingBrowserTest,
+ 
+ // Tests results of user agent metadata brands
+ IN_PROC_BROWSER_TEST_F(BraveNavigatorUserAgentFarblingBrowserTest,
+-                       BraveIsInNavigatorUserAgentBrandList) {
++                       BraveIsNotInNavigatorUserAgentBrandList) {
+   GURL url = https_server()->GetURL("a.com", "/simple.html");
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+   std::string brands = EvalJs(contents(), kBrandScript).ExtractString();
+-  EXPECT_NE(std::string::npos, brands.find("Brave"));
++  EXPECT_EQ(std::string::npos, brands.find("Brave"));
+   EXPECT_NE(std::string::npos, brands.find("Chromium"));
+ }
+ 
+@@ -489,7 +485,7 @@ IN_PROC_BROWSER_TEST_F(BraveNavigatorUserAgentFarblingBrowserTest,
+   const base::ListValue* brands_list = values.FindList("brands");
+   ASSERT_NE(nullptr, brands_list);
+ 
+-  // Expected major version for Brave and Chromium.
++  // Expected major version for Chromium.
+   const std::string major_version = version_info::GetMajorVersionNumber();
+ 
+   CheckUserAgentMetadataVersionsList(
+@@ -501,7 +497,7 @@ IN_PROC_BROWSER_TEST_F(BraveNavigatorUserAgentFarblingBrowserTest,
+   const base::ListValue* full_version_list = values.FindList("fullVersionList");
+   ASSERT_NE(nullptr, full_version_list);
+ 
+-  // Expected version string for Brave and Chromium.
++  // Expected version string for Chromium.
+   const std::string expected_full_version =
+       base::StrCat({major_version, ".0.0.0"});
+ 
+diff --git a/browser/farbling/brave_webgl_farbling_browsertest.cc b/browser/farbling/brave_webgl_farbling_browsertest.cc
+index 37a208a23b79b6a7c3a82ec6862b6caa29597be2..6be159b7e0b72c6d3097443cd02cc9eb8615d784 100644
+--- a/browser/farbling/brave_webgl_farbling_browsertest.cc
++++ b/browser/farbling/brave_webgl_farbling_browsertest.cc
+@@ -245,7 +245,7 @@ class BraveWebGLExtensionFarblingTest
+       return "uAfPPuXL,aseXyZzC";
+     } else if (level == TestFarblingLevel::BALANCED) {
+       if (GetParam()) {
+-        return "Brave,Brave";
++        return "WebKit,WebKit WebGL";
+       } else {
+         ADD_FAILURE() << "Must provide a valid expected_override";
+         return "";
+@@ -601,14 +601,14 @@ IN_PROC_BROWSER_TEST_P(BraveWebGLExtensionFarblingTest,
+ IN_PROC_BROWSER_TEST_P(
+     BraveWebGLExtensionFarblingTest,
+     DebugInfoWebcompatExceptionsAreIndependentPerWebGLVersion) {
+-  // Balanced "Brave" farbling only applies when the feature is enabled.
++  // Balanced masking only applies when the feature is enabled.
+   if (!GetParam()) {
+     GTEST_SKIP() << "Requires kWebGLBalancedFingerprintingProtection";
+   }
+ 
+   const std::string domain = "a.com";
+   const GURL url = embedded_test_server()->GetURL(domain, "/getParameter.html");
+-  const std::string kBraveDebugInfo = "Brave,Brave";
++  const std::string kBraveDebugInfo = "WebKit,WebKit WebGL";  // masked, no browser name
+   const std::string kGetWebGL1 = "getWebGL1UnmaskedVendorAndRenderer()";
+   const std::string kGetWebGL2 = "getWebGL2UnmaskedVendorAndRenderer()";
+ 
+@@ -621,13 +621,13 @@ IN_PROC_BROWSER_TEST_P(
+   ASSERT_NE(webgl1_off, kBraveDebugInfo);
+   ASSERT_NE(webgl2_off, kBraveDebugInfo);
+ 
+-  // Default farbling: both versions report "Brave".
++  // Default farbling: both versions report the masked WebKit strings.
+   SetFingerprintingDefault(domain);
+   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+   EXPECT_EQ(EvalJs(contents(), kGetWebGL1).ExtractString(), kBraveDebugInfo);
+   EXPECT_EQ(EvalJs(contents(), kGetWebGL2).ExtractString(), kBraveDebugInfo);
+ 
+-  // Exception for WebGL1 only: WebGL1 real, WebGL2 still "Brave".
++  // Exception for WebGL1 only: WebGL1 real, WebGL2 still masked.
+   brave_shields::SetWebcompatEnabled(content_settings(),
+                                      ContentSettingsType::BRAVE_WEBCOMPAT_WEBGL,
+                                      true, url, nullptr);
+@@ -635,7 +635,7 @@ IN_PROC_BROWSER_TEST_P(
+   EXPECT_EQ(EvalJs(contents(), kGetWebGL1).ExtractString(), webgl1_off);
+   EXPECT_EQ(EvalJs(contents(), kGetWebGL2).ExtractString(), kBraveDebugInfo);
+ 
+-  // Exception for WebGL2 only: WebGL2 real, WebGL1 still "Brave".
++  // Exception for WebGL2 only: WebGL2 real, WebGL1 still masked.
+   brave_shields::SetWebcompatEnabled(content_settings(),
+                                      ContentSettingsType::BRAVE_WEBCOMPAT_WEBGL,
+                                      false, url, nullptr);

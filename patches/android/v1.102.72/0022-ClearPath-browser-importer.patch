@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 022/135] ClearPath: browser/importer
+
+---
+ browser/importer/brave_external_process_importer_host.cc | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/browser/importer/brave_external_process_importer_host.cc b/browser/importer/brave_external_process_importer_host.cc
+index 24970053c9a5e316cf1f7f7a52d6b59b01de0e97..98db5ed07f4ecb4b921a5fe14c0e984b8c752139 100644
+--- a/browser/importer/brave_external_process_importer_host.cc
++++ b/browser/importer/brave_external_process_importer_host.cc
+@@ -145,8 +145,9 @@ BraveExternalProcessImporterHost::GetObserverForTesting() {
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+ 
+ bool BraveExternalProcessImporterHost::NeedToImportExtensions() const {
+-  return !cancelled_ && (items_ & user_data_importer::EXTENSIONS) ==
+-                            user_data_importer::EXTENSIONS;
++  // ClearPath: never; see chrome_importer_utils.cc. Even a request
++  // for it (a page asking the import handler directly) installs nothing.
++  return false;
+ }
+ 
+ void BraveExternalProcessImporterHost::OnExtensionsImportReady(bool ready) {

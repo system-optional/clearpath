@@ -1,0 +1,10 @@
+--- a/chrome/browser/readaloud/read_aloud_blocklist.cc
++++ b/chrome/browser/readaloud/read_aloud_blocklist.cc
+@@ -51,7 +51,6 @@
+         "notebooklm.google.com",
+         "outlook.live.com",
+         "pinterest.com",
+-        "search.brave.com",
+         "studio.firebase.google.com",
+         "takeout.google.com",
+         "teams.microsoft.com",

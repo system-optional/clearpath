@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 064/105] ClearPath: components/ntp_background_images
+
+---
+ components/ntp_background_images/common/url_constants.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/ntp_background_images/common/url_constants.h b/components/ntp_background_images/common/url_constants.h
+index c23c68c56936b18657c25ff19e2bd651a863e758..44c923ef5d36d5baa073140b2389272ee7fd212a 100644
+--- a/components/ntp_background_images/common/url_constants.h
++++ b/components/ntp_background_images/common/url_constants.h
+@@ -9,7 +9,7 @@
+ namespace ntp_background_images {
+ 
+ inline constexpr char kNewTabTakeoverLearnMoreLinkUrl[] =
+-    "https://support.brave.app/hc/en-us/articles/35182999599501";
++    "https://boundary.web3.internal/help#settings-privacy";
+ 
+ }  // namespace ntp_background_images
+ 

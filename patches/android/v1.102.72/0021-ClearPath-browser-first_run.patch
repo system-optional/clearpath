@@ -1,0 +1,1767 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 021/135] ClearPath: browser/first_run
+
+---
+ browser/first_run/android/BUILD.gn            |  30 +-
+ .../appearance_customizer_background.xml      |  18 --
+ .../appearance_customizer_divider.xml         |   9 -
+ .../drawable/bottom_toolbar_illustration.xml  |  80 -----
+ .../res/drawable/top_toolbar_illustration.xml |  99 ------
+ ...oolbar_without_bottom_bar_illustration.xml |  86 -----
+ .../appearance_customizer_address_bar.xml     |  44 ---
+ .../appearance_customizer_menu.xml            |  45 ---
+ .../appearance_customizer_theme.xml           |  45 ---
+ ...appearance_customizer_toolbar_shortcut.xml |  45 ---
+ .../appearance_customizer_address_bar.xml     |  34 --
+ ...earance_customizer_address_bar_content.xml | 110 -------
+ .../res/layout/appearance_customizer_menu.xml |  35 --
+ .../layout/appearance_customizer_theme.xml    |  35 --
+ ...appearance_customizer_toolbar_shortcut.xml |  35 --
+ .../values-sw600dp-h1000dp-port/dimens.xml    |   1 -
+ .../values-sw600dp-h1200dp-port/dimens.xml    |   1 -
+ .../res/values-sw600dp-h700dp-port/dimens.xml |   1 -
+ .../res/values-sw600dp-h800dp-port/dimens.xml |   1 -
+ .../res/values-sw600dp-h900dp-port/dimens.xml |   1 -
+ .../java/res/values-sw600dp-port/dimens.xml   |   8 -
+ .../android/java/res/values/dimens.xml        |   2 -
+ .../firstrun/AppearanceCustomizerAdapter.java | 259 ---------------
+ .../AppearanceCustomizerBackground.java       |  48 ---
+ .../firstrun/OnboardingStepAdapter.java       |  15 +-
+ .../AppearanceCustomizerAdapterTest.java      | 299 ------------------
+ .../firstrun/OnboardingStepAdapterTest.java   |  26 --
+ 27 files changed, 10 insertions(+), 1402 deletions(-)
+ delete mode 100644 browser/first_run/android/java/res/drawable/appearance_customizer_background.xml
+ delete mode 100644 browser/first_run/android/java/res/drawable/appearance_customizer_divider.xml
+ delete mode 100644 browser/first_run/android/java/res/drawable/bottom_toolbar_illustration.xml
+ delete mode 100644 browser/first_run/android/java/res/drawable/top_toolbar_illustration.xml
+ delete mode 100644 browser/first_run/android/java/res/drawable/top_toolbar_without_bottom_bar_illustration.xml
+ delete mode 100644 browser/first_run/android/java/res/layout-land/appearance_customizer_address_bar.xml
+ delete mode 100644 browser/first_run/android/java/res/layout-land/appearance_customizer_menu.xml
+ delete mode 100644 browser/first_run/android/java/res/layout-land/appearance_customizer_theme.xml
+ delete mode 100644 browser/first_run/android/java/res/layout-land/appearance_customizer_toolbar_shortcut.xml
+ delete mode 100644 browser/first_run/android/java/res/layout/appearance_customizer_address_bar.xml
+ delete mode 100644 browser/first_run/android/java/res/layout/appearance_customizer_address_bar_content.xml
+ delete mode 100644 browser/first_run/android/java/res/layout/appearance_customizer_menu.xml
+ delete mode 100644 browser/first_run/android/java/res/layout/appearance_customizer_theme.xml
+ delete mode 100644 browser/first_run/android/java/res/layout/appearance_customizer_toolbar_shortcut.xml
+ delete mode 100644 browser/first_run/android/java/res/values-sw600dp-port/dimens.xml
+ delete mode 100644 browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapter.java
+ delete mode 100644 browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerBackground.java
+ delete mode 100644 browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapterTest.java
+
+diff --git a/browser/first_run/android/BUILD.gn b/browser/first_run/android/BUILD.gn
+index 78f7a006f1934859ab1781058c20623d8fd90b89..19d8c7ebd7a4f7d89f5c79d5e3adf88d4de4c7f5 100644
+--- a/browser/first_run/android/BUILD.gn
++++ b/browser/first_run/android/BUILD.gn
+@@ -3,12 +3,12 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//brave/android/clearpath_retired_resources.gni")
+ import("//build/config/android/rules.gni")
++import("//brave/build/android/clearpath_resources.gni")
+ 
+ android_library("java") {
+   sources = [
+-    "java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapter.java",
+-    "java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerBackground.java",
+     "java/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapter.java",
+     "java/src/org/chromium/chrome/browser/firstrun/PageBounceAnimator.java",
+   ]
+@@ -18,8 +18,6 @@ android_library("java") {
+     "//base:base_java",
+     "//brave/android/java/org/chromium/chrome/browser/day_zero:java",
+     "//brave/build/android:android_brave_strings_grd",
+-    "//brave/components/browser_ui/widget/android:java",
+-    "//components/browser_ui/widget/android:java",
+     "//third_party/android_deps:com_airbnb_android_lottie_java",
+     "//third_party/android_deps:material_design_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+@@ -30,12 +28,9 @@ android_library("java") {
+   resources_package = "org.chromium.brave.browser.firstrun"
+ }
+ 
+-android_resources("java_resources") {
++clearpath_android_resources("java_resources") {
+   sources = [
+     "java/res/animator/ic_brave_splash_scale.xml",
+-    "java/res/drawable/appearance_customizer_background.xml",
+-    "java/res/drawable/appearance_customizer_divider.xml",
+-    "java/res/drawable/bottom_toolbar_illustration.xml",
+     "java/res/drawable/ic_brave_brand.xml",
+     "java/res/drawable/ic_brave_splash.xml",
+     "java/res/drawable/ic_brave_splash_animated.xml",
+@@ -46,12 +41,6 @@ android_resources("java_resources") {
+     "java/res/drawable/onboarding_p3a_illustration.xml",
+     "java/res/drawable/onboarding_rounded_corners.xml",
+     "java/res/drawable/onboarding_top_rounded_corners.xml",
+-    "java/res/drawable/top_toolbar_illustration.xml",
+-    "java/res/drawable/top_toolbar_without_bottom_bar_illustration.xml",
+-    "java/res/layout-land/appearance_customizer_address_bar.xml",
+-    "java/res/layout-land/appearance_customizer_menu.xml",
+-    "java/res/layout-land/appearance_customizer_theme.xml",
+-    "java/res/layout-land/appearance_customizer_toolbar_shortcut.xml",
+     "java/res/layout-land/block_interruptions.xml",
+     "java/res/layout-land/customize_brave.xml",
+     "java/res/layout-land/help_brave_search.xml",
+@@ -64,11 +53,6 @@ android_resources("java_resources") {
+     "java/res/layout-sw600dp-port/customize_brave.xml",
+     "java/res/layout-sw600dp-port/help_brave_search.xml",
+     "java/res/layout-sw600dp-port/make_brave_better.xml",
+-    "java/res/layout/appearance_customizer_address_bar.xml",
+-    "java/res/layout/appearance_customizer_address_bar_content.xml",
+-    "java/res/layout/appearance_customizer_menu.xml",
+-    "java/res/layout/appearance_customizer_theme.xml",
+-    "java/res/layout/appearance_customizer_toolbar_shortcut.xml",
+     "java/res/layout/block_interruptions.xml",
+     "java/res/layout/block_interruptions_landscape_content.xml",
+     "java/res/layout/customize_brave.xml",
+@@ -85,24 +69,20 @@ android_resources("java_resources") {
+     "java/res/values-sw600dp-h700dp-port/dimens.xml",
+     "java/res/values-sw600dp-h800dp-port/dimens.xml",
+     "java/res/values-sw600dp-h900dp-port/dimens.xml",
+-    "java/res/values-sw600dp-port/dimens.xml",
+     "java/res/values/colors.xml",
+     "java/res/values/dimens.xml",
+   ]
++  sources -= filter_include(sources, clearpath_retired_first_run_resource_patterns)
+ }
+ 
+ robolectric_library("junit") {
+   resources_package = "org.chromium.brave.browser.firstrun"
+-  sources = [
+-    "javatests/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapterTest.java",
+-    "javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java",
+-  ]
++  sources = [ "javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java" ]
+ 
+   deps = [
+     ":java",
+     "//brave/android/java/org/chromium/chrome/browser/day_zero:java",
+     "//chrome/android/junit:chrome_junit_tests_helper",
+-    "//components/browser_ui/widget/android:java",
+     "//third_party/androidx:androidx_recyclerview_recyclerview_java",
+     "//third_party/androidx:androidx_viewpager2_viewpager2_java",
+   ]
+diff --git a/browser/first_run/android/java/res/drawable/appearance_customizer_background.xml b/browser/first_run/android/java/res/drawable/appearance_customizer_background.xml
+deleted file mode 100644
+index 4438267b5423518b51fd2a080deb13c978df1aaa..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/drawable/appearance_customizer_background.xml
++++ /dev/null
+@@ -1,18 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<!-- Inflated as AppearanceCustomizerBackground, which sets the gradient stops. -->
+-<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+-    class="org.chromium.chrome.browser.firstrun.AppearanceCustomizerBackground"
+-    android:shape="rectangle">
+-    <corners android:radius="25dp" />
+-    <gradient
+-        android:type="radial"
+-        android:centerX="0.5"
+-        android:centerY="1.47"
+-        android:gradientRadius="140%p"
+-        android:startColor="@color/schemes_surface_container_highest"
+-        android:endColor="@color/schemes_surface_container_lowest" />
+-</drawable>
+diff --git a/browser/first_run/android/java/res/drawable/appearance_customizer_divider.xml b/browser/first_run/android/java/res/drawable/appearance_customizer_divider.xml
+deleted file mode 100644
+index 0dc7da50094dee4814879f16f3f7aca3fa6984bc..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/drawable/appearance_customizer_divider.xml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android">
+-    <solid android:color="@color/schemes_surface_container" />
+-    <size android:height="2dp" />
+-</shape>
+diff --git a/browser/first_run/android/java/res/drawable/bottom_toolbar_illustration.xml b/browser/first_run/android/java/res/drawable/bottom_toolbar_illustration.xml
+deleted file mode 100644
+index 57f2f763081163abb3d899b346000ff7cb092a68..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/drawable/bottom_toolbar_illustration.xml
++++ /dev/null
+@@ -1,80 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:tools="http://schemas.android.com/tools"
+-    android:width="160dp"
+-    android:height="280dp"
+-    android:viewportWidth="160"
+-    android:viewportHeight="280"
+-    tools:ignore="VectorRaster">
+-  <path
+-      android:pathData="M0,16C0,7.16 7.16,0 16,0H144C152.84,0 160,7.16 160,16V264C160,272.84 152.84,280 144,280H16C7.16,280 0,272.84 0,264V16Z"
+-      android:fillColor="@color/neutral_30"/>
+-  <group>
+-    <clip-path
+-        android:pathData="M4,16C4,9.37 9.37,4 16,4H144C150.63,4 156,9.37 156,16V264C156,270.63 150.63,276 144,276H16C9.37,276 4,270.63 4,264V16Z"/>
+-    <path
+-        android:pathData="M4,4h152v272h-152z"
+-        android:fillColor="@color/schemes_surface_container_highest"/>
+-    <group>
+-      <clip-path
+-          android:pathData="M4,4h152v272h-152z"/>
+-      <group>
+-        <clip-path
+-            android:pathData="M4,4h152v272h-152z"/>
+-        <path
+-            android:pathData="M4,4h152v272h-152z"
+-            android:fillColor="@color/schemes_surface_container_high"/>
+-        <path
+-            android:pathData="M22.1,16.08C21.78,16.08 21.51,16.02 21.28,15.9C21.06,15.78 20.88,15.62 20.75,15.43C20.62,15.23 20.54,15.01 20.51,14.77H21.16C21.21,15 21.32,15.17 21.48,15.3C21.65,15.43 21.85,15.49 22.11,15.49C22.34,15.49 22.54,15.42 22.72,15.29C22.89,15.15 23.03,14.94 23.13,14.66C23.24,14.38 23.3,14.04 23.31,13.62C23.32,13.59 23.32,13.57 23.32,13.54C23.32,13.52 23.32,13.49 23.32,13.47C23.25,13.61 23.16,13.74 23.03,13.86C22.91,13.97 22.75,14.07 22.58,14.14C22.4,14.21 22.21,14.24 22,14.24C21.72,14.24 21.47,14.18 21.23,14.05C21,13.92 20.81,13.74 20.67,13.5C20.52,13.26 20.45,12.99 20.45,12.67C20.45,12.38 20.52,12.11 20.66,11.86C20.8,11.61 20.99,11.41 21.23,11.25C21.48,11.1 21.77,11.02 22.1,11.02C22.45,11.02 22.75,11.08 23,11.21C23.24,11.34 23.43,11.52 23.58,11.74C23.72,11.97 23.83,12.22 23.89,12.5C23.96,12.78 23.99,13.07 23.99,13.37C23.99,13.9 23.92,14.38 23.77,14.79C23.62,15.19 23.41,15.51 23.13,15.74C22.85,15.97 22.51,16.08 22.1,16.08ZM22.15,13.65C22.34,13.65 22.52,13.61 22.67,13.52C22.83,13.43 22.96,13.31 23.05,13.16C23.13,13.01 23.18,12.83 23.18,12.63C23.18,12.43 23.13,12.26 23.05,12.11C22.96,11.95 22.83,11.84 22.67,11.75C22.52,11.67 22.34,11.63 22.15,11.63C21.96,11.63 21.79,11.67 21.64,11.76C21.49,11.84 21.37,11.96 21.28,12.11C21.19,12.26 21.15,12.43 21.15,12.64C21.15,12.84 21.19,13.02 21.28,13.17C21.37,13.32 21.49,13.44 21.64,13.52C21.79,13.61 21.96,13.65 22.15,13.65ZM25.19,16.03C25.06,16.03 24.95,15.99 24.86,15.91C24.78,15.82 24.73,15.72 24.73,15.59C24.73,15.47 24.78,15.36 24.86,15.28C24.95,15.19 25.06,15.15 25.19,15.15C25.33,15.15 25.44,15.19 25.52,15.28C25.61,15.36 25.65,15.47 25.65,15.59C25.65,15.72 25.61,15.82 25.52,15.91C25.44,15.99 25.33,16.03 25.19,16.03ZM25.19,13.12C25.06,13.12 24.95,13.08 24.86,13C24.78,12.91 24.73,12.8 24.73,12.68C24.73,12.56 24.78,12.45 24.86,12.37C24.95,12.28 25.06,12.23 25.19,12.23C25.33,12.23 25.44,12.28 25.52,12.37C25.61,12.45 25.65,12.56 25.65,12.68C25.65,12.8 25.61,12.91 25.52,13C25.44,13.08 25.33,13.12 25.19,13.12ZM28.76,16V15H26.3V14.45L28.66,11.1H29.46V14.39H30.16V15H29.46V16H28.76ZM27.07,14.39H28.8V11.87L27.07,14.39ZM31.67,16V11.89L30.66,12.23V11.65L31.93,11.1H32.39V16H31.67Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M121.87,12.11C122.02,12.21 122.04,12.43 121.93,12.57L118.84,16.42C118.58,16.75 118.08,16.75 117.82,16.42L114.74,12.57C114.62,12.43 114.65,12.21 114.8,12.11C115.33,11.74 116.61,11 118.33,11C120.05,11 121.33,11.74 121.87,12.11Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M139.33,11.83C139.33,11.56 139.11,11.33 138.83,11.33H138.33V10.67H136.33V11.33H135.83C135.56,11.33 135.33,11.56 135.33,11.83V16.83C135.33,17.11 135.56,17.33 135.83,17.33H138.83C139.11,17.33 139.33,17.11 139.33,16.83V11.83Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M129.76,11.24C129.97,11.03 130.33,11.17 130.33,11.47V16.67C130.33,17.03 130.03,17.33 129.66,17.33H124.47C124.17,17.33 124.02,16.97 124.23,16.76L129.76,11.24Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M4,234h152v42h-152z"
+-            android:fillColor="@color/schemes_surface"/>
+-        <path
+-            android:pathData="M9,248.6C9,245.24 9,243.56 9.65,242.28C10.23,241.15 11.15,240.23 12.28,239.65C13.56,239 15.24,239 18.6,239H69.4C72.76,239 74.44,239 75.72,239.65C76.85,240.23 77.77,241.15 78.35,242.28C79,243.56 79,245.24 79,248.6V249.4C79,252.76 79,254.44 78.35,255.72C77.77,256.85 76.85,257.77 75.72,258.35C74.44,259 72.76,259 69.4,259H18.6C15.24,259 13.56,259 12.28,258.35C11.15,257.77 10.23,256.85 9.65,255.72C9,254.44 9,252.76 9,249.4V248.6Z"
+-            android:fillColor="@color/schemes_surface_container"/>
+-        <path
+-            android:pathData="M21.13,249.3C22.03,249.3 22.75,250.02 22.75,250.92C22.75,251.81 22.03,252.54 21.13,252.54C20.39,252.54 19.75,252.04 19.56,251.32L19.55,251.26H16.44C16.26,251.26 16.1,251.1 16.1,250.92C16.1,250.73 16.26,250.58 16.44,250.58H19.55L19.56,250.51C19.75,249.8 20.39,249.3 21.13,249.3ZM21.13,249.98C20.62,249.98 20.19,250.4 20.19,250.92C20.19,251.43 20.62,251.85 21.13,251.85C21.65,251.85 22.07,251.43 22.07,250.92C22.07,250.4 21.65,249.98 21.13,249.98ZM16.87,245.46C17.61,245.46 18.25,245.96 18.44,246.68L18.45,246.74H21.56C21.74,246.74 21.9,246.9 21.9,247.08C21.9,247.27 21.74,247.42 21.56,247.42H18.45L18.44,247.49C18.25,248.2 17.61,248.7 16.87,248.7C15.97,248.7 15.25,247.98 15.25,247.08C15.25,246.19 15.97,245.46 16.87,245.46ZM16.87,246.15C16.35,246.15 15.93,246.57 15.93,247.08C15.93,247.6 16.35,248.02 16.87,248.02C17.38,248.02 17.81,247.6 17.81,247.08C17.81,246.57 17.38,246.15 16.87,246.15Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M28.51,251V245.75H29.18V247.72C29.3,247.56 29.45,247.44 29.65,247.35C29.84,247.26 30.08,247.21 30.35,247.21C30.85,247.21 31.24,247.39 31.53,247.74C31.83,248.09 31.98,248.54 31.98,249.08V249.19C31.98,249.73 31.83,250.18 31.53,250.54C31.24,250.89 30.85,251.07 30.35,251.07C30.08,251.07 29.84,251.01 29.63,250.91C29.42,250.8 29.27,250.67 29.17,250.51H29.15L29.12,251H28.51ZM29.18,249.87C29.26,250.03 29.39,250.18 29.56,250.31C29.74,250.44 29.95,250.5 30.2,250.5C30.57,250.5 30.85,250.38 31.02,250.13C31.2,249.87 31.28,249.56 31.28,249.19V249.08C31.28,248.72 31.2,248.41 31.02,248.16C30.85,247.9 30.57,247.78 30.2,247.78C29.95,247.78 29.74,247.84 29.56,247.97C29.39,248.1 29.26,248.24 29.18,248.41V249.87ZM32.78,251V247.28H33.39L33.42,247.76H33.44C33.54,247.6 33.67,247.47 33.83,247.35C34,247.24 34.19,247.18 34.42,247.18C34.47,247.18 34.53,247.18 34.58,247.19C34.64,247.2 34.68,247.21 34.71,247.22V247.87C34.66,247.86 34.61,247.85 34.56,247.85C34.5,247.84 34.45,247.84 34.38,247.84C34.16,247.84 33.96,247.9 33.81,248.01C33.65,248.12 33.53,248.26 33.46,248.42V251H32.78ZM34.97,249.91C34.97,249.53 35.13,249.23 35.44,249.02C35.76,248.81 36.16,248.71 36.64,248.71H37.54V248.41C37.54,248.21 37.48,248.04 37.35,247.91C37.23,247.78 37.02,247.72 36.71,247.72C36.41,247.72 36.2,247.78 36.07,247.89C35.94,248.01 35.87,248.14 35.87,248.29V248.31H35.19V248.29C35.19,247.99 35.33,247.73 35.61,247.51C35.89,247.29 36.26,247.18 36.73,247.18C37.2,247.18 37.57,247.28 37.83,247.49C38.09,247.69 38.22,248 38.22,248.41V250.18C38.22,250.33 38.23,250.47 38.25,250.6C38.28,250.73 38.31,250.85 38.35,250.95V251H37.7C37.66,250.94 37.63,250.86 37.6,250.77C37.58,250.67 37.56,250.58 37.55,250.48C37.46,250.64 37.31,250.77 37.1,250.89C36.89,251.01 36.63,251.07 36.3,251.07C35.93,251.07 35.62,250.97 35.36,250.77C35.1,250.57 34.97,250.28 34.97,249.91ZM35.65,249.87C35.65,250.08 35.71,250.24 35.84,250.35C35.98,250.47 36.18,250.52 36.46,250.52C36.73,250.52 36.98,250.44 37.2,250.26C37.43,250.09 37.54,249.9 37.54,249.71V249.2H36.71C36.36,249.2 36.1,249.26 35.92,249.38C35.74,249.5 35.65,249.66 35.65,249.87ZM38.67,247.28H39.35L40.26,249.73C40.29,249.82 40.32,249.91 40.35,249.99C40.37,250.07 40.39,250.15 40.41,250.24H40.43C40.45,250.15 40.47,250.07 40.49,249.99C40.52,249.91 40.55,249.82 40.58,249.73L41.49,247.28H42.14L40.68,251H40.13L38.67,247.28ZM42.39,249.19V249.08C42.39,248.52 42.55,248.06 42.87,247.71C43.19,247.35 43.62,247.18 44.15,247.18C44.68,247.18 45.09,247.34 45.37,247.67C45.66,248.01 45.8,248.46 45.8,249.02V249.31H42.81V248.76H45.12V248.77C45.12,248.48 45.04,248.23 44.9,248.03C44.75,247.84 44.5,247.74 44.15,247.74C43.8,247.74 43.53,247.87 43.35,248.13C43.16,248.38 43.07,248.7 43.07,249.08V249.19C43.07,249.57 43.17,249.89 43.36,250.15C43.55,250.41 43.85,250.54 44.26,250.54C44.5,250.54 44.72,250.49 44.9,250.39C45.08,250.29 45.22,250.17 45.33,250.03L45.77,250.4C45.65,250.57 45.46,250.74 45.2,250.88C44.94,251.03 44.63,251.1 44.26,251.1C43.65,251.1 43.19,250.93 42.87,250.57C42.55,250.21 42.39,249.76 42.39,249.19ZM46.61,250.62C46.61,250.49 46.65,250.38 46.73,250.29C46.82,250.2 46.93,250.16 47.08,250.16C47.24,250.16 47.35,250.2 47.43,250.29C47.51,250.38 47.55,250.49 47.55,250.62C47.55,250.74 47.51,250.85 47.43,250.94C47.35,251.03 47.24,251.07 47.08,251.07C46.93,251.07 46.82,251.03 46.73,250.94C46.65,250.85 46.61,250.74 46.61,250.62ZM48.4,249.19V249.08C48.4,248.52 48.55,248.06 48.87,247.71C49.19,247.35 49.64,247.18 50.2,247.18C50.72,247.18 51.11,247.31 51.38,247.57C51.65,247.84 51.79,248.14 51.79,248.47V248.48H51.13V248.47C51.13,248.28 51.05,248.11 50.9,247.96C50.76,247.81 50.52,247.74 50.2,247.74C49.82,247.74 49.54,247.87 49.36,248.13C49.18,248.39 49.09,248.71 49.09,249.08V249.19C49.09,249.57 49.18,249.89 49.36,250.15C49.54,250.41 49.82,250.54 50.2,250.54C50.52,250.54 50.76,250.47 50.9,250.32C51.05,250.17 51.13,250 51.13,249.81V249.79H51.79V249.81C51.79,250.14 51.65,250.44 51.38,250.7C51.11,250.97 50.72,251.1 50.2,251.1C49.64,251.1 49.19,250.93 48.87,250.57C48.55,250.21 48.4,249.76 48.4,249.19ZM52.33,249.19V249.08C52.33,248.52 52.5,248.06 52.83,247.71C53.17,247.35 53.61,247.18 54.17,247.18C54.73,247.18 55.17,247.35 55.5,247.71C55.84,248.06 56.01,248.52 56.01,249.08V249.19C56.01,249.76 55.84,250.21 55.5,250.57C55.17,250.93 54.73,251.1 54.17,251.1C53.61,251.1 53.17,250.93 52.83,250.57C52.5,250.21 52.33,249.76 52.33,249.19ZM53.03,249.08V249.19C53.03,249.57 53.12,249.89 53.31,250.15C53.5,250.4 53.79,250.54 54.17,250.54C54.55,250.54 54.83,250.4 55.03,250.15C55.22,249.89 55.31,249.57 55.31,249.19V249.08C55.31,248.71 55.22,248.39 55.03,248.13C54.83,247.87 54.55,247.74 54.17,247.74C53.79,247.74 53.5,247.87 53.31,248.13C53.12,248.39 53.03,248.71 53.03,249.08ZM56.81,251V247.28H57.42L57.45,247.77H57.47C57.61,247.59 57.78,247.45 57.98,247.36C58.18,247.26 58.4,247.21 58.65,247.21C58.91,247.21 59.13,247.26 59.32,247.36C59.51,247.46 59.66,247.62 59.76,247.85H59.77C59.94,247.62 60.13,247.46 60.33,247.36C60.54,247.26 60.77,247.21 61.03,247.21C61.43,247.21 61.75,247.32 61.97,247.54C62.2,247.76 62.32,248.14 62.32,248.65V251H61.64V248.65C61.64,248.34 61.57,248.12 61.43,247.99C61.3,247.86 61.11,247.79 60.86,247.79C60.64,247.79 60.45,247.85 60.29,247.96C60.13,248.08 60,248.23 59.9,248.41V251H59.22V248.65C59.22,248.34 59.15,248.12 59.02,247.99C58.88,247.86 58.69,247.79 58.44,247.79C58.22,247.79 58.03,247.85 57.87,247.96C57.71,248.08 57.58,248.23 57.48,248.41V251H56.81Z"
+-            android:fillColor="@color/schemes_on_surface"/>
+-        <path
+-            android:pathData="M97,245C97.23,245 97.42,245.19 97.42,245.43V248.57H100.57C100.81,248.57 101,248.76 101,249C101,249.24 100.81,249.43 100.57,249.43H97.42V252.57C97.42,252.81 97.23,253 97,253C96.77,253 96.58,252.81 96.58,252.57V249.43H93.42C93.19,249.43 93,249.24 93,249C93,248.76 93.19,248.57 93.42,248.57H96.58V245.43C96.58,245.19 96.77,245 97,245Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M124.08,244C125.14,244 126,244.86 126,245.92V252.08C126,253.14 125.14,254 124.08,254H117.92C116.86,254 116,253.14 116,252.08V245.92C116,244.86 116.86,244 117.92,244H124.08ZM117.92,244.77C117.28,244.77 116.77,245.28 116.77,245.92V252.08C116.77,252.72 117.28,253.23 117.92,253.23H124.08C124.72,253.23 125.23,252.72 125.23,252.08V245.92C125.23,245.28 124.72,244.77 124.08,244.77H117.92ZM121.56,250.5H120.8V247.32L119.81,247.72V247.07L121.23,246.54H121.56V250.5Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M145,247C145.55,247 146,246.55 146,246C146,245.45 145.55,245 145,245C144.45,245 144,245.45 144,246C144,246.55 144.45,247 145,247ZM145,248C144.45,248 144,248.45 144,249C144,249.55 144.45,250 145,250C145.55,250 146,249.55 146,249C146,248.45 145.55,248 145,248ZM145,251C144.45,251 144,251.45 144,252C144,252.55 144.45,253 145,253C145.55,253 146,252.55 146,252C146,251.45 145.55,251 145,251Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M54,269L106,269A1,1 0,0 1,107 270L107,270A1,1 0,0 1,106 271L54,271A1,1 0,0 1,53 270L53,270A1,1 0,0 1,54 269z"
+-            android:strokeAlpha="0.15"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.15"/>
+-      </group>
+-    </group>
+-  </group>
+-</vector>
+diff --git a/browser/first_run/android/java/res/drawable/top_toolbar_illustration.xml b/browser/first_run/android/java/res/drawable/top_toolbar_illustration.xml
+deleted file mode 100644
+index 8d536a39704c1fedfa8b4ab90c0b76c6369bb923..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/drawable/top_toolbar_illustration.xml
++++ /dev/null
+@@ -1,99 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:tools="http://schemas.android.com/tools"
+-    android:width="160dp"
+-    android:height="280dp"
+-    android:viewportWidth="160"
+-    android:viewportHeight="280"
+-    tools:ignore="VectorRaster">
+-  <path
+-      android:pathData="M0,16C0,7.16 7.16,0 16,0H144C152.84,0 160,7.16 160,16V264C160,272.84 152.84,280 144,280H16C7.16,280 0,272.84 0,264V16Z"
+-      android:fillColor="@color/neutral_30"/>
+-  <group>
+-    <clip-path
+-        android:pathData="M4,16C4,9.37 9.37,4 16,4H144C150.63,4 156,9.37 156,16V264C156,270.63 150.63,276 144,276H16C9.37,276 4,270.63 4,264V16Z"/>
+-    <path
+-        android:pathData="M4,4h152v272h-152z"
+-        android:fillColor="@color/schemes_surface_container_highest"/>
+-    <group>
+-      <clip-path
+-          android:pathData="M4,4h152v272h-152z"/>
+-      <group>
+-        <clip-path
+-            android:pathData="M4,4h152v272h-152z"/>
+-        <path
+-            android:pathData="M4,4h152v272h-152z"
+-            android:fillColor="@color/schemes_surface_container_high"/>
+-        <path
+-            android:pathData="M4,4h152v50.5h-152z"
+-            android:fillColor="@color/schemes_surface"/>
+-        <path
+-            android:pathData="M22.1,16.08C21.78,16.08 21.51,16.02 21.28,15.9C21.06,15.78 20.88,15.62 20.75,15.43C20.62,15.23 20.54,15.01 20.51,14.77H21.16C21.21,15 21.32,15.17 21.48,15.3C21.65,15.43 21.85,15.49 22.11,15.49C22.34,15.49 22.54,15.42 22.72,15.29C22.89,15.15 23.03,14.94 23.13,14.66C23.24,14.38 23.3,14.04 23.31,13.62C23.32,13.59 23.32,13.57 23.32,13.54C23.32,13.52 23.32,13.49 23.32,13.47C23.25,13.61 23.16,13.74 23.03,13.86C22.91,13.97 22.75,14.07 22.58,14.14C22.4,14.21 22.21,14.24 22,14.24C21.72,14.24 21.47,14.18 21.23,14.05C21,13.92 20.81,13.74 20.67,13.5C20.52,13.26 20.45,12.99 20.45,12.67C20.45,12.38 20.52,12.11 20.66,11.86C20.8,11.61 20.99,11.41 21.23,11.25C21.48,11.1 21.77,11.02 22.1,11.02C22.45,11.02 22.75,11.08 23,11.21C23.24,11.34 23.43,11.52 23.58,11.74C23.72,11.97 23.83,12.22 23.89,12.5C23.96,12.78 23.99,13.07 23.99,13.37C23.99,13.9 23.92,14.38 23.77,14.79C23.62,15.19 23.41,15.51 23.13,15.74C22.85,15.97 22.51,16.08 22.1,16.08ZM22.15,13.65C22.34,13.65 22.52,13.61 22.67,13.52C22.83,13.43 22.96,13.31 23.05,13.16C23.13,13.01 23.18,12.83 23.18,12.63C23.18,12.43 23.13,12.26 23.05,12.11C22.96,11.95 22.83,11.84 22.67,11.75C22.52,11.67 22.34,11.63 22.15,11.63C21.96,11.63 21.79,11.67 21.64,11.76C21.49,11.84 21.37,11.96 21.28,12.11C21.19,12.26 21.15,12.43 21.15,12.64C21.15,12.84 21.19,13.02 21.28,13.17C21.37,13.32 21.49,13.44 21.64,13.52C21.79,13.61 21.96,13.65 22.15,13.65ZM25.19,16.03C25.06,16.03 24.95,15.99 24.86,15.91C24.78,15.82 24.73,15.72 24.73,15.59C24.73,15.47 24.78,15.36 24.86,15.28C24.95,15.19 25.06,15.15 25.19,15.15C25.33,15.15 25.44,15.19 25.52,15.28C25.61,15.36 25.65,15.47 25.65,15.59C25.65,15.72 25.61,15.82 25.52,15.91C25.44,15.99 25.33,16.03 25.19,16.03ZM25.19,13.12C25.06,13.12 24.95,13.08 24.86,13C24.78,12.91 24.73,12.8 24.73,12.68C24.73,12.56 24.78,12.45 24.86,12.37C24.95,12.28 25.06,12.23 25.19,12.23C25.33,12.23 25.44,12.28 25.52,12.37C25.61,12.45 25.65,12.56 25.65,12.68C25.65,12.8 25.61,12.91 25.52,13C25.44,13.08 25.33,13.12 25.19,13.12ZM28.76,16V15H26.3V14.45L28.66,11.1H29.46V14.39H30.16V15H29.46V16H28.76ZM27.07,14.39H28.8V11.87L27.07,14.39ZM31.67,16V11.89L30.66,12.23V11.65L31.93,11.1H32.39V16H31.67Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M121.87,12.11C122.02,12.21 122.04,12.43 121.93,12.57L118.84,16.42C118.58,16.75 118.08,16.75 117.82,16.42L114.74,12.57C114.62,12.43 114.65,12.21 114.8,12.11C115.33,11.74 116.61,11 118.33,11C120.05,11 121.33,11.74 121.87,12.11Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M139.33,11.83C139.33,11.56 139.11,11.33 138.83,11.33H138.33V10.67H136.33V11.33H135.83C135.56,11.33 135.33,11.56 135.33,11.83V16.83C135.33,17.11 135.56,17.33 135.83,17.33H138.83C139.11,17.33 139.33,17.11 139.33,16.83V11.83Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M129.76,11.24C129.97,11.03 130.33,11.17 130.33,11.47V16.67C130.33,17.03 130.03,17.33 129.66,17.33H124.47C124.17,17.33 124.02,16.97 124.23,16.76L129.76,11.24Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M9,38.6C9,35.24 9,33.56 9.65,32.28C10.23,31.15 11.15,30.23 12.28,29.65C13.56,29 15.24,29 18.6,29H93.4C96.76,29 98.44,29 99.72,29.65C100.85,30.23 101.77,31.15 102.35,32.28C103,33.56 103,35.24 103,38.6V39.4C103,42.76 103,44.44 102.35,45.72C101.77,46.85 100.85,47.77 99.72,48.35C98.44,49 96.76,49 93.4,49H18.6C15.24,49 13.56,49 12.28,48.35C11.15,47.77 10.23,46.85 9.65,45.72C9,44.44 9,42.76 9,39.4V38.6Z"
+-            android:fillColor="@color/schemes_surface_container"/>
+-        <path
+-            android:pathData="M21.13,39.3C22.03,39.3 22.75,40.02 22.75,40.92C22.75,41.81 22.03,42.54 21.13,42.54C20.39,42.54 19.75,42.04 19.56,41.32L19.55,41.26H16.44C16.26,41.26 16.1,41.1 16.1,40.92C16.1,40.73 16.26,40.58 16.44,40.58H19.55L19.56,40.51C19.75,39.8 20.39,39.3 21.13,39.3ZM21.13,39.98C20.62,39.98 20.19,40.4 20.19,40.92C20.19,41.43 20.62,41.85 21.13,41.85C21.65,41.85 22.07,41.43 22.07,40.92C22.07,40.4 21.65,39.98 21.13,39.98ZM16.87,35.46C17.61,35.46 18.25,35.96 18.44,36.68L18.45,36.74H21.56C21.74,36.74 21.9,36.89 21.9,37.08C21.9,37.27 21.74,37.42 21.56,37.42H18.45L18.44,37.49C18.25,38.2 17.61,38.7 16.87,38.7C15.97,38.7 15.25,37.98 15.25,37.08C15.25,36.19 15.97,35.46 16.87,35.46ZM16.87,36.14C16.35,36.14 15.93,36.57 15.93,37.08C15.93,37.6 16.35,38.02 16.87,38.02C17.38,38.02 17.81,37.6 17.81,37.08C17.81,36.57 17.38,36.14 16.87,36.14Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M28.51,41V35.75H29.18V37.72C29.3,37.56 29.45,37.44 29.65,37.35C29.84,37.26 30.08,37.21 30.35,37.21C30.85,37.21 31.24,37.39 31.53,37.74C31.83,38.09 31.98,38.54 31.98,39.08V39.19C31.98,39.73 31.83,40.18 31.53,40.54C31.24,40.89 30.85,41.07 30.35,41.07C30.08,41.07 29.84,41.01 29.63,40.91C29.42,40.8 29.27,40.67 29.17,40.51H29.15L29.12,41H28.51ZM29.18,39.87C29.26,40.03 29.39,40.18 29.56,40.31C29.74,40.44 29.95,40.5 30.2,40.5C30.57,40.5 30.85,40.38 31.02,40.13C31.2,39.87 31.28,39.56 31.28,39.19V39.08C31.28,38.72 31.2,38.41 31.02,38.16C30.85,37.9 30.57,37.78 30.2,37.78C29.95,37.78 29.74,37.84 29.56,37.97C29.39,38.1 29.26,38.25 29.18,38.41V39.87ZM32.78,41V37.28H33.39L33.42,37.76H33.44C33.54,37.6 33.67,37.47 33.83,37.35C34,37.23 34.19,37.18 34.42,37.18C34.47,37.18 34.53,37.18 34.58,37.19C34.64,37.2 34.68,37.21 34.71,37.22V37.87C34.66,37.86 34.61,37.85 34.56,37.85C34.5,37.84 34.45,37.84 34.38,37.84C34.16,37.84 33.96,37.9 33.81,38.01C33.65,38.12 33.53,38.26 33.46,38.42V41H32.78ZM34.97,39.91C34.97,39.53 35.13,39.23 35.44,39.02C35.76,38.81 36.16,38.71 36.64,38.71H37.54V38.41C37.54,38.21 37.48,38.04 37.35,37.91C37.23,37.78 37.02,37.72 36.71,37.72C36.41,37.72 36.2,37.78 36.07,37.89C35.94,38.01 35.87,38.14 35.87,38.29V38.31H35.19V38.29C35.19,37.99 35.33,37.73 35.61,37.51C35.89,37.29 36.26,37.18 36.73,37.18C37.2,37.18 37.57,37.28 37.83,37.49C38.09,37.69 38.22,38 38.22,38.41V40.18C38.22,40.33 38.23,40.47 38.25,40.6C38.28,40.73 38.31,40.85 38.35,40.95V41H37.7C37.66,40.94 37.63,40.86 37.6,40.77C37.58,40.67 37.56,40.58 37.55,40.48C37.46,40.64 37.31,40.77 37.1,40.89C36.89,41.01 36.63,41.07 36.3,41.07C35.93,41.07 35.62,40.97 35.36,40.77C35.1,40.57 34.97,40.28 34.97,39.91ZM35.65,39.87C35.65,40.08 35.71,40.24 35.84,40.35C35.98,40.47 36.18,40.52 36.46,40.52C36.73,40.52 36.98,40.44 37.2,40.27C37.43,40.09 37.54,39.91 37.54,39.71V39.2H36.71C36.36,39.2 36.1,39.26 35.92,39.38C35.74,39.5 35.65,39.66 35.65,39.87ZM38.67,37.28H39.35L40.26,39.73C40.29,39.82 40.32,39.91 40.35,39.99C40.37,40.07 40.39,40.15 40.41,40.24H40.43C40.45,40.15 40.47,40.07 40.49,39.99C40.52,39.91 40.55,39.82 40.58,39.73L41.49,37.28H42.14L40.68,41H40.13L38.67,37.28ZM42.39,39.19V39.08C42.39,38.52 42.55,38.06 42.87,37.71C43.19,37.35 43.62,37.18 44.15,37.18C44.68,37.18 45.09,37.34 45.37,37.67C45.66,38.01 45.8,38.46 45.8,39.02V39.31H42.81V38.76H45.12V38.77C45.12,38.48 45.04,38.23 44.9,38.03C44.75,37.83 44.5,37.74 44.15,37.74C43.8,37.74 43.53,37.87 43.35,38.13C43.16,38.39 43.07,38.7 43.07,39.08V39.19C43.07,39.57 43.17,39.89 43.36,40.15C43.55,40.41 43.85,40.54 44.26,40.54C44.5,40.54 44.72,40.49 44.9,40.39C45.08,40.29 45.22,40.17 45.33,40.03L45.77,40.4C45.65,40.58 45.46,40.74 45.2,40.88C44.94,41.03 44.63,41.1 44.26,41.1C43.65,41.1 43.19,40.92 42.87,40.57C42.55,40.21 42.39,39.75 42.39,39.19ZM46.61,40.62C46.61,40.49 46.65,40.38 46.73,40.29C46.82,40.2 46.93,40.16 47.08,40.16C47.24,40.16 47.35,40.2 47.43,40.29C47.51,40.38 47.55,40.49 47.55,40.62C47.55,40.74 47.51,40.85 47.43,40.94C47.35,41.03 47.24,41.08 47.08,41.08C46.93,41.08 46.82,41.03 46.73,40.94C46.65,40.85 46.61,40.74 46.61,40.62ZM48.4,39.19V39.08C48.4,38.52 48.55,38.06 48.87,37.71C49.19,37.35 49.64,37.18 50.2,37.18C50.72,37.18 51.11,37.31 51.38,37.58C51.65,37.84 51.79,38.14 51.79,38.47V38.48H51.13V38.47C51.13,38.28 51.05,38.11 50.9,37.96C50.76,37.81 50.52,37.74 50.2,37.74C49.82,37.74 49.54,37.87 49.36,38.13C49.18,38.39 49.09,38.71 49.09,39.08V39.19C49.09,39.57 49.18,39.89 49.36,40.15C49.54,40.41 49.82,40.54 50.2,40.54C50.52,40.54 50.76,40.47 50.9,40.32C51.05,40.17 51.13,40 51.13,39.81V39.79H51.79V39.81C51.79,40.14 51.65,40.44 51.38,40.7C51.11,40.97 50.72,41.1 50.2,41.1C49.64,41.1 49.19,40.92 48.87,40.57C48.55,40.21 48.4,39.75 48.4,39.19ZM52.33,39.19V39.08C52.33,38.52 52.5,38.06 52.83,37.71C53.17,37.35 53.61,37.18 54.17,37.18C54.73,37.18 55.17,37.35 55.5,37.71C55.84,38.06 56.01,38.52 56.01,39.08V39.19C56.01,39.75 55.84,40.21 55.5,40.57C55.17,40.92 54.73,41.1 54.17,41.1C53.61,41.1 53.17,40.92 52.83,40.57C52.5,40.21 52.33,39.75 52.33,39.19ZM53.03,39.08V39.19C53.03,39.57 53.12,39.89 53.31,40.15C53.5,40.41 53.79,40.54 54.17,40.54C54.55,40.54 54.83,40.41 55.03,40.15C55.22,39.89 55.31,39.57 55.31,39.19V39.08C55.31,38.71 55.22,38.39 55.03,38.13C54.83,37.87 54.55,37.74 54.17,37.74C53.79,37.74 53.5,37.87 53.31,38.13C53.12,38.39 53.03,38.71 53.03,39.08ZM56.81,41V37.28H57.42L57.45,37.77H57.47C57.61,37.59 57.78,37.45 57.98,37.36C58.18,37.26 58.4,37.21 58.65,37.21C58.91,37.21 59.13,37.26 59.32,37.36C59.51,37.46 59.66,37.62 59.76,37.85H59.77C59.94,37.62 60.13,37.46 60.33,37.36C60.54,37.26 60.77,37.21 61.03,37.21C61.43,37.21 61.75,37.32 61.97,37.54C62.2,37.77 62.32,38.14 62.32,38.66V41H61.64V38.65C61.64,38.34 61.57,38.12 61.43,37.99C61.3,37.86 61.11,37.79 60.86,37.79C60.64,37.79 60.45,37.85 60.29,37.96C60.13,38.08 60,38.23 59.9,38.41V41H59.22V38.65C59.22,38.34 59.15,38.12 59.02,37.99C58.88,37.86 58.69,37.79 58.44,37.79C58.22,37.79 58.03,37.85 57.87,37.96C57.71,38.08 57.58,38.23 57.48,38.41V41H56.81Z"
+-            android:fillColor="@color/schemes_on_surface"/>
+-        <path
+-            android:pathData="M121,35C121.24,35 121.43,35.19 121.43,35.42V38.58H124.57C124.81,38.58 125,38.77 125,39C125,39.23 124.81,39.42 124.57,39.42H121.43V42.58C121.43,42.81 121.24,43 121,43C120.76,43 120.57,42.81 120.57,42.58V39.42H117.43C117.19,39.42 117,39.23 117,39C117,38.77 117.19,38.58 117.43,38.58H120.57V35.42C120.57,35.19 120.76,35 121,35Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M145,37C145.55,37 146,36.55 146,36C146,35.45 145.55,35 145,35C144.45,35 144,35.45 144,36C144,36.55 144.45,37 145,37ZM145,38C144.45,38 144,38.45 144,39C144,39.55 144.45,40 145,40C145.55,40 146,39.55 146,39C146,38.45 145.55,38 145,38ZM145,41C144.45,41 144,41.45 144,42C144,42.55 144.45,43 145,43C145.55,43 146,42.55 146,42C146,41.45 145.55,41 145,41Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M4,54h152v0.5h-152z"
+-            android:fillColor="@color/schemes_surface_container"/>
+-        <path
+-            android:pathData="M4,236h152v40h-152z"
+-            android:fillColor="@color/schemes_surface"/>
+-        <path
+-            android:pathData="M21.79,245.41C21.92,245.33 22.08,245.33 22.21,245.41L26.38,248.07C26.61,248.21 26.75,248.46 26.75,248.73V254.06C26.75,254.5 26.4,254.85 25.96,254.85H18.04C17.6,254.85 17.25,254.5 17.25,254.06V248.73C17.25,248.46 17.39,248.21 17.62,248.07L21.79,245.41ZM18.04,248.73V254.06H20.42V250.1C20.42,249.88 20.59,249.7 20.81,249.7H23.19C23.41,249.7 23.58,249.88 23.58,250.1V254.06H25.96V248.73L22,246.21L18.04,248.73ZM21.21,254.06H22.79V250.5H21.21V254.06Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M53.25,245.02C54.02,245.02 54.65,245.65 54.65,246.43V254.04C54.65,254.77 53.83,255.2 53.23,254.78L51.06,253.25C51.02,253.23 50.98,253.23 50.94,253.25L48.77,254.78C48.17,255.2 47.35,254.77 47.35,254.04V246.43C47.35,245.65 47.98,245.02 48.75,245.02H53.25ZM48.75,245.82C48.42,245.82 48.15,246.09 48.15,246.43V254.04C48.15,254.12 48.24,254.17 48.31,254.12L50.48,252.6C50.79,252.38 51.21,252.38 51.52,252.6L53.69,254.12C53.76,254.17 53.85,254.12 53.85,254.04V246.43C53.85,246.09 53.58,245.82 53.25,245.82H48.75Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M79.25,245C76.9,245 75,246.9 75,249.25C75,251.6 76.9,253.5 79.25,253.5C80.38,253.5 81.41,253.06 82.17,252.34L84.32,254.48C84.47,254.64 84.73,254.64 84.88,254.48C85.04,254.32 85.04,254.07 84.88,253.91L82.7,251.73C83.2,251.03 83.5,250.18 83.5,249.25C83.5,246.9 81.6,245 79.25,245ZM75.8,249.25C75.8,247.34 77.34,245.8 79.25,245.8C81.15,245.8 82.7,247.34 82.7,249.25C82.7,251.15 81.15,252.7 79.25,252.7C77.34,252.7 75.8,251.15 75.8,249.25Z"
+-            android:fillColor="@color/schemes_on_surface_variant"
+-            android:fillType="evenOdd"/>
+-        <path
+-            android:pathData="M112.08,245C113.14,245 114,245.86 114,246.92V253.08C114,254.14 113.14,255 112.08,255H105.92C104.86,255 104,254.14 104,253.08V246.92C104,245.86 104.86,245 105.92,245H112.08ZM105.92,245.77C105.28,245.77 104.77,246.28 104.77,246.92V253.08C104.77,253.72 105.28,254.23 105.92,254.23H112.08C112.72,254.23 113.23,253.72 113.23,253.08V246.92C113.23,246.28 112.72,245.77 112.08,245.77H105.92ZM109.56,251.5H108.8V248.32L107.81,248.72V248.07L109.23,247.54H109.56V251.5Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M138,248C138.55,248 139,247.55 139,247C139,246.45 138.55,246 138,246C137.45,246 137,246.45 137,247C137,247.55 137.45,248 138,248ZM138,249C137.45,249 137,249.45 137,250C137,250.55 137.45,251 138,251C138.55,251 139,250.55 139,250C139,249.45 138.55,249 138,249ZM138,252C137.45,252 137,252.45 137,253C137,253.55 137.45,254 138,254C138.55,254 139,253.55 139,253C139,252.45 138.55,252 138,252Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M54,269L106,269A1,1 0,0 1,107 270L107,270A1,1 0,0 1,106 271L54,271A1,1 0,0 1,53 270L53,270A1,1 0,0 1,54 269z"
+-            android:strokeAlpha="0.15"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.15"/>
+-      </group>
+-    </group>
+-  </group>
+-</vector>
+diff --git a/browser/first_run/android/java/res/drawable/top_toolbar_without_bottom_bar_illustration.xml b/browser/first_run/android/java/res/drawable/top_toolbar_without_bottom_bar_illustration.xml
+deleted file mode 100644
+index 62eb09fc6adb690dc76be62d23df4ea59102da68..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/drawable/top_toolbar_without_bottom_bar_illustration.xml
++++ /dev/null
+@@ -1,86 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:tools="http://schemas.android.com/tools"
+-    android:width="160dp"
+-    android:height="280dp"
+-    android:viewportWidth="160"
+-    android:viewportHeight="280"
+-    tools:ignore="VectorRaster">
+-  <path
+-      android:pathData="M0,16C0,7.16 7.16,0 16,0H144C152.84,0 160,7.16 160,16V264C160,272.84 152.84,280 144,280H16C7.16,280 0,272.84 0,264V16Z"
+-      android:fillColor="@color/neutral_30"/>
+-  <group>
+-    <clip-path
+-        android:pathData="M4,16C4,9.37 9.37,4 16,4H144C150.63,4 156,9.37 156,16V264C156,270.63 150.63,276 144,276H16C9.37,276 4,270.63 4,264V16Z"/>
+-    <path
+-        android:pathData="M4,4h152v272h-152z"
+-        android:fillColor="@color/schemes_surface_container_highest"/>
+-    <group>
+-      <clip-path
+-          android:pathData="M4,4h152v272h-152z"/>
+-      <group>
+-        <clip-path
+-            android:pathData="M4,4h152v272h-152z"/>
+-        <path
+-            android:pathData="M4,4h152v272h-152z"
+-            android:fillColor="@color/schemes_surface_container_high"/>
+-        <path
+-            android:pathData="M4,4h152v50.5h-152z"
+-            android:fillColor="@color/schemes_surface"/>
+-        <path
+-            android:pathData="M22.1,16.08C21.78,16.08 21.51,16.02 21.28,15.9C21.06,15.78 20.88,15.62 20.75,15.43C20.62,15.23 20.54,15.01 20.51,14.77H21.16C21.21,15 21.32,15.17 21.48,15.3C21.65,15.43 21.85,15.49 22.11,15.49C22.34,15.49 22.54,15.42 22.72,15.29C22.89,15.15 23.03,14.94 23.13,14.66C23.24,14.38 23.3,14.04 23.31,13.62C23.32,13.59 23.32,13.57 23.32,13.54C23.32,13.52 23.32,13.49 23.32,13.47C23.25,13.61 23.16,13.74 23.03,13.86C22.91,13.97 22.75,14.07 22.58,14.14C22.4,14.21 22.21,14.24 22,14.24C21.72,14.24 21.47,14.18 21.23,14.05C21,13.92 20.81,13.74 20.67,13.5C20.52,13.26 20.45,12.99 20.45,12.67C20.45,12.38 20.52,12.11 20.66,11.86C20.8,11.61 20.99,11.41 21.23,11.25C21.48,11.1 21.77,11.02 22.1,11.02C22.45,11.02 22.75,11.08 23,11.21C23.24,11.34 23.43,11.52 23.58,11.74C23.72,11.97 23.83,12.22 23.89,12.5C23.96,12.78 23.99,13.07 23.99,13.37C23.99,13.9 23.92,14.38 23.77,14.79C23.62,15.19 23.41,15.51 23.13,15.74C22.85,15.97 22.51,16.08 22.1,16.08ZM22.15,13.65C22.34,13.65 22.52,13.61 22.67,13.52C22.83,13.43 22.96,13.31 23.05,13.16C23.13,13.01 23.18,12.83 23.18,12.63C23.18,12.43 23.13,12.26 23.05,12.11C22.96,11.95 22.83,11.84 22.67,11.75C22.52,11.67 22.34,11.63 22.15,11.63C21.96,11.63 21.79,11.67 21.64,11.76C21.49,11.84 21.37,11.96 21.28,12.11C21.19,12.26 21.15,12.43 21.15,12.64C21.15,12.84 21.19,13.02 21.28,13.17C21.37,13.32 21.49,13.44 21.64,13.52C21.79,13.61 21.96,13.65 22.15,13.65ZM25.19,16.03C25.06,16.03 24.95,15.99 24.86,15.91C24.78,15.82 24.73,15.72 24.73,15.59C24.73,15.47 24.78,15.36 24.86,15.28C24.95,15.19 25.06,15.15 25.19,15.15C25.33,15.15 25.44,15.19 25.52,15.28C25.61,15.36 25.65,15.47 25.65,15.59C25.65,15.72 25.61,15.82 25.52,15.91C25.44,15.99 25.33,16.03 25.19,16.03ZM25.19,13.12C25.06,13.12 24.95,13.08 24.86,13C24.78,12.91 24.73,12.8 24.73,12.68C24.73,12.56 24.78,12.45 24.86,12.37C24.95,12.28 25.06,12.23 25.19,12.23C25.33,12.23 25.44,12.28 25.52,12.37C25.61,12.45 25.65,12.56 25.65,12.68C25.65,12.8 25.61,12.91 25.52,13C25.44,13.08 25.33,13.12 25.19,13.12ZM28.76,16V15H26.3V14.45L28.66,11.1H29.46V14.39H30.16V15H29.46V16H28.76ZM27.07,14.39H28.8V11.87L27.07,14.39ZM31.67,16V11.89L30.66,12.23V11.65L31.93,11.1H32.39V16H31.67Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M121.87,12.11C122.02,12.21 122.04,12.43 121.93,12.57L118.84,16.42C118.58,16.75 118.08,16.75 117.82,16.42L114.74,12.57C114.62,12.43 114.65,12.21 114.8,12.11C115.33,11.74 116.61,11 118.33,11C120.05,11 121.33,11.74 121.87,12.11Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M139.33,11.83C139.33,11.56 139.11,11.33 138.83,11.33H138.33V10.67H136.33V11.33H135.83C135.56,11.33 135.33,11.56 135.33,11.83V16.83C135.33,17.11 135.56,17.33 135.83,17.33H138.83C139.11,17.33 139.33,17.11 139.33,16.83V11.83Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M129.76,11.24C129.97,11.03 130.33,11.17 130.33,11.47V16.67C130.33,17.03 130.03,17.33 129.66,17.33H124.47C124.17,17.33 124.02,16.97 124.23,16.76L129.76,11.24Z"
+-            android:strokeAlpha="0.8"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.8"/>
+-        <path
+-            android:pathData="M9,38.6C9,35.24 9,33.56 9.65,32.28C10.23,31.15 11.15,30.23 12.28,29.65C13.56,29 15.24,29 18.6,29H69.4C72.76,29 74.44,29 75.72,29.65C76.85,30.23 77.77,31.15 78.35,32.28C79,33.56 79,35.24 79,38.6V39.4C79,42.76 79,44.44 78.35,45.72C77.77,46.85 76.85,47.77 75.72,48.35C74.44,49 72.76,49 69.4,49H18.6C15.24,49 13.56,49 12.28,48.35C11.15,47.77 10.23,46.85 9.65,45.72C9,44.44 9,42.76 9,39.4V38.6Z"
+-            android:fillColor="@color/schemes_surface_container"/>
+-        <path
+-            android:pathData="M21.13,39.3C22.03,39.3 22.75,40.02 22.75,40.92C22.75,41.81 22.03,42.54 21.13,42.54C20.39,42.54 19.75,42.04 19.56,41.32L19.55,41.26H16.44C16.26,41.26 16.1,41.1 16.1,40.92C16.1,40.73 16.26,40.58 16.44,40.58H19.55L19.56,40.51C19.75,39.8 20.39,39.3 21.13,39.3ZM21.13,39.98C20.62,39.98 20.19,40.4 20.19,40.92C20.19,41.43 20.62,41.85 21.13,41.85C21.65,41.85 22.07,41.43 22.07,40.92C22.07,40.4 21.65,39.98 21.13,39.98ZM16.87,35.46C17.61,35.46 18.25,35.96 18.44,36.68L18.45,36.74H21.56C21.74,36.74 21.9,36.89 21.9,37.08C21.9,37.27 21.74,37.42 21.56,37.42H18.45L18.44,37.49C18.25,38.2 17.61,38.7 16.87,38.7C15.97,38.7 15.25,37.98 15.25,37.08C15.25,36.19 15.97,35.46 16.87,35.46ZM16.87,36.14C16.35,36.14 15.93,36.57 15.93,37.08C15.93,37.6 16.35,38.02 16.87,38.02C17.38,38.02 17.81,37.6 17.81,37.08C17.81,36.57 17.38,36.14 16.87,36.14Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M28.51,41V35.75H29.18V37.72C29.3,37.56 29.45,37.44 29.65,37.35C29.84,37.26 30.08,37.21 30.35,37.21C30.85,37.21 31.24,37.39 31.53,37.74C31.83,38.09 31.98,38.54 31.98,39.08V39.19C31.98,39.73 31.83,40.18 31.53,40.54C31.24,40.89 30.85,41.07 30.35,41.07C30.08,41.07 29.84,41.01 29.63,40.91C29.42,40.8 29.27,40.67 29.17,40.51H29.15L29.12,41H28.51ZM29.18,39.87C29.26,40.03 29.39,40.18 29.56,40.31C29.74,40.44 29.95,40.5 30.2,40.5C30.57,40.5 30.85,40.38 31.02,40.13C31.2,39.87 31.28,39.56 31.28,39.19V39.08C31.28,38.72 31.2,38.41 31.02,38.16C30.85,37.9 30.57,37.78 30.2,37.78C29.95,37.78 29.74,37.84 29.56,37.97C29.39,38.1 29.26,38.25 29.18,38.41V39.87ZM32.78,41V37.28H33.39L33.42,37.76H33.44C33.54,37.6 33.67,37.47 33.83,37.35C34,37.23 34.19,37.18 34.42,37.18C34.47,37.18 34.53,37.18 34.58,37.19C34.64,37.2 34.68,37.21 34.71,37.22V37.87C34.66,37.86 34.61,37.85 34.56,37.85C34.5,37.84 34.45,37.84 34.38,37.84C34.16,37.84 33.96,37.9 33.81,38.01C33.65,38.12 33.53,38.26 33.46,38.42V41H32.78ZM34.97,39.91C34.97,39.53 35.13,39.23 35.44,39.02C35.76,38.81 36.16,38.71 36.64,38.71H37.54V38.41C37.54,38.21 37.48,38.04 37.35,37.91C37.23,37.78 37.02,37.72 36.71,37.72C36.41,37.72 36.2,37.78 36.07,37.89C35.94,38.01 35.87,38.14 35.87,38.29V38.31H35.19V38.29C35.19,37.99 35.33,37.73 35.61,37.51C35.89,37.29 36.26,37.18 36.73,37.18C37.2,37.18 37.57,37.28 37.83,37.49C38.09,37.69 38.22,38 38.22,38.41V40.18C38.22,40.33 38.23,40.47 38.25,40.6C38.28,40.73 38.31,40.85 38.35,40.95V41H37.7C37.66,40.94 37.63,40.86 37.6,40.77C37.58,40.67 37.56,40.58 37.55,40.48C37.46,40.64 37.31,40.77 37.1,40.89C36.89,41.01 36.63,41.07 36.3,41.07C35.93,41.07 35.62,40.97 35.36,40.77C35.1,40.57 34.97,40.28 34.97,39.91ZM35.65,39.87C35.65,40.08 35.71,40.24 35.84,40.35C35.98,40.47 36.18,40.52 36.46,40.52C36.73,40.52 36.98,40.44 37.2,40.27C37.43,40.09 37.54,39.91 37.54,39.71V39.2H36.71C36.36,39.2 36.1,39.26 35.92,39.38C35.74,39.5 35.65,39.66 35.65,39.87ZM38.67,37.28H39.35L40.26,39.73C40.29,39.82 40.32,39.91 40.35,39.99C40.37,40.07 40.39,40.15 40.41,40.24H40.43C40.45,40.15 40.47,40.07 40.49,39.99C40.52,39.91 40.55,39.82 40.58,39.73L41.49,37.28H42.14L40.68,41H40.13L38.67,37.28ZM42.39,39.19V39.08C42.39,38.52 42.55,38.06 42.87,37.71C43.19,37.35 43.62,37.18 44.15,37.18C44.68,37.18 45.09,37.34 45.37,37.67C45.66,38.01 45.8,38.46 45.8,39.02V39.31H42.81V38.76H45.12V38.77C45.12,38.48 45.04,38.23 44.9,38.03C44.75,37.83 44.5,37.74 44.15,37.74C43.8,37.74 43.53,37.87 43.35,38.13C43.16,38.39 43.07,38.7 43.07,39.08V39.19C43.07,39.57 43.17,39.89 43.36,40.15C43.55,40.41 43.85,40.54 44.26,40.54C44.5,40.54 44.72,40.49 44.9,40.39C45.08,40.29 45.22,40.17 45.33,40.03L45.77,40.4C45.65,40.58 45.46,40.74 45.2,40.88C44.94,41.03 44.63,41.1 44.26,41.1C43.65,41.1 43.19,40.92 42.87,40.57C42.55,40.21 42.39,39.75 42.39,39.19ZM46.61,40.62C46.61,40.49 46.65,40.38 46.73,40.29C46.82,40.2 46.93,40.16 47.08,40.16C47.24,40.16 47.35,40.2 47.43,40.29C47.51,40.38 47.55,40.49 47.55,40.62C47.55,40.74 47.51,40.85 47.43,40.94C47.35,41.03 47.24,41.08 47.08,41.08C46.93,41.08 46.82,41.03 46.73,40.94C46.65,40.85 46.61,40.74 46.61,40.62ZM48.4,39.19V39.08C48.4,38.52 48.55,38.06 48.87,37.71C49.19,37.35 49.64,37.18 50.2,37.18C50.72,37.18 51.11,37.31 51.38,37.58C51.65,37.84 51.79,38.14 51.79,38.47V38.48H51.13V38.47C51.13,38.28 51.05,38.11 50.9,37.96C50.76,37.81 50.52,37.74 50.2,37.74C49.82,37.74 49.54,37.87 49.36,38.13C49.18,38.39 49.09,38.71 49.09,39.08V39.19C49.09,39.57 49.18,39.89 49.36,40.15C49.54,40.41 49.82,40.54 50.2,40.54C50.52,40.54 50.76,40.47 50.9,40.32C51.05,40.17 51.13,40 51.13,39.81V39.79H51.79V39.81C51.79,40.14 51.65,40.44 51.38,40.7C51.11,40.97 50.72,41.1 50.2,41.1C49.64,41.1 49.19,40.92 48.87,40.57C48.55,40.21 48.4,39.75 48.4,39.19ZM52.33,39.19V39.08C52.33,38.52 52.5,38.06 52.83,37.71C53.17,37.35 53.61,37.18 54.17,37.18C54.73,37.18 55.17,37.35 55.5,37.71C55.84,38.06 56.01,38.52 56.01,39.08V39.19C56.01,39.75 55.84,40.21 55.5,40.57C55.17,40.92 54.73,41.1 54.17,41.1C53.61,41.1 53.17,40.92 52.83,40.57C52.5,40.21 52.33,39.75 52.33,39.19ZM53.03,39.08V39.19C53.03,39.57 53.12,39.89 53.31,40.15C53.5,40.41 53.79,40.54 54.17,40.54C54.55,40.54 54.83,40.41 55.03,40.15C55.22,39.89 55.31,39.57 55.31,39.19V39.08C55.31,38.71 55.22,38.39 55.03,38.13C54.83,37.87 54.55,37.74 54.17,37.74C53.79,37.74 53.5,37.87 53.31,38.13C53.12,38.39 53.03,38.71 53.03,39.08ZM56.81,41V37.28H57.42L57.45,37.77H57.47C57.61,37.59 57.78,37.45 57.98,37.36C58.18,37.26 58.4,37.21 58.65,37.21C58.91,37.21 59.13,37.26 59.32,37.36C59.51,37.46 59.66,37.62 59.76,37.85H59.77C59.94,37.62 60.13,37.46 60.33,37.36C60.54,37.26 60.77,37.21 61.03,37.21C61.43,37.21 61.75,37.32 61.97,37.54C62.2,37.77 62.32,38.14 62.32,38.66V41H61.64V38.65C61.64,38.34 61.57,38.12 61.43,37.99C61.3,37.86 61.11,37.79 60.86,37.79C60.64,37.79 60.45,37.85 60.29,37.96C60.13,38.08 60,38.23 59.9,38.41V41H59.22V38.65C59.22,38.34 59.15,38.12 59.02,37.99C58.88,37.86 58.69,37.79 58.44,37.79C58.22,37.79 58.03,37.85 57.87,37.96C57.71,38.08 57.58,38.23 57.48,38.41V41H56.81Z"
+-            android:fillColor="@color/schemes_on_surface"/>
+-        <path
+-            android:pathData="M97,35C97.23,35 97.42,35.19 97.42,35.42V38.58H100.57C100.81,38.58 101,38.77 101,39C101,39.23 100.81,39.42 100.57,39.42H97.42V42.58C97.42,42.81 97.23,43 97,43C96.77,43 96.58,42.81 96.58,42.58V39.42H93.42C93.19,39.42 93,39.23 93,39C93,38.77 93.19,38.58 93.42,38.58H96.58V35.42C96.58,35.19 96.77,35 97,35Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M124.08,34C125.14,34 126,34.86 126,35.92V42.08C126,43.14 125.14,44 124.08,44H117.92C116.86,44 116,43.14 116,42.08V35.92C116,34.86 116.86,34 117.92,34H124.08ZM117.92,34.77C117.28,34.77 116.77,35.28 116.77,35.92V42.08C116.77,42.72 117.28,43.23 117.92,43.23H124.08C124.72,43.23 125.23,42.72 125.23,42.08V35.92C125.23,35.28 124.72,34.77 124.08,34.77H117.92ZM121.56,40.5H120.8V37.32L119.81,37.72V37.07L121.23,36.54H121.56V40.5Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M145,37C145.55,37 146,36.55 146,36C146,35.45 145.55,35 145,35C144.45,35 144,35.45 144,36C144,36.55 144.45,37 145,37ZM145,38C144.45,38 144,38.45 144,39C144,39.55 144.45,40 145,40C145.55,40 146,39.55 146,39C146,38.45 145.55,38 145,38ZM145,41C144.45,41 144,41.45 144,42C144,42.55 144.45,43 145,43C145.55,43 146,42.55 146,42C146,41.45 145.55,41 145,41Z"
+-            android:fillColor="@color/schemes_on_surface_variant"/>
+-        <path
+-            android:pathData="M4,54h152v0.5h-152z"
+-            android:fillColor="@color/schemes_surface_container"/>
+-        <path
+-            android:pathData="M4,54.5h152v209.5h-152z"
+-            android:fillColor="@color/schemes_surface_container_high"/>
+-        <path
+-            android:pathData="M54,269L106,269A1,1 0,0 1,107 270L107,270A1,1 0,0 1,106 271L54,271A1,1 0,0 1,53 270L53,270A1,1 0,0 1,54 269z"
+-            android:strokeAlpha="0.15"
+-            android:fillColor="@color/fixed_foreground"
+-            android:fillAlpha="0.15"/>
+-      </group>
+-    </group>
+-  </group>
+-</vector>
+diff --git a/browser/first_run/android/java/res/layout-land/appearance_customizer_address_bar.xml b/browser/first_run/android/java/res/layout-land/appearance_customizer_address_bar.xml
+deleted file mode 100644
+index 97d4219e096a88d8e4b51fdc50bbd373f21e94fc..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout-land/appearance_customizer_address_bar.xml
++++ /dev/null
+@@ -1,44 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="16dp">
+-
+-    <androidx.constraintlayout.widget.Guideline
+-        android:id="@+id/appearance_customizer_guideline"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:orientation="vertical"
+-        app:layout_constraintGuide_percent="0.5" />
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginEnd="8dp"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintHeight_max="@dimen/appearance_customizer_preview_height"
+-        app:layout_constraintVertical_bias="0"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toStartOf="@+id/appearance_customizer_guideline" />
+-
+-    <include
+-        layout="@layout/appearance_customizer_address_bar_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginStart="8dp"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toEndOf="@+id/appearance_customizer_guideline"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout-land/appearance_customizer_menu.xml b/browser/first_run/android/java/res/layout-land/appearance_customizer_menu.xml
+deleted file mode 100644
+index 1fbeaf3a2913a5d57c7eb3515fa7f50d7e8985b3..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout-land/appearance_customizer_menu.xml
++++ /dev/null
+@@ -1,45 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="16dp">
+-
+-    <androidx.constraintlayout.widget.Guideline
+-        android:id="@+id/appearance_customizer_guideline"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:orientation="vertical"
+-        app:layout_constraintGuide_percent="0.5" />
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginEnd="8dp"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintHeight_max="@dimen/appearance_customizer_preview_height"
+-        app:layout_constraintVertical_bias="0"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toStartOf="@+id/appearance_customizer_guideline" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginStart="8dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toEndOf="@+id/appearance_customizer_guideline"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout-land/appearance_customizer_theme.xml b/browser/first_run/android/java/res/layout-land/appearance_customizer_theme.xml
+deleted file mode 100644
+index 1fbeaf3a2913a5d57c7eb3515fa7f50d7e8985b3..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout-land/appearance_customizer_theme.xml
++++ /dev/null
+@@ -1,45 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="16dp">
+-
+-    <androidx.constraintlayout.widget.Guideline
+-        android:id="@+id/appearance_customizer_guideline"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:orientation="vertical"
+-        app:layout_constraintGuide_percent="0.5" />
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginEnd="8dp"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintHeight_max="@dimen/appearance_customizer_preview_height"
+-        app:layout_constraintVertical_bias="0"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toStartOf="@+id/appearance_customizer_guideline" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginStart="8dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toEndOf="@+id/appearance_customizer_guideline"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout-land/appearance_customizer_toolbar_shortcut.xml b/browser/first_run/android/java/res/layout-land/appearance_customizer_toolbar_shortcut.xml
+deleted file mode 100644
+index 1fbeaf3a2913a5d57c7eb3515fa7f50d7e8985b3..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout-land/appearance_customizer_toolbar_shortcut.xml
++++ /dev/null
+@@ -1,45 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="16dp">
+-
+-    <androidx.constraintlayout.widget.Guideline
+-        android:id="@+id/appearance_customizer_guideline"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:orientation="vertical"
+-        app:layout_constraintGuide_percent="0.5" />
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginEnd="8dp"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintHeight_max="@dimen/appearance_customizer_preview_height"
+-        app:layout_constraintVertical_bias="0"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toStartOf="@+id/appearance_customizer_guideline" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginStart="8dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toEndOf="@+id/appearance_customizer_guideline"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout/appearance_customizer_address_bar.xml b/browser/first_run/android/java/res/layout/appearance_customizer_address_bar.xml
+deleted file mode 100644
+index 02aaf548516a72143b77b017aa0dbbbe61a05635..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout/appearance_customizer_address_bar.xml
++++ /dev/null
+@@ -1,34 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="@dimen/appearance_customizer_step_horizontal_padding">
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="@dimen/appearance_customizer_preview_height"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toTopOf="@+id/appearance_customizer_scroll"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-
+-    <include
+-        layout="@layout/appearance_customizer_address_bar_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginTop="16dp"
+-        app:layout_constraintTop_toBottomOf="@+id/appearance_customizer_preview"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout/appearance_customizer_address_bar_content.xml b/browser/first_run/android/java/res/layout/appearance_customizer_address_bar_content.xml
+deleted file mode 100644
+index ae52e3f11ffbba45db2c57abde772a1c20a0c581..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout/appearance_customizer_address_bar_content.xml
++++ /dev/null
+@@ -1,110 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.core.widget.NestedScrollView
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    xmlns:tools="http://schemas.android.com/tools"
+-    android:id="@+id/appearance_customizer_scroll"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingVertical="16dp"
+-    android:background="@drawable/onboarding_card_background"
+-    android:clipToPadding="false"
+-    android:fillViewport="true"
+-    android:scrollbars="vertical"
+-    android:fadeScrollbars="false">
+-
+-    <LinearLayout
+-        android:layout_width="match_parent"
+-        android:layout_height="wrap_content"
+-        android:orientation="vertical">
+-
+-        <TextView
+-            style="@style/HeadingH4"
+-            android:layout_width="match_parent"
+-            android:layout_height="wrap_content"
+-            android:paddingHorizontal="16dp"
+-            android:paddingVertical="12dp"
+-            android:text="@string/appearance_customizer_address_bar_position"
+-            android:textColor="@color/schemes_primary"
+-            android:accessibilityHeading="true" />
+-
+-        <org.chromium.components.browser_ui.widget.RadioButtonWithDescriptionLayout
+-            android:id="@+id/appearance_customizer_address_bar_position"
+-            android:layout_width="match_parent"
+-            android:layout_height="wrap_content"
+-            android:divider="@drawable/appearance_customizer_divider"
+-            android:showDividers="middle">
+-
+-            <org.chromium.components.browser_ui.widget.BraveRadioButtonWithDescriptionRight
+-                android:id="@+id/appearance_customizer_address_bar_bottom"
+-                android:layout_width="match_parent"
+-                android:layout_height="wrap_content"
+-                android:paddingHorizontal="16dp"
+-                app:backgroundStyle="none"
+-                app:primaryText="@string/address_bar_settings_bottom" />
+-
+-            <org.chromium.components.browser_ui.widget.BraveRadioButtonWithDescriptionRight
+-                android:id="@+id/appearance_customizer_address_bar_top"
+-                android:layout_width="match_parent"
+-                android:layout_height="wrap_content"
+-                android:paddingHorizontal="16dp"
+-                app:backgroundStyle="none"
+-                app:primaryText="@string/address_bar_settings_top" />
+-        </org.chromium.components.browser_ui.widget.RadioButtonWithDescriptionLayout>
+-
+-        <View
+-            android:layout_width="match_parent"
+-            android:layout_height="2dp"
+-            android:background="@color/schemes_surface_container" />
+-
+-        <androidx.constraintlayout.widget.ConstraintLayout
+-            android:id="@+id/appearance_customizer_bottom_toolbar"
+-            android:layout_width="match_parent"
+-            android:layout_height="wrap_content"
+-            android:background="?attr/selectableItemBackground"
+-            android:paddingHorizontal="16dp"
+-            android:paddingVertical="12dp">
+-
+-            <TextView
+-                android:id="@+id/appearance_customizer_bottom_toolbar_title"
+-                android:layout_width="0dp"
+-                android:layout_height="wrap_content"
+-                android:text="@string/appearance_customizer_show_bottom_toolbar"
+-                style="@style/LargeRegular"
+-                app:layout_constraintVertical_chainStyle="packed"
+-                app:layout_constraintTop_toTopOf="parent"
+-                app:layout_constraintBottom_toTopOf="@+id/appearance_customizer_bottom_toolbar_summary"
+-                app:layout_constraintStart_toStartOf="parent"
+-                app:layout_constraintEnd_toStartOf="@+id/appearance_customizer_bottom_toolbar_switch" />
+-
+-            <TextView
+-                android:id="@+id/appearance_customizer_bottom_toolbar_summary"
+-                android:layout_width="0dp"
+-                android:layout_height="wrap_content"
+-                android:text="@string/brave_bottom_navigation_toolbar_disabled_summary"
+-                style="@style/DefaultRegular"
+-                app:layout_constraintTop_toBottomOf="@+id/appearance_customizer_bottom_toolbar_title"
+-                app:layout_constraintBottom_toBottomOf="parent"
+-                app:layout_constraintStart_toStartOf="@+id/appearance_customizer_bottom_toolbar_title"
+-                app:layout_constraintEnd_toEndOf="@+id/appearance_customizer_bottom_toolbar_title" />
+-
+-            <com.google.android.material.materialswitch.MaterialSwitch
+-                android:id="@+id/appearance_customizer_bottom_toolbar_switch"
+-                android:layout_width="wrap_content"
+-                android:layout_height="wrap_content"
+-                android:paddingStart="16dp"
+-                android:background="@null"
+-                android:clickable="false"
+-                android:focusable="false"
+-                android:importantForAccessibility="no"
+-                app:layout_constraintTop_toTopOf="parent"
+-                app:layout_constraintBottom_toBottomOf="parent"
+-                app:layout_constraintEnd_toEndOf="parent"
+-                tools:ignore="RtlSymmetry" />
+-        </androidx.constraintlayout.widget.ConstraintLayout>
+-    </LinearLayout>
+-</androidx.core.widget.NestedScrollView>
+diff --git a/browser/first_run/android/java/res/layout/appearance_customizer_menu.xml b/browser/first_run/android/java/res/layout/appearance_customizer_menu.xml
+deleted file mode 100644
+index f164b678890ca05dc66e3ad0d3fd71cf4513311f..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout/appearance_customizer_menu.xml
++++ /dev/null
+@@ -1,35 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="@dimen/appearance_customizer_step_horizontal_padding">
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="@dimen/appearance_customizer_preview_height"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toTopOf="@+id/appearance_customizer_content"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginTop="16dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toBottomOf="@+id/appearance_customizer_preview"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout/appearance_customizer_theme.xml b/browser/first_run/android/java/res/layout/appearance_customizer_theme.xml
+deleted file mode 100644
+index f164b678890ca05dc66e3ad0d3fd71cf4513311f..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout/appearance_customizer_theme.xml
++++ /dev/null
+@@ -1,35 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="@dimen/appearance_customizer_step_horizontal_padding">
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="@dimen/appearance_customizer_preview_height"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toTopOf="@+id/appearance_customizer_content"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginTop="16dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toBottomOf="@+id/appearance_customizer_preview"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/layout/appearance_customizer_toolbar_shortcut.xml b/browser/first_run/android/java/res/layout/appearance_customizer_toolbar_shortcut.xml
+deleted file mode 100644
+index f164b678890ca05dc66e3ad0d3fd71cf4513311f..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/layout/appearance_customizer_toolbar_shortcut.xml
++++ /dev/null
+@@ -1,35 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<androidx.constraintlayout.widget.ConstraintLayout
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:paddingHorizontal="@dimen/appearance_customizer_step_horizontal_padding">
+-
+-    <ImageView
+-        android:id="@+id/appearance_customizer_preview"
+-        android:layout_width="0dp"
+-        android:layout_height="@dimen/appearance_customizer_preview_height"
+-        android:paddingVertical="8dp"
+-        android:background="@drawable/appearance_customizer_background"
+-        android:contentDescription="@null"
+-        app:layout_constraintTop_toTopOf="parent"
+-        app:layout_constraintBottom_toTopOf="@+id/appearance_customizer_content"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-
+-    <FrameLayout
+-        android:id="@+id/appearance_customizer_content"
+-        android:layout_width="0dp"
+-        android:layout_height="0dp"
+-        android:layout_marginTop="16dp"
+-        android:background="@drawable/onboarding_card_background"
+-        app:layout_constraintTop_toBottomOf="@+id/appearance_customizer_preview"
+-        app:layout_constraintBottom_toBottomOf="parent"
+-        app:layout_constraintStart_toStartOf="parent"
+-        app:layout_constraintEnd_toEndOf="parent" />
+-</androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-h1000dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-h1000dp-port/dimens.xml
+index 13dbe2c31bf3b7b2f3dc543ec7ef799310722949..6de9911d4527a09df012ce706f1af3006a763548 100644
+--- a/browser/first_run/android/java/res/values-sw600dp-h1000dp-port/dimens.xml
++++ b/browser/first_run/android/java/res/values-sw600dp-h1000dp-port/dimens.xml
+@@ -6,5 +6,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">120dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">92dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">92dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-h1200dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-h1200dp-port/dimens.xml
+index 36e22ec0433757163a15abddaff33e0f090fcd45..1df7c48db9122cd9008445ca09998053af4ef546 100644
+--- a/browser/first_run/android/java/res/values-sw600dp-h1200dp-port/dimens.xml
++++ b/browser/first_run/android/java/res/values-sw600dp-h1200dp-port/dimens.xml
+@@ -6,5 +6,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">180dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">96dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">96dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-h700dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-h700dp-port/dimens.xml
+index 62dc73749b626dedb10816ad29807fe443cb2cf2..5acb9f9346116e82c735c64658624508f4de0d85 100644
+--- a/browser/first_run/android/java/res/values-sw600dp-h700dp-port/dimens.xml
++++ b/browser/first_run/android/java/res/values-sw600dp-h700dp-port/dimens.xml
+@@ -6,5 +6,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">24dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">72dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">72dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-h800dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-h800dp-port/dimens.xml
+index a71360e93c634fc4d7437dc69c9f2c4d3ddfcb3b..ff9a84445bc6c27008dce105cd8063e742fec454 100644
+--- a/browser/first_run/android/java/res/values-sw600dp-h800dp-port/dimens.xml
++++ b/browser/first_run/android/java/res/values-sw600dp-h800dp-port/dimens.xml
+@@ -6,5 +6,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">32dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">80dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">80dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-h900dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-h900dp-port/dimens.xml
+index 59e4003b9f4359bfb44163851bd9352e0a13ef89..2b6421effa1d50a40f3f8a78099a1a7dacbb77e4 100644
+--- a/browser/first_run/android/java/res/values-sw600dp-h900dp-port/dimens.xml
++++ b/browser/first_run/android/java/res/values-sw600dp-h900dp-port/dimens.xml
+@@ -6,5 +6,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">64dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">88dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">88dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/res/values-sw600dp-port/dimens.xml b/browser/first_run/android/java/res/values-sw600dp-port/dimens.xml
+deleted file mode 100644
+index 309f263092242b67cec37b020d95e91f28dc9254..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/res/values-sw600dp-port/dimens.xml
++++ /dev/null
+@@ -1,8 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2026 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-<resources>
+-    <dimen name="appearance_customizer_step_horizontal_padding">64dp</dimen>
+-</resources>
+diff --git a/browser/first_run/android/java/res/values/dimens.xml b/browser/first_run/android/java/res/values/dimens.xml
+index a4b852b168fca6a79240317f861d47e25040ab94..eeb1f08ea2b2c8b5aff57827e9160e138113cd00 100644
+--- a/browser/first_run/android/java/res/values/dimens.xml
++++ b/browser/first_run/android/java/res/values/dimens.xml
+@@ -7,6 +7,4 @@
+ <resources>
+     <dimen name="onboarding_tablet_portrait_card_vertical_margin">16dp</dimen>
+     <dimen name="onboarding_tablet_portrait_card_horizontal_margin">64dp</dimen>
+-    <dimen name="appearance_customizer_preview_height">308dp</dimen>
+-    <dimen name="appearance_customizer_step_horizontal_padding">16dp</dimen>
+ </resources>
+diff --git a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapter.java b/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapter.java
+deleted file mode 100644
+index 68ed19966fd6f04c4fccf8c7c19c5e6d81c6c847..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapter.java
++++ /dev/null
+@@ -1,259 +0,0 @@
+-/* Copyright (c) 2026 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-package org.chromium.chrome.browser.firstrun;
+-
+-import android.view.LayoutInflater;
+-import android.view.View;
+-import android.view.ViewGroup;
+-import android.view.accessibility.AccessibilityNodeInfo;
+-import android.widget.CompoundButton;
+-import android.widget.ImageView;
+-import android.widget.Switch;
+-import android.widget.TextView;
+-
+-import androidx.annotation.LayoutRes;
+-import androidx.annotation.StringRes;
+-import androidx.recyclerview.widget.RecyclerView;
+-
+-import org.chromium.brave.browser.firstrun.R;
+-import org.chromium.build.annotations.NullMarked;
+-import org.chromium.components.browser_ui.widget.RadioButtonWithDescription;
+-import org.chromium.components.browser_ui.widget.RadioButtonWithDescriptionLayout;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-/**
+- * RecyclerView adapter for the appearance customizer ViewPager2, showing one page per customization
+- * step. The next button lives in the activity, so it stays still while the pages scroll.
+- */
+-@NullMarked
+-public class AppearanceCustomizerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+-
+-    /**
+-     * Listener used by the customization steps to report the user choices to the activity, which
+-     * saves them across configuration changes, and applies them once the user taps on the finish
+-     * button.
+-     *
+-     * @see BraveAppearanceCustomizerActivity
+-     */
+-    public interface AppearanceCustomizerListener {
+-        void onAddressBarChanged(final boolean addressBarOnTop, final boolean bottomToolbarEnabled);
+-    }
+-
+-    /** Layouts of the visible steps, in display order. */
+-    private final List<Integer> mSteps = new ArrayList<>();
+-
+-    private final AppearanceCustomizerListener mListener;
+-
+-    /** The address bar step choices to show, from the current settings or the saved state. */
+-    private final boolean mAddressBarOnTop;
+-
+-    private final boolean mBottomToolbarEnabled;
+-
+-    public AppearanceCustomizerAdapter(
+-            final boolean skipAddressBar,
+-            final boolean addressBarOnTop,
+-            final boolean bottomToolbarEnabled,
+-            final AppearanceCustomizerListener listener) {
+-        mAddressBarOnTop = addressBarOnTop;
+-        mBottomToolbarEnabled = bottomToolbarEnabled;
+-        mListener = listener;
+-        // Address bar position customization is skipped on tablets, except foldables.
+-        if (!skipAddressBar) {
+-            mSteps.add(R.layout.appearance_customizer_address_bar);
+-        }
+-        mSteps.add(R.layout.appearance_customizer_toolbar_shortcut);
+-        mSteps.add(R.layout.appearance_customizer_menu);
+-        mSteps.add(R.layout.appearance_customizer_theme);
+-    }
+-
+-    @Override
+-    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, @LayoutRes int viewType) {
+-        final LayoutInflater inflater = LayoutInflater.from(parent.getContext());
+-        final View view = inflater.inflate(viewType, parent, false);
+-
+-        if (viewType == R.layout.appearance_customizer_address_bar) {
+-            return new AddressBarViewHolder(view, mListener);
+-        }
+-
+-        if (viewType == R.layout.appearance_customizer_toolbar_shortcut) {
+-            return new ToolbarShortcutViewHolder(view);
+-        }
+-
+-        if (viewType == R.layout.appearance_customizer_menu) {
+-            return new MenuViewHolder(view);
+-        }
+-
+-        if (viewType == R.layout.appearance_customizer_theme) {
+-            return new ThemeViewHolder(view);
+-        }
+-
+-        throw new IllegalStateException(
+-                String.format("View not found for view type %d.", viewType));
+-    }
+-
+-    @Override
+-    public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+-        if (holder instanceof AddressBarViewHolder addressBarViewHolder) {
+-            addressBarViewHolder.bind(mAddressBarOnTop, mBottomToolbarEnabled);
+-        }
+-    }
+-
+-    @Override
+-    public @LayoutRes int getItemViewType(int position) {
+-        return mSteps.get(position);
+-    }
+-
+-    @Override
+-    public int getItemCount() {
+-        return mSteps.size();
+-    }
+-
+-    /** Returns the text of the next button while the step at the given position is shown. */
+-    public @StringRes int getButtonText(final int position) {
+-        final int step = mSteps.get(position);
+-
+-        if (step == R.layout.appearance_customizer_address_bar) {
+-            return R.string.appearance_customizer_next_toolbar_shortcut;
+-        }
+-
+-        if (step == R.layout.appearance_customizer_toolbar_shortcut) {
+-            return R.string.appearance_customizer_next_menu;
+-        }
+-
+-        if (step == R.layout.appearance_customizer_menu) {
+-            return R.string.appearance_customizer_next_theme;
+-        }
+-
+-        if (step == R.layout.appearance_customizer_theme) {
+-            return R.string.appearance_customizer_finish;
+-        }
+-
+-        throw new IllegalStateException(String.format("Text not found for step %d.", step));
+-    }
+-
+-    private static final class AddressBarViewHolder extends RecyclerView.ViewHolder {
+-        private final View mBottomToolbar;
+-        private final TextView mBottomToolbarTitle;
+-        private final TextView mBottomToolbarSummary;
+-        private final CompoundButton mBottomToolbarSwitch;
+-        private final ImageView mPreview;
+-        private final AppearanceCustomizerListener mListener;
+-
+-        private boolean mAddressBarOnTop;
+-
+-        /**
+-         * The switch is enabled only when the address bar is set at the top, as the bottom toolbar
+-         * can't be used with a bottom address bar.
+-         */
+-        private boolean mShowBottomToolbar;
+-
+-        private AddressBarViewHolder(
+-                final View itemView, final AppearanceCustomizerListener listener) {
+-            super(itemView);
+-            mListener = listener;
+-
+-            itemView.findViewById(R.id.appearance_customizer_scroll).setClipToOutline(true);
+-
+-            mBottomToolbar = itemView.findViewById(R.id.appearance_customizer_bottom_toolbar);
+-            mBottomToolbarTitle =
+-                    itemView.findViewById(R.id.appearance_customizer_bottom_toolbar_title);
+-            mBottomToolbarSummary =
+-                    itemView.findViewById(R.id.appearance_customizer_bottom_toolbar_summary);
+-            mBottomToolbarSwitch =
+-                    itemView.findViewById(R.id.appearance_customizer_bottom_toolbar_switch);
+-            mPreview = itemView.findViewById(R.id.appearance_customizer_preview);
+-            mBottomToolbarSwitch.setOnCheckedChangeListener(
+-                    (button, isChecked) -> {
+-                        if (button.isEnabled()) {
+-                            mShowBottomToolbar = isChecked;
+-                        }
+-                        onChanged();
+-                    });
+-            mBottomToolbar.setOnClickListener(view -> mBottomToolbarSwitch.toggle());
+-            // The switch itself isn't focusable, so the row announces itself as the switch.
+-            mBottomToolbar.setAccessibilityDelegate(
+-                    new View.AccessibilityDelegate() {
+-                        @Override
+-                        public void onInitializeAccessibilityNodeInfo(
+-                                View host, AccessibilityNodeInfo info) {
+-                            super.onInitializeAccessibilityNodeInfo(host, info);
+-                            info.setClassName(Switch.class.getName());
+-                            info.setCheckable(true);
+-                            info.setChecked(mBottomToolbarSwitch.isChecked());
+-                        }
+-                    });
+-
+-            final RadioButtonWithDescriptionLayout position =
+-                    itemView.findViewById(R.id.appearance_customizer_address_bar_position);
+-            position.setOnCheckedChangeListener(
+-                    (group, checkedId) ->
+-                            updateBottomToolbar(
+-                                    checkedId == R.id.appearance_customizer_address_bar_top));
+-        }
+-
+-        private void bind(final boolean addressBarOnTop, final boolean bottomToolbarEnabled) {
+-            mShowBottomToolbar = bottomToolbarEnabled;
+-            // Checking a radio button from code doesn't notify the group listener.
+-            final RadioButtonWithDescription selected =
+-                    itemView.findViewById(
+-                            addressBarOnTop
+-                                    ? R.id.appearance_customizer_address_bar_top
+-                                    : R.id.appearance_customizer_address_bar_bottom);
+-            selected.setChecked(true);
+-            updateBottomToolbar(addressBarOnTop);
+-        }
+-
+-        private void updateBottomToolbar(final boolean addressBarOnTop) {
+-            mAddressBarOnTop = addressBarOnTop;
+-            mBottomToolbar.setEnabled(addressBarOnTop);
+-            mBottomToolbarTitle.setEnabled(addressBarOnTop);
+-            mBottomToolbarSummary.setEnabled(addressBarOnTop);
+-            // Disable before unchecking, so the listener keeps the user choice.
+-            mBottomToolbarSwitch.setEnabled(addressBarOnTop);
+-            final boolean checked = addressBarOnTop && mShowBottomToolbar;
+-            if (mBottomToolbarSwitch.isChecked() != checked) {
+-                // The switch listener reports the change.
+-                mBottomToolbarSwitch.setChecked(checked);
+-            } else {
+-                onChanged();
+-            }
+-        }
+-
+-        private void onChanged() {
+-            updatePreview();
+-            mListener.onAddressBarChanged(mAddressBarOnTop, mShowBottomToolbar);
+-        }
+-
+-        private void updatePreview() {
+-            if (!mAddressBarOnTop) {
+-                mPreview.setImageResource(R.drawable.bottom_toolbar_illustration);
+-            } else if (mBottomToolbarSwitch.isChecked()) {
+-                mPreview.setImageResource(R.drawable.top_toolbar_illustration);
+-            } else {
+-                mPreview.setImageResource(R.drawable.top_toolbar_without_bottom_bar_illustration);
+-            }
+-        }
+-    }
+-
+-    private static final class ToolbarShortcutViewHolder extends RecyclerView.ViewHolder {
+-        private ToolbarShortcutViewHolder(final View itemView) {
+-            super(itemView);
+-        }
+-    }
+-
+-    private static final class MenuViewHolder extends RecyclerView.ViewHolder {
+-        private MenuViewHolder(final View itemView) {
+-            super(itemView);
+-        }
+-    }
+-
+-    private static final class ThemeViewHolder extends RecyclerView.ViewHolder {
+-        private ThemeViewHolder(final View itemView) {
+-            super(itemView);
+-        }
+-    }
+-}
+diff --git a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerBackground.java b/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerBackground.java
+deleted file mode 100644
+index c8ac50302f119aa490acc53dbaacda3216be5163..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerBackground.java
++++ /dev/null
+@@ -1,48 +0,0 @@
+-/* Copyright (c) 2026 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-package org.chromium.chrome.browser.firstrun;
+-
+-import android.content.res.Resources;
+-import android.graphics.drawable.GradientDrawable;
+-import android.util.AttributeSet;
+-
+-import org.xmlpull.v1.XmlPullParser;
+-import org.xmlpull.v1.XmlPullParserException;
+-
+-import org.chromium.build.annotations.NullMarked;
+-import org.chromium.build.annotations.Nullable;
+-import org.chromium.build.annotations.UsedByReflection;
+-
+-import java.io.IOException;
+-
+-/**
+- * Background of the appearance customizer previews, inflated from appearance_customizer_background
+- * by class name. It keeps the start color of the radial gradient solid for the first 60% of the
+- * radius.
+- */
+-@NullMarked
+-@UsedByReflection("appearance_customizer_background.xml")
+-public class AppearanceCustomizerBackground extends GradientDrawable {
+-    @UsedByReflection("appearance_customizer_background.xml")
+-    public AppearanceCustomizerBackground() {}
+-
+-    @Override
+-    public void inflate(
+-            Resources resources,
+-            XmlPullParser parser,
+-            AttributeSet attrs,
+-            Resources.@Nullable Theme theme)
+-            throws XmlPullParserException, IOException {
+-        super.inflate(resources, parser, attrs, theme);
+-
+-        final int[] colors = getColors();
+-        if (colors == null || colors.length != 2) {
+-            assert false : "The gradient must have a start and an end color.";
+-            return;
+-        }
+-        // Set once on the inflated state, which the resources cache shares with later loads.
+-        setColors(new int[] {colors[0], colors[0], colors[1]}, new float[] {0f, 0.6f, 1f});
+-    }
+-}
+diff --git a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapter.java b/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapter.java
+index 50a1c0bdfe4ec1634aa4d26c23be2fadd4bdd9c7..ce8a9bfbf9f1179b96c50f2602c75230ee32da8e 100644
+--- a/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapter.java
++++ b/browser/first_run/android/java/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapter.java
+@@ -36,16 +36,14 @@ public class OnboardingStepAdapter
+         extends RecyclerView.Adapter<OnboardingStepAdapter.OnboardingBaseViewHolder> {
+ 
+     /**
+-     * Listener used by onboarding step views to dismiss the onboarding, to open the appearance
+-     * customizer and to report preference changes to the host.
++     * Listener used by onboarding step views to dismiss the onboarding and to report preference
++     * changes to the host.
+      *
+      * @see WelcomeOnboardingActivity
+      */
+     public interface OnboardingNavigationListener {
+         void onDismiss();
+ 
+-        void onOpenAppearanceCustomizer();
+-
+         void onWebDiscoverPreferenceEnabled();
+ 
+         void onCrashReportingPreferenceChanged(final boolean enabled);
+@@ -182,11 +180,6 @@ public class OnboardingStepAdapter
+         notifyStepChanged(R.layout.make_brave_better);
+     }
+ 
+-    /** Returns the position after the customize step, or -1 when it is the last one. */
+-    public int getPositionAfterCustomizeStep() {
+-        return getNextPosition(R.layout.customize_brave);
+-    }
+-
+     /** Returns the position after the given step, or -1 when it is the last one. */
+     private int getNextPosition(@LayoutRes final int step) {
+         final int next = mSteps.indexOf(step) + 1;
+@@ -311,7 +304,9 @@ public class OnboardingStepAdapter
+ 
+             customize.setText(R.string.customize_onboarding);
+             customize.setClipToOutline(true);
+-            customize.setOnClickListener(view -> listener.onOpenAppearanceCustomizer());
++            // TODO(https://github.com/brave/brave-browser/issues/60480): Open the appearance
++            // customizer flow with address bar position customization.
++            // customize.setOnClickListener(openAppearanceCustomizer);
+ 
+             useDefaults.setText(R.string.use_defaults_onboarding);
+             useDefaults.setClipToOutline(true);
+diff --git a/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapterTest.java b/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapterTest.java
+deleted file mode 100644
+index 9367e66d56dc13dc5961e320b5ab169f60c48e7b..0000000000000000000000000000000000000000
+--- a/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/AppearanceCustomizerAdapterTest.java
++++ /dev/null
+@@ -1,299 +0,0 @@
+-/* Copyright (c) 2026 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-package org.chromium.chrome.browser.firstrun;
+-
+-import static org.junit.Assert.assertEquals;
+-import static org.junit.Assert.assertFalse;
+-import static org.junit.Assert.assertNotNull;
+-import static org.junit.Assert.assertTrue;
+-import static org.robolectric.Shadows.shadowOf;
+-
+-import android.view.ContextThemeWrapper;
+-import android.view.View;
+-import android.view.ViewGroup;
+-import android.view.accessibility.AccessibilityNodeInfo;
+-import android.widget.CompoundButton;
+-import android.widget.FrameLayout;
+-import android.widget.ImageView;
+-import android.widget.Switch;
+-
+-import androidx.recyclerview.widget.RecyclerView;
+-import androidx.test.core.app.ApplicationProvider;
+-
+-import org.junit.Before;
+-import org.junit.Test;
+-import org.junit.runner.RunWith;
+-import org.robolectric.annotation.Config;
+-
+-import org.chromium.base.test.BaseRobolectricTestRunner;
+-import org.chromium.brave.browser.firstrun.R;
+-import org.chromium.components.browser_ui.widget.RadioButtonWithDescription;
+-
+-/** Unit tests for {@link AppearanceCustomizerAdapter}. */
+-@RunWith(BaseRobolectricTestRunner.class)
+-@Config(manifest = Config.NONE)
+-public class AppearanceCustomizerAdapterTest {
+-    private static final int ADDRESS_BAR = 0;
+-    private static final int TOOLBAR_SHORTCUT = 1;
+-    private static final int MENU = 2;
+-    private static final int THEME = 3;
+-    private static final int TOTAL_STEPS = 4;
+-
+-    private ViewGroup mParent;
+-    private AppearanceCustomizerAdapter mAdapter;
+-
+-    /** The latest choices reported to the host. */
+-    private boolean mAddressBarOnTop;
+-
+-    private boolean mBottomToolbarEnabled;
+-
+-    private int mChangeCount;
+-
+-    @Before
+-    public void setUp() {
+-        ContextThemeWrapper themedContext =
+-                new ContextThemeWrapper(
+-                        ApplicationProvider.getApplicationContext(),
+-                        R.style.Theme_Brave_WelcomeOnboarding);
+-        mParent = new FrameLayout(themedContext);
+-        mAdapter = createAdapter(/* skipAddressBar= */ false);
+-    }
+-
+-    @Test
+-    public void testItemCountAndViewTypes() {
+-        assertEquals(TOTAL_STEPS, mAdapter.getItemCount());
+-        assertEquals(
+-                R.layout.appearance_customizer_address_bar, mAdapter.getItemViewType(ADDRESS_BAR));
+-        assertEquals(
+-                R.layout.appearance_customizer_toolbar_shortcut,
+-                mAdapter.getItemViewType(TOOLBAR_SHORTCUT));
+-        assertEquals(R.layout.appearance_customizer_menu, mAdapter.getItemViewType(MENU));
+-        assertEquals(R.layout.appearance_customizer_theme, mAdapter.getItemViewType(THEME));
+-    }
+-
+-    @Test
+-    public void testSkipAddressBar() {
+-        final AppearanceCustomizerAdapter adapter = createAdapter(/* skipAddressBar= */ true);
+-        assertEquals(TOTAL_STEPS - 1, adapter.getItemCount());
+-        assertEquals(R.layout.appearance_customizer_toolbar_shortcut, adapter.getItemViewType(0));
+-        assertEquals(R.string.appearance_customizer_next_menu, adapter.getButtonText(0));
+-        assertEquals(R.layout.appearance_customizer_theme, adapter.getItemViewType(2));
+-        assertEquals(R.string.appearance_customizer_finish, adapter.getButtonText(2));
+-    }
+-
+-    @Test
+-    public void testButtonText() {
+-        assertEquals(
+-                R.string.appearance_customizer_next_toolbar_shortcut,
+-                mAdapter.getButtonText(ADDRESS_BAR));
+-        assertEquals(
+-                R.string.appearance_customizer_next_menu, mAdapter.getButtonText(TOOLBAR_SHORTCUT));
+-        assertEquals(R.string.appearance_customizer_next_theme, mAdapter.getButtonText(MENU));
+-        assertEquals(R.string.appearance_customizer_finish, mAdapter.getButtonText(THEME));
+-    }
+-
+-    @Test
+-    public void testCreatesEveryStep() {
+-        for (int position = 0; position < TOTAL_STEPS; position++) {
+-            RecyclerView.ViewHolder holder =
+-                    mAdapter.onCreateViewHolder(mParent, mAdapter.getItemViewType(position));
+-            assertNotNull(holder.itemView.findViewById(R.id.appearance_customizer_preview));
+-        }
+-    }
+-
+-    @Test
+-    public void testBottomToolbarFollowsAddressBarPosition() {
+-        final View page = createAddressBarPage(mAdapter);
+-        final RadioButtonWithDescription bottom =
+-                page.findViewById(R.id.appearance_customizer_address_bar_bottom);
+-        final RadioButtonWithDescription top =
+-                page.findViewById(R.id.appearance_customizer_address_bar_top);
+-        final View bottomToolbarRow = page.findViewById(R.id.appearance_customizer_bottom_toolbar);
+-        final CompoundButton bottomToolbar =
+-                page.findViewById(R.id.appearance_customizer_bottom_toolbar_switch);
+-
+-        // Starts on the bottom address bar, which can't be combined with the bottom toolbar.
+-        assertTrue(bottom.isChecked());
+-        assertFalse(bottomToolbarRow.isEnabled());
+-        assertFalse(bottomToolbar.isEnabled());
+-        assertFalse(bottomToolbar.isChecked());
+-
+-        // Moving the address bar to the top shows the bottom toolbar choice, on here.
+-        top.performClick();
+-        assertTrue(bottomToolbarRow.isEnabled());
+-        assertTrue(bottomToolbar.isEnabled());
+-        assertTrue(bottomToolbar.isChecked());
+-
+-        // Tapping anywhere on the row toggles the switch.
+-        bottomToolbarRow.performClick();
+-        assertFalse(bottomToolbar.isChecked());
+-
+-        // Moving the address bar to the bottom turns the switch off and disables it.
+-        bottom.performClick();
+-        assertFalse(bottomToolbarRow.isEnabled());
+-        assertFalse(bottomToolbar.isEnabled());
+-        assertFalse(bottomToolbar.isChecked());
+-
+-        // Moving it back to the top restores the previous choice.
+-        top.performClick();
+-        assertTrue(bottomToolbar.isEnabled());
+-        assertFalse(bottomToolbar.isChecked());
+-    }
+-
+-    @Test
+-    public void testStartsOnCurrentTopPosition() {
+-        final View page =
+-                createAddressBarPage(/* addressBarOnTop= */ true, /* bottomToolbarEnabled= */ true);
+-        final RadioButtonWithDescription bottom =
+-                page.findViewById(R.id.appearance_customizer_address_bar_bottom);
+-        final RadioButtonWithDescription top =
+-                page.findViewById(R.id.appearance_customizer_address_bar_top);
+-        final CompoundButton bottomToolbar =
+-                page.findViewById(R.id.appearance_customizer_bottom_toolbar_switch);
+-        final ImageView preview = page.findViewById(R.id.appearance_customizer_preview);
+-
+-        assertTrue(top.isChecked());
+-        assertFalse(bottom.isChecked());
+-        assertTrue(bottomToolbar.isEnabled());
+-        assertTrue(bottomToolbar.isChecked());
+-        assertEquals(
+-                R.drawable.top_toolbar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-    }
+-
+-    @Test
+-    public void testStartsWithCurrentBottomToolbarOff() {
+-        final View page =
+-                createAddressBarPage(
+-                        /* addressBarOnTop= */ true, /* bottomToolbarEnabled= */ false);
+-        final CompoundButton bottomToolbar =
+-                page.findViewById(R.id.appearance_customizer_bottom_toolbar_switch);
+-        final ImageView preview = page.findViewById(R.id.appearance_customizer_preview);
+-
+-        assertTrue(bottomToolbar.isEnabled());
+-        assertFalse(bottomToolbar.isChecked());
+-        assertEquals(
+-                R.drawable.top_toolbar_without_bottom_bar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-
+-        // The bottom address bar keeps the choice for when the address bar moves to the top.
+-        final View bottomPage =
+-                createAddressBarPage(
+-                        /* addressBarOnTop= */ false, /* bottomToolbarEnabled= */ false);
+-        bottomPage.findViewById(R.id.appearance_customizer_address_bar_top).performClick();
+-        assertFalse(
+-                ((CompoundButton)
+-                                bottomPage.findViewById(
+-                                        R.id.appearance_customizer_bottom_toolbar_switch))
+-                        .isChecked());
+-    }
+-
+-    @Test
+-    public void testReportsChoicesToHost() {
+-        final View page = createAddressBarPage(mAdapter);
+-
+-        page.findViewById(R.id.appearance_customizer_address_bar_top).performClick();
+-        page.findViewById(R.id.appearance_customizer_bottom_toolbar).performClick();
+-        assertTrue(mAddressBarOnTop);
+-        assertFalse(mBottomToolbarEnabled);
+-
+-        // The bottom address bar doesn't change the bottom toolbar choice.
+-        page.findViewById(R.id.appearance_customizer_address_bar_bottom).performClick();
+-        assertFalse(mAddressBarOnTop);
+-        assertFalse(mBottomToolbarEnabled);
+-    }
+-
+-    @Test
+-    public void testReportsEachChangeOnce() {
+-        final View page = createAddressBarPage(mAdapter);
+-        mChangeCount = 0;
+-
+-        // Moving to the top also turns the switch on.
+-        page.findViewById(R.id.appearance_customizer_address_bar_top).performClick();
+-        assertEquals(1, mChangeCount);
+-
+-        page.findViewById(R.id.appearance_customizer_bottom_toolbar).performClick();
+-        assertEquals(2, mChangeCount);
+-    }
+-
+-    @Test
+-    public void testBottomToolbarRowAnnouncesSwitchState() {
+-        final View page =
+-                createAddressBarPage(/* addressBarOnTop= */ true, /* bottomToolbarEnabled= */ true);
+-        final View bottomToolbarRow = page.findViewById(R.id.appearance_customizer_bottom_toolbar);
+-
+-        AccessibilityNodeInfo info = bottomToolbarRow.createAccessibilityNodeInfo();
+-        assertEquals(Switch.class.getName(), info.getClassName().toString());
+-        assertTrue(info.isCheckable());
+-        assertTrue(info.isChecked());
+-
+-        bottomToolbarRow.performClick();
+-        info = bottomToolbarRow.createAccessibilityNodeInfo();
+-        assertFalse(info.isChecked());
+-    }
+-
+-    @Test
+-    public void testPreviewFollowsSelectedOptions() {
+-        final View page = createAddressBarPage(mAdapter);
+-        final ImageView preview = page.findViewById(R.id.appearance_customizer_preview);
+-        final View top = page.findViewById(R.id.appearance_customizer_address_bar_top);
+-        final View bottom = page.findViewById(R.id.appearance_customizer_address_bar_bottom);
+-        final View bottomToolbarRow = page.findViewById(R.id.appearance_customizer_bottom_toolbar);
+-
+-        assertEquals(
+-                R.drawable.bottom_toolbar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-
+-        top.performClick();
+-        assertEquals(
+-                R.drawable.top_toolbar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-
+-        bottomToolbarRow.performClick();
+-        assertEquals(
+-                R.drawable.top_toolbar_without_bottom_bar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-
+-        bottom.performClick();
+-        assertEquals(
+-                R.drawable.bottom_toolbar_illustration,
+-                shadowOf(preview.getDrawable()).getCreatedFromResId());
+-    }
+-
+-    private AppearanceCustomizerAdapter createAdapter(final boolean skipAddressBar) {
+-        return createAdapter(
+-                skipAddressBar, /* addressBarOnTop= */ false, /* bottomToolbarEnabled= */ true);
+-    }
+-
+-    private AppearanceCustomizerAdapter createAdapter(
+-            final boolean skipAddressBar,
+-            final boolean addressBarOnTop,
+-            final boolean bottomToolbarEnabled) {
+-        return new AppearanceCustomizerAdapter(
+-                skipAddressBar,
+-                addressBarOnTop,
+-                bottomToolbarEnabled,
+-                (onTop, enabled) -> {
+-                    mAddressBarOnTop = onTop;
+-                    mBottomToolbarEnabled = enabled;
+-                    mChangeCount++;
+-                });
+-    }
+-
+-    /** Returns the address bar page showing the given choices. */
+-    private View createAddressBarPage(
+-            final boolean addressBarOnTop, final boolean bottomToolbarEnabled) {
+-        return createAddressBarPage(
+-                createAdapter(/* skipAddressBar= */ false, addressBarOnTop, bottomToolbarEnabled));
+-    }
+-
+-    private View createAddressBarPage(final AppearanceCustomizerAdapter adapter) {
+-        final RecyclerView.ViewHolder holder =
+-                adapter.onCreateViewHolder(mParent, R.layout.appearance_customizer_address_bar);
+-        adapter.onBindViewHolder(holder, ADDRESS_BAR);
+-        return holder.itemView;
+-    }
+-}
+diff --git a/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java b/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java
+index 85665ba0f75d3ff7ebd61cf0eb5498a99bf520d2..3181dee313cbb3c55e9e6a95ea89a074e7b8b7ff 100644
+--- a/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java
++++ b/browser/first_run/android/javatests/src/org/chromium/chrome/browser/firstrun/OnboardingStepAdapterTest.java
+@@ -213,14 +213,9 @@ public class OnboardingStepAdapterTest {
+                 holder.itemView.getContext().getString(R.string.use_defaults_onboarding),
+                 rightButton.getText().toString());
+ 
+-        leftButton.performClick();
+-        assertEquals(1, mListener.mOpenAppearanceCustomizerCount);
+-        verifyNoInteractions(mPageBounceAnimator);
+-
+         rightButton.performClick();
+         verify(mPageBounceAnimator).animateToPosition(CUSTOMIZE_BRAVE + 1);
+         assertEquals(0, mListener.mDismissCount);
+-        assertEquals(1, mListener.mOpenAppearanceCustomizerCount);
+     }
+ 
+     @Test
+@@ -241,14 +236,9 @@ public class OnboardingStepAdapterTest {
+                 holder.itemView.getContext().getString(R.string.customize_onboarding),
+                 rightButton.getText().toString());
+ 
+-        rightButton.performClick();
+-        assertEquals(1, mListener.mOpenAppearanceCustomizerCount);
+-        verifyNoInteractions(mPageBounceAnimator);
+-
+         leftButton.performClick();
+         verify(mPageBounceAnimator).animateToPosition(CUSTOMIZE_BRAVE + 1);
+         assertEquals(0, mListener.mDismissCount);
+-        assertEquals(1, mListener.mOpenAppearanceCustomizerCount);
+     }
+ 
+     @Test
+@@ -264,16 +254,6 @@ public class OnboardingStepAdapterTest {
+         assertEquals(1, mListener.mDismissCount);
+     }
+ 
+-    @Test
+-    public void testPositionAfterCustomizeStep() {
+-        assertEquals(
+-                CUSTOMIZE_BRAVE + 1,
+-                createAdapter(DAY_ZERO_VARIANT_Y, false).getPositionAfterCustomizeStep());
+-
+-        // The customize step is the last one when Make Brave better is skipped.
+-        assertEquals(-1, createAdapter(DAY_ZERO_VARIANT_Z, true).getPositionAfterCustomizeStep());
+-    }
+-
+     @Test
+     public void testMakeBraveBetterChangeNotifiesItsPosition() {
+         OnboardingStepAdapter adapter = createAdapter();
+@@ -457,7 +437,6 @@ public class OnboardingStepAdapterTest {
+     private static final class TestListener
+             implements OnboardingStepAdapter.OnboardingNavigationListener {
+         int mDismissCount;
+-        int mOpenAppearanceCustomizerCount;
+         int mWebDiscoverEnabledCount;
+         int mCrashReportingChangeCount;
+         int mP3aChangeCount;
+@@ -469,11 +448,6 @@ public class OnboardingStepAdapterTest {
+             mDismissCount++;
+         }
+ 
+-        @Override
+-        public void onOpenAppearanceCustomizer() {
+-            mOpenAppearanceCustomizerCount++;
+-        }
+-
+         @Override
+         public void onWebDiscoverPreferenceEnabled() {
+             mWebDiscoverEnabledCount++;

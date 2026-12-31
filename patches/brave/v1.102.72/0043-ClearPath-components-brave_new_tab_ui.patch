@@ -1,0 +1,416 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 043/105] ClearPath: components/brave_new_tab_ui
+
+---
+ .../components/default/braveTalk/index.tsx    | 87 -------------------
+ .../components/default/braveTalk/style.tsx    | 45 ----------
+ .../components/default/index.ts               |  2 -
+ .../components/search/EngineContext.tsx       |  4 +-
+ .../components/search/SearchBox.tsx           |  8 +-
+ .../components/search/SearchEngineIcon.tsx    |  1 -
+ .../components/search/config.ts               |  1 -
+ .../brave_new_tab_ui/constants/new_tab_ui.ts  |  1 -
+ .../containers/newTab/index.tsx               | 52 +----------
+ .../brave_new_tab_ui/data/defaultTopSites.ts  | 21 -----
+ 10 files changed, 8 insertions(+), 214 deletions(-)
+ delete mode 100644 components/brave_new_tab_ui/components/default/braveTalk/index.tsx
+ delete mode 100644 components/brave_new_tab_ui/components/default/braveTalk/style.tsx
+
+diff --git a/components/brave_new_tab_ui/components/default/braveTalk/index.tsx b/components/brave_new_tab_ui/components/default/braveTalk/index.tsx
+deleted file mode 100644
+index f6c978dffd8ed69ba9e94a64b33756e01f8d03e1..0000000000000000000000000000000000000000
+--- a/components/brave_new_tab_ui/components/default/braveTalk/index.tsx
++++ /dev/null
+@@ -1,87 +0,0 @@
+-/* This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-import * as React from 'react'
+-
+-import Button from '@brave/nala/react/button'
+-import Icon from '@brave/nala/react/icon'
+-
+-import createWidget from '../widget/index'
+-import { getLocale } from '../../../../common/locale'
+-
+-import {
+-  Content,
+-  WelcomeText,
+-  ActionsWrapper,
+-  BraveTalkIcon,
+-  StyledTitle,
+-  Privacy,
+-  PrivacyLink
+-} from './style'
+-import { StyledTitleTab, StyledCard } from '../widgetCard'
+-import { braveTalkWidgetUrl } from '../../../constants/new_tab_ui'
+-
+-interface Props {
+-  showContent: boolean
+-  stackPosition: number
+-  onShowContent: () => void
+-}
+-
+-class BraveTalk extends React.PureComponent<Props, {}> {
+-  renderTitle () {
+-    return (
+-      <>
+-        <BraveTalkIcon><Icon name='product-brave-talk' /></BraveTalkIcon>
+-        {getLocale('braveTalkWidgetTitle')}
+-      </>
+-    )
+-  }
+-
+-  renderTitleTab () {
+-    return (
+-      <StyledTitleTab onClick={this.props.onShowContent}>
+-        {this.renderTitle()}
+-      </StyledTitleTab>
+-    )
+-  }
+-
+-  shouldCreateCall = () => {
+-    window.open(braveTalkWidgetUrl, '_self', 'noopener')
+-  }
+-
+-  render () {
+-    if (!this.props.showContent) {
+-      return this.renderTitleTab()
+-    }
+-
+-    return (
+-      <StyledCard>
+-        <StyledTitle>
+-          {this.renderTitle()}
+-        </StyledTitle>
+-        <Content>
+-          <WelcomeText>
+-            {getLocale('braveTalkWidgetWelcomeTitle')}
+-          </WelcomeText>
+-          <ActionsWrapper>
+-            <Button onClick={this.shouldCreateCall}>
+-              {getLocale('braveTalkWidgetStartButton')}
+-            </Button>
+-            <Privacy>
+-              <PrivacyLink
+-                rel='noopener'
+-                target='_blank'
+-                href='https://brave.com/privacy/browser/#brave-talk-learn'
+-              >
+-                {getLocale('braveTalkWidgetAboutData')}
+-              </PrivacyLink>
+-            </Privacy>
+-          </ActionsWrapper>
+-        </Content>
+-      </StyledCard>
+-    )
+-  }
+-}
+-
+-export const BraveTalkWidget = createWidget(BraveTalk)
+diff --git a/components/brave_new_tab_ui/components/default/braveTalk/style.tsx b/components/brave_new_tab_ui/components/default/braveTalk/style.tsx
+deleted file mode 100644
+index 25a5854a73154c0fbfe4086b5596efa5cc19d982..0000000000000000000000000000000000000000
+--- a/components/brave_new_tab_ui/components/default/braveTalk/style.tsx
++++ /dev/null
+@@ -1,45 +0,0 @@
+-// Copyright (c) 2020 The Brave Authors. All rights reserved.
+-// This Source Code Form is subject to the terms of the Mozilla Public
+-// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-// You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-import styled from 'styled-components'
+-
+-import { color, font, gradient } from '@brave/nala/tokens/css/variables'
+-
+-export const Content = styled.div.attrs<{ 'data-theme'?: string }>({ 'data-theme': 'dark' })`
+-  color: ${color.white};
+-  font: ${font.small.regular};
+-`
+-
+-export const WelcomeText = styled.div``
+-
+-export const ActionsWrapper = styled.div`
+-  margin-top: 16px;
+-  text-align: center;
+-  display: flex;
+-  flex-direction: column;
+-  justify-content: stretch;
+-  gap: 16px;
+-`
+-
+-export const BraveTalkIcon = styled.div`
+-  --leo-icon-size: 24px;
+-  --leo-icon-color: ${gradient.iconsActive};
+-`
+-
+-export const StyledTitle = styled.div`
+-  margin-bottom: 24px;
+-  font: ${font.heading.h4};
+-  color: ${color.white};
+-  display: flex;
+-  align-items: center;
+-  gap: 8px;
+-`
+-
+-export const Privacy = styled.div``
+-
+-export const PrivacyLink = styled.a`
+-  color: ${color.white};
+-  text-decoration: none;
+-`
+diff --git a/components/brave_new_tab_ui/components/default/index.ts b/components/brave_new_tab_ui/components/default/index.ts
+index 662b812e567b7dead02d5765f1f49c7ac0aca6de..20e166cceef8ea26d4de5f6ca0af7976a5e580f1 100644
+--- a/components/brave_new_tab_ui/components/default/index.ts
++++ b/components/brave_new_tab_ui/components/default/index.ts
+@@ -7,7 +7,6 @@ import { AddSiteTile, Tile, TileActionsContainer, TileAction, TileImageContainer
+ import { SiteRemovalNotification, SiteRemovalText, SiteRemovalAction } from './notification'
+ import { Clock } from './clock'
+ import { VPNWidget } from './vpn'
+-import { BraveTalkWidget } from './braveTalk'
+ import EditTopSite from './editTopSite'
+ import SearchPromotion from './searchPromotion'
+ import createWidget from './widget'
+@@ -31,7 +30,6 @@ export {
+   SiteRemovalText,
+   SiteRemovalAction,
+   Clock,
+-  BraveTalkWidget,
+   VPNWidget,
+   createWidget,
+   EditTopSite,
+diff --git a/components/brave_new_tab_ui/components/search/EngineContext.tsx b/components/brave_new_tab_ui/components/search/EngineContext.tsx
+index 135921596f848b843ff1759b4606cf3cef97f1a8..ec144930f22f58aa6c3e63c3f037cf3a4fdc3ec9 100644
+--- a/components/brave_new_tab_ui/components/search/EngineContext.tsx
++++ b/components/brave_new_tab_ui/components/search/EngineContext.tsx
+@@ -30,7 +30,7 @@ const searchEngineConfig = () => {
+     return JSON.parse(localStorageValue);
+   }
+   return {
+-    // Default to enabling Brave Search
++    // Default to enabling the default engine
+     [defaultSearchHost]: true
+   };
+ }
+@@ -55,7 +55,7 @@ export function EngineContextProvider(props: React.PropsWithChildren<{}>) {
+     }
+ 
+     // If the last search engine we used has been disabled or doesn't exist in the config, return the first enabled
+-    // one, or Brave Search.
++    // one, or the default engine.
+     // Note: The key for `Google` is the empty string which is falsey so we need
+     // to check for undefined here.
+     if (last === undefined || !config[last]) {
+diff --git a/components/brave_new_tab_ui/components/search/SearchBox.tsx b/components/brave_new_tab_ui/components/search/SearchBox.tsx
+index bd9f58295144da0baf53881be48de34258ccf0c3..236e6cd9ff8752f23abafdb94198da492386ffdf 100644
+--- a/components/brave_new_tab_ui/components/search/SearchBox.tsx
++++ b/components/brave_new_tab_ui/components/search/SearchBox.tsx
+@@ -11,7 +11,7 @@ import * as React from 'react';
+ import styled from 'styled-components';
+ import EnginePicker from './EnginePicker';
+ import { useSearchContext } from './SearchContext';
+-import { braveSearchHost, searchBoxRadius } from './config';
++import { searchBoxRadius } from './config';
+ 
+ const searchBoxClass = 'ntp-search-box'
+ 
+@@ -47,10 +47,8 @@ const Container = styled.div`
+ `
+ 
+ export default function SearchBox() {
+-  const { searchEngine, query, setQuery } = useSearchContext()
+-  const placeholderText = searchEngine?.host === braveSearchHost
+-    ? getLocale('searchBravePlaceholder')
+-    : getLocale('searchNonBravePlaceholder')
++  const { query, setQuery } = useSearchContext()
++  const placeholderText = getLocale('searchNonBravePlaceholder')
+   const searchInput = React.useRef<HTMLElement>(null)
+   React.useEffect(() => {
+     const listener = (e: KeyboardEvent) => {
+diff --git a/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx b/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
+index fb87bab4f2260a30d63f8e456f9b9a5fd974ec43..909b0bf6eebd5a6f5699021e79507ae3d383b4c6 100644
+--- a/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
++++ b/components/brave_new_tab_ui/components/search/SearchEngineIcon.tsx
+@@ -14,7 +14,6 @@ const icons = {
+   // The Google search provider has the empty origin :O
+   '': 'google-color',
+   'duckduckgo.com': 'duckduckgo-color',
+-  'search.brave.com': 'social-brave-release-favicon-fullheight-color',
+   'www.bing.com': 'bing-color',
+   'www.qwant.com': 'qwant-color',
+   'www.startpage.com': 'startpage-color',
+diff --git a/components/brave_new_tab_ui/components/search/config.ts b/components/brave_new_tab_ui/components/search/config.ts
+index 4b1f8c9d80127c8c79313d5f73246c3feea841e9..a46a47a62e9bdb332dc062876296141d06e38132 100644
+--- a/components/brave_new_tab_ui/components/search/config.ts
++++ b/components/brave_new_tab_ui/components/search/config.ts
+@@ -9,7 +9,6 @@ import { radius } from "@brave/nala/tokens/css/variables"
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ export const ENABLED_SEARCH_ENGINES_KEY = 'search-engines'
+ export const LAST_SEARCH_ENGINE_KEY = 'last-search-engine'
+-export const braveSearchHost = 'search.brave.com'
+ export const defaultSearchHost = loadTimeData.getString(
+   'searchWidgetDefaultHost')
+ export const searchBoxRadius = radius.xl
+diff --git a/components/brave_new_tab_ui/constants/new_tab_ui.ts b/components/brave_new_tab_ui/constants/new_tab_ui.ts
+index 12727cb59c444e31f3f311727313f0f51f4865c6..d18f3231d7581ac6115d3464db90bfc1a20029c7 100644
+--- a/components/brave_new_tab_ui/constants/new_tab_ui.ts
++++ b/components/brave_new_tab_ui/constants/new_tab_ui.ts
+@@ -6,4 +6,3 @@
+ // Sync this with kBraveMaxTopSitesNumber
+ // in //brave/browser/ui/webui/new_tab_page/brave_new_tab_ui_unittest.cc
+ export const MAX_GRID_SIZE = 12
+-export const braveTalkWidgetUrl = 'https://talk.brave.com/widget'
+diff --git a/components/brave_new_tab_ui/containers/newTab/index.tsx b/components/brave_new_tab_ui/containers/newTab/index.tsx
+index 2c804a4efac19413279bc0a2b271fb7478c0d499..c696f10cc50c5d334af1c08eeebd6c7c6d8c435f 100644
+--- a/components/brave_new_tab_ui/containers/newTab/index.tsx
++++ b/components/brave_new_tab_ui/containers/newTab/index.tsx
+@@ -11,7 +11,7 @@ import { addNewTopSite, editTopSite } from '../../api/topSites'
+ import { recordClickedAdEvent } from '../../api/wallpaper'
+ import * as BraveAds from 'gen/brave/components/brave_ads/core/mojom/brave_ads.mojom.m.js'
+ import {
+-  BraveTalkWidget as BraveTalk, Clock, EditTopSite, OverrideReadabilityColor, SearchPromotion, VPNWidget
++  Clock, EditTopSite, OverrideReadabilityColor, SearchPromotion, VPNWidget
+ } from '../../components/default'
+ import BrandedWallpaperLogo from '../../components/default/brandedWallpaper/logo'
+ import BraveNews from '../../components/default/braveNews'
+@@ -435,10 +435,6 @@ class NewTabPage extends React.Component<Props, State> {
+     this.props.actions.setForegroundStackWidget(widget)
+   }
+ 
+-  learnMoreRewards = () => {
+-    window.open('https://brave.com/brave-rewards/', '_blank', 'noopener')
+-  }
+-
+   braveVPNSupported = loadTimeData.getBoolean('vpnWidgetSupported')
+ 
+   getCryptoContent () {
+@@ -449,11 +445,8 @@ class NewTabPage extends React.Component<Props, State> {
+     const {
+       widgetStackOrder,
+       braveRewardsSupported,
+-      braveTalkSupported,
+       showRewards,
+-      showBraveTalk,
+-      showBraveVPN,
+-      isBraveTalkDisabledByPolicy
++      showBraveVPN
+     } = this.props.newTabData
+ 
+     const lookup: { [p: string]: { display: boolean, render: any } } = {
+@@ -464,11 +457,6 @@ class NewTabPage extends React.Component<Props, State> {
+       'braveVPN': {
+         display: this.braveVPNSupported && showBraveVPN,
+         render: this.renderBraveVPNWidget
+-      },
+-      'braveTalk': {
+-        display: braveTalkSupported && showBraveTalk &&
+-          !isBraveTalkDisabledByPolicy,
+-        render: this.renderBraveTalkWidget.bind(this)
+       }
+     }
+ 
+@@ -497,17 +485,12 @@ class NewTabPage extends React.Component<Props, State> {
+   allWidgetsHidden = () => {
+     const {
+       braveRewardsSupported,
+-      braveTalkSupported,
+       showRewards,
+-      showBraveTalk,
+       showBraveVPN,
+-      hideAllWidgets,
+-      isBraveTalkDisabledByPolicy
++      hideAllWidgets
+     } = this.props.newTabData
+     return hideAllWidgets || [
+       braveRewardsSupported && showRewards,
+-      braveTalkSupported && showBraveTalk &&
+-        !isBraveTalkDisabledByPolicy,
+       this.braveVPNSupported && showBraveVPN,
+     ].every((widget: boolean) => !widget)
+   }
+@@ -556,35 +539,6 @@ class NewTabPage extends React.Component<Props, State> {
+     return null
+   }
+ 
+-  renderBraveTalkWidget (showContent: boolean, position: number) {
+-    const { newTabData } = this.props
+-    const {
+-      showBraveTalk,
+-      textDirection,
+-      braveTalkSupported,
+-      isBraveTalkDisabledByPolicy
+-    } = newTabData
+-
+-    if (!showBraveTalk || !braveTalkSupported || isBraveTalkDisabledByPolicy) {
+-      return null
+-    }
+-
+-    return (
+-      <BraveTalk
+-        isCardWidget
+-        paddingType={'none'}
+-        menuPosition={'left'}
+-        widgetTitle={getLocale('braveTalkWidgetTitle')}
+-        isForeground={showContent}
+-        stackPosition={position}
+-        textDirection={textDirection}
+-        hideWidget={this.toggleShowBraveTalk}
+-        showContent={showContent}
+-        onShowContent={this.setForegroundStackWidget.bind(this, 'braveTalk')}
+-      />
+-    )
+-  }
+-
+   renderBraveVPNWidget = (showContent: boolean, position: number) => {
+     return (
+       <VPNWidget
+diff --git a/components/brave_new_tab_ui/data/defaultTopSites.ts b/components/brave_new_tab_ui/data/defaultTopSites.ts
+index de60029ecdc39975a7863cf93204d10a30eea2f1..51a2754e7074b383a23296a814ed890205b22d84 100644
+--- a/components/brave_new_tab_ui/data/defaultTopSites.ts
++++ b/components/brave_new_tab_ui/data/defaultTopSites.ts
+@@ -3,11 +3,8 @@
+  * You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ import AppStoreFavicon from '../../img/newtab/defaultTopSitesIcon/appstore.png'
+-import BraveFavicon from '../../img/newtab/defaultTopSitesIcon/brave.png'
+-import FacebookFavicon from '../../img/newtab/defaultTopSitesIcon/facebook.png'
+ import PlayStoreFavicon from '../../img/newtab/defaultTopSitesIcon/playstore.png'
+ import TwitterFavicon from '../../img/newtab/defaultTopSitesIcon/twitter.png'
+-import YouTubeFavicon from '../../img/newtab/defaultTopSitesIcon/youtube.png'
+ 
+ export const defaultTopSitesData = [
+   {
+@@ -16,18 +13,6 @@ export const defaultTopSitesData = [
+     favicon: AppStoreFavicon,
+     background: 'rgba(255,255,255,0.8)'
+   },
+-  {
+-    name: 'Brave Software',
+-    url: 'https://brave.com',
+-    favicon: BraveFavicon,
+-    background: 'rgba(255,255,255,0.8)'
+-  },
+-  {
+-    name: 'Facebook',
+-    url: 'https://www.facebook.com/BraveSoftware/',
+-    favicon: FacebookFavicon,
+-    background: 'rgba(255,255,255,0.8)'
+-  },
+   {
+     name: 'Play Store',
+     url: 'https://play.google.com/store/apps/details?id=com.brave.browser&hl=en_US',
+@@ -39,11 +24,5 @@ export const defaultTopSitesData = [
+     url: 'https://twitter.com/brave',
+     favicon: TwitterFavicon,
+     background: 'rgba(255,255,255,0.8)'
+-  },
+-  {
+-    name: 'YouTube',
+-    url: 'https://www.youtube.com/bravesoftware',
+-    favicon: YouTubeFavicon,
+-    background: 'rgba(255,255,255,0.8)'
+   }
+ ]

@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 099/105] ClearPath: root-files
+
+---
+ BUILD.gn | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/BUILD.gn b/BUILD.gn
+index cc21315ef6cb6cc386038be6d62a3f3e5ee34a9d..124420773155fb62f9e6dfeedd0ed439d0805cbd 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -6,6 +6,7 @@
+ import("//brave/build/config.gni")
+ import("//brave/components/ai_chat/core/common/buildflags/buildflags.gni")
+ import("//brave/components/brave_vpn/common/buildflags/buildflags.gni")
++import("//brave/components/web3_flavor/flavor.gni")
+ import("//brave/tools/crates/build_crate.gni")
+ import("//build/config/locales.gni")
+ import("//build/config/zip.gni")
+@@ -297,8 +298,8 @@ if (is_win) {
+     }
+ 
+     sign("signed_brave_exe") {
+-      sources = [ "$root_out_dir/brave.exe" ]
+-      outputs = [ "$root_out_dir/presigned_binaries/brave.exe" ]
++      sources = [ "$root_out_dir/clearpath.exe" ]
++      outputs = [ "$root_out_dir/presigned_binaries/clearpath.exe" ]
+       deps = [ "//brave/build/win:copy_exe" ]
+     }
+ 
+@@ -414,7 +415,11 @@ if (!is_ios) {
+         "test:brave_network_audit_tests",
+       ]
+     }
+-    if (use_libfuzzer) {
++    # ClearPath: the project's own fuzz targets are built in a fuzzing
++    # configuration without Brave's fuzzers (web3_own_fuzzers_only), which
++    # do not generate in this version (a visibility error in
++    # //brave/fuzzers:adblock_engine_matches_fuzzer).
++    if (use_libfuzzer && !web3_own_fuzzers_only) {
+       deps += [ "//brave/fuzzers:brave_fuzzers" ]
+     }
+   }

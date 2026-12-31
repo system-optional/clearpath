@@ -94,9 +94,10 @@ CHROMIUM=$(python3 -c "import json;print(json.load(open('$WEB3_SRC/brave/package
 # alone sorts at random, and installing a build whose id happens to sort lower would be a "downgrade" to apt.
 if [ "$FLAVOR" = release ]; then
   if [ $CANDIDATE = 1 ]; then VERSION="0.3.0~rc$(date -u +%Y%m%d.%H%M)+${COMMIT:0:9}"
-  # No "beta" naming: a build with the production rules key is the plain public version.
-  else VERSION="1.0.0"; fi
+  # A build with the production rules key is packaged only under the version it is given; there is no default.
+  else VERSION=; fi
   VERSION=${WEB3_PKG_VERSION:-$VERSION}
+  [ -n "$VERSION" ] || { echo "build-deb: a production release needs WEB3_PKG_VERSION (the version the build was given); there is no default" >&2; exit 2; }
   # A package version must be valid for dpkg (it is also the file name).
   printf '%s' "$VERSION" | grep -Eq '^[0-9][A-Za-z0-9.+~]*$' || { echo "bad package version: $VERSION" >&2; exit 2; }
 else

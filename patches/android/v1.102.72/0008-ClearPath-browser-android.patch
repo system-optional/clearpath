@@ -1,0 +1,277 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 008/135] ClearPath: browser/android
+
+---
+ browser/android/BUILD.gn                        | 17 +++++++++++------
+ browser/android/brave_init_android.cc           |  8 +++++++-
+ browser/android/brave_tab_features.cc           |  9 +++++----
+ browser/android/brave_tab_features.h            |  5 +++--
+ browser/android/preferences/BUILD.gn            |  6 +++++-
+ .../preferences/brave_pref_service_bridge.cc    | 15 +++++++++++++++
+ .../android/youtube_script_injector/features.cc |  3 ++-
+ 7 files changed, 48 insertions(+), 15 deletions(-)
+
+diff --git a/browser/android/BUILD.gn b/browser/android/BUILD.gn
+index a2e9e5097573949d9119c0a6e9fd4985604ab36f..18d5784f899e5e5fd2783f607e446449100aa8ab 100644
+--- a/browser/android/BUILD.gn
++++ b/browser/android/BUILD.gn
+@@ -4,6 +4,7 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import("//brave/build/config.gni")
++import("//brave/components/ai_chat/core/common/buildflags/buildflags.gni")
+ import("//brave/components/brave_ads/buildflags/buildflags.gni")
+ import("//brave/components/brave_news/common/buildflags/buildflags.gni")
+ import("//brave/components/brave_rewards/core/buildflags/buildflags.gni")
+@@ -77,7 +78,10 @@ source_set("android_browser_process") {
+ source_set("tabs_public") {
+   public = [ "brave_tab_features.h" ]
+ 
+-  public_deps = [ "//chrome/browser/android:tabs_public" ]
++  public_deps = [
++    "//brave/components/ai_chat/core/common/buildflags",
++    "//chrome/browser/android:tabs_public",
++  ]
+ 
+   deps = [
+     "//brave/components/brave_ads/buildflags",
+@@ -98,12 +102,9 @@ source_set("tabs_impl") {
+     ":tabs_public",
+     "//base",
+     "//brave/browser:tab_helpers_header",
+-    "//brave/browser/ai_chat",
+     "//brave/browser/android/youtube_script_injector",
+     "//brave/browser/image_metadata_stripper",
+     "//brave/browser/misc_metrics:misc_metrics_impl",
+-    "//brave/browser/serp_metrics",
+-    "//brave/components/ai_chat/content/browser",
+     "//brave/components/brave_ads/buildflags",
+     "//brave/components/brave_news/common/buildflags",
+     "//brave/components/brave_perf_predictor/browser",
+@@ -117,11 +118,15 @@ source_set("tabs_impl") {
+     "//content/public/browser",
+     "//third_party/widevine/cdm:buildflags",
+   ]
+-
++  if (enable_ai_chat) {
++    deps += [
++      "//brave/browser/ai_chat",
++      "//brave/components/ai_chat/content/browser",
++    ]
++  }
+   if (enable_web_discovery) {
+     deps += [ "//brave/browser/web_discovery" ]
+   }
+-
+   if (enable_brave_ads) {
+     deps += [
+       "//brave/browser/brave_ads/creatives/search_result_ad",
+diff --git a/browser/android/brave_init_android.cc b/browser/android/brave_init_android.cc
+index cfcf67caa28dae254cb233a43aa66bf7fd25adf8..12876ff8086f3deea047ea493cbf68674abb21c1 100644
+--- a/browser/android/brave_init_android.cc
++++ b/browser/android/brave_init_android.cc
+@@ -9,15 +9,21 @@
+ #include "base/android/jni_string.h"
+ #include "brave/browser/android/safe_browsing/buildflags.h"
+ #include "brave/browser/brave_browser_process.h"
+-#include "brave/browser/brave_stats/brave_stats_updater.h"
++#include "brave/browser/brave_stats/buildflags.h"
+ #include "chrome/android/chrome_jni_headers/BraveActivity_jni.h"
+ 
++#if BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
++#include "brave/browser/brave_stats/brave_stats_updater.h"
++#endif  // BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
++
+ namespace chrome {
+ namespace android {
+ 
+ static void JNI_BraveActivity_RestartStatsUpdater(JNIEnv* env) {
++#if BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
+   g_brave_browser_process->brave_stats_updater()->Stop();
+   g_brave_browser_process->brave_stats_updater()->Start();
++#endif  // BUILDFLAG(ENABLE_BRAVE_STATS_UPDATER)
+ }
+ 
+ static base::android::ScopedJavaLocalRef<jstring>
+diff --git a/browser/android/brave_tab_features.cc b/browser/android/brave_tab_features.cc
+index 2bb9a1ce018a1394def72d8906ef9ad94b08f67c..d55f91cf34e4d76f8deebf012aec1c7f08dc9f91 100644
+--- a/browser/android/brave_tab_features.cc
++++ b/browser/android/brave_tab_features.cc
+@@ -6,17 +6,18 @@
+ #include "brave/browser/android/brave_tab_features.h"
+ 
+ #include "base/feature_list.h"
++#if BUILDFLAG(ENABLE_AI_CHAT)
+ #include "brave/browser/ai_chat/ai_chat_tab_helper_factory.h"
+ #include "brave/browser/ai_chat/ai_chat_utils.h"
+ #include "brave/browser/ai_chat/tab_data_web_contents_observer.h"
+ #include "brave/browser/ai_chat/web_mcp_injection/web_mcp_injector.h"
++#include "brave/components/ai_chat/content/browser/ai_chat_tab_helper.h"
++#endif
+ #include "brave/browser/android/youtube_script_injector/youtube_script_injector_tab_helper.h"
+ #include "brave/browser/brave_tab_helpers.h"
+ #include "brave/browser/image_metadata_stripper/file_upload_controller.h"
+ #include "brave/browser/misc_metrics/captcha_metrics.h"
+ #include "brave/browser/misc_metrics/page_metrics_tab_helper.h"
+-#include "brave/browser/serp_metrics/serp_metrics_tab_helper.h"
+-#include "brave/components/ai_chat/content/browser/ai_chat_tab_helper.h"
+ #include "brave/components/brave_ads/buildflags/buildflags.h"
+ #include "brave/components/brave_news/common/buildflags/buildflags.h"
+ #include "brave/components/brave_perf_predictor/browser/perf_predictor_tab_helper.h"
+@@ -97,6 +98,7 @@ BraveTabFeatures::BraveTabFeatures(content::WebContents* web_contents,
+   tabs::TabInterface& tab_interface =
+       *TabInterface::GetFromContents(web_contents);
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   // Created first, as other features may look it up through the tab.
+   ai_chat_tab_helper_ = ai_chat::MaybeCreateAIChatTabHelper(tab_interface);
+ 
+@@ -108,6 +110,7 @@ BraveTabFeatures::BraveTabFeatures(content::WebContents* web_contents,
+     // WebMcpInjector. Null when WebMCP is disabled or has no rules.
+     web_mcp_injector_ = ai_chat::WebMcpInjector::MaybeCreate(tab_interface);
+   }
++#endif
+ 
+   if (base::FeatureList::IsEnabled(
+           misc_metrics::features::kCaptchaMetricsCollection)) {
+@@ -124,8 +127,6 @@ BraveTabFeatures::BraveTabFeatures(content::WebContents* web_contents,
+ 
+   page_metrics_tab_helper_ =
+       std::make_unique<misc_metrics::PageMetricsTabHelper>(tab_interface);
+-  serp_metrics_tab_helper_ =
+-      serp_metrics::SerpMetricsTabHelper::MaybeCreate(tab_interface);
+ 
+ #if BUILDFLAG(ENABLE_BRAVE_ADS)
+   ads_tab_helper_ = std::make_unique<brave_ads::AdsTabHelper>(tab_interface);
+diff --git a/browser/android/brave_tab_features.h b/browser/android/brave_tab_features.h
+index a5618b22fb0175d44963f0e5513c918e47470e96..c3b7a5881ccfb2c99a6aa159407291fe0e1ccb3a 100644
+--- a/browser/android/brave_tab_features.h
++++ b/browser/android/brave_tab_features.h
+@@ -8,6 +8,7 @@
+ 
+ #include <memory>
+ 
++#include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+ #include "brave/components/brave_ads/buildflags/buildflags.h"
+ #include "brave/components/brave_news/common/buildflags/buildflags.h"
+ #include "brave/components/brave_rewards/core/buildflags/buildflags.h"
+@@ -62,8 +63,6 @@ class BraveTabFeatures : public TabFeatures_Chromium {
+   // Records page and media session metrics.
+   std::unique_ptr<ContentsObservingTabFeature> page_metrics_tab_helper_;
+ 
+-  // Records searches. Null when SERP metrics are disabled or off the record.
+-  std::unique_ptr<ContentsObservingTabFeature> serp_metrics_tab_helper_;
+ #if BUILDFLAG(ENABLE_BRAVE_ADS)
+   // Notifies the ads service of tab events.
+   std::unique_ptr<ContentsObservingTabFeature> ads_tab_helper_;
+@@ -102,9 +101,11 @@ class BraveTabFeatures : public TabFeatures_Chromium {
+   std::unique_ptr<ContentsObservingTabFeature> youtube_script_injector_;
+ 
+   // Provides the tab's content to AI Chat. Null when AI Chat is not allowed.
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   std::unique_ptr<ai_chat::AIChatTabHelper> ai_chat_tab_helper_;
+   std::unique_ptr<ai_chat::TabDataWebContentsObserver> tab_data_observer_;
+   std::unique_ptr<ai_chat::WebMcpInjector> web_mcp_injector_;
++#endif
+ 
+   // The main controller which takes care of stripping metadata from images
+   // for the upload flow.
+diff --git a/browser/android/preferences/BUILD.gn b/browser/android/preferences/BUILD.gn
+index fcb1db17f31f7c791c6e1d3c99493d72978ed0b9..f04d564721432d24812eac00cbe490994c48cbec 100644
+--- a/browser/android/preferences/BUILD.gn
++++ b/browser/android/preferences/BUILD.gn
+@@ -4,6 +4,7 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import("//brave/components/brave_ads/buildflags/buildflags.gni")
++import("//brave/components/brave_news/common/buildflags/buildflags.gni")
+ import("//brave/components/brave_wallet/common/buildflags/buildflags.gni")
+ import("//build/config/android/rules.gni")
+ 
+@@ -14,7 +15,7 @@ source_set("preferences") {
+     "//base",
+     "//brave/build/android:jni_headers",
+     "//brave/components/brave_adaptive_captcha",
+-    "//brave/components/brave_news/common",
++    "//brave/components/brave_news/common/buildflags",
+     "//brave/components/brave_perf_predictor/common",
+     "//brave/components/brave_referrals/common",
+     "//brave/components/brave_rewards/core",
+@@ -33,6 +34,9 @@ source_set("preferences") {
+     "//third_party/blink/public/common",
+     "//url",
+   ]
++  if (enable_brave_news) {
++    deps += [ "//brave/components/brave_news/common" ]
++  }
+ }
+ 
+ java_cpp_strings("java_pref_names_srcjar") {
+diff --git a/browser/android/preferences/brave_pref_service_bridge.cc b/browser/android/preferences/brave_pref_service_bridge.cc
+index 71ccafa3184c2c96b9ca85a6b6ef6a483c762af2..5a6cb6345ad9d2b984fa5ae8635b62fb66a49d44 100644
+--- a/browser/android/preferences/brave_pref_service_bridge.cc
++++ b/browser/android/preferences/brave_pref_service_bridge.cc
+@@ -9,7 +9,10 @@
+ 
+ #include "base/android/jni_string.h"
+ #include "brave/build/android/jni_headers/BravePrefServiceBridge_jni.h"
++#include "brave/components/brave_news/common/buildflags/buildflags.h"
++#if BUILDFLAG(ENABLE_BRAVE_NEWS)
+ #include "brave/components/brave_news/common/pref_names.h"
++#endif
+ #include "brave/components/brave_perf_predictor/common/pref_names.h"
+ #include "brave/components/brave_rewards/core/pref_names.h"
+ #include "brave/components/brave_shields/core/browser/brave_shields_utils.h"
+@@ -212,23 +215,35 @@ void JNI_BravePrefServiceBridge_SetWebrtcPolicy(JNIEnv* env, jint policy) {
+ }
+ 
+ void JNI_BravePrefServiceBridge_SetNewsOptIn(JNIEnv* env, jboolean value) {
++#if BUILDFLAG(ENABLE_BRAVE_NEWS)
+   GetOriginalProfile()->GetPrefs()->SetBoolean(
+       brave_news::prefs::kBraveNewsOptedIn, value);
++#endif
+ }
+ 
+ jboolean JNI_BravePrefServiceBridge_GetNewsOptIn(JNIEnv* env) {
++#if BUILDFLAG(ENABLE_BRAVE_NEWS)
+   return GetOriginalProfile()->GetPrefs()->GetBoolean(
+       brave_news::prefs::kBraveNewsOptedIn);
++#else
++  return false;
++#endif
+ }
+ 
+ void JNI_BravePrefServiceBridge_SetShowNews(JNIEnv* env, jboolean value) {
++#if BUILDFLAG(ENABLE_BRAVE_NEWS)
+   GetOriginalProfile()->GetPrefs()->SetBoolean(
+       brave_news::prefs::kNewTabPageShowToday, value);
++#endif
+ }
+ 
+ jboolean JNI_BravePrefServiceBridge_GetShowNews(JNIEnv* env) {
++#if BUILDFLAG(ENABLE_BRAVE_NEWS)
+   return GetOriginalProfile()->GetPrefs()->GetBoolean(
+       brave_news::prefs::kNewTabPageShowToday);
++#else
++  return false;
++#endif
+ }
+ 
+ }  // namespace android
+diff --git a/browser/android/youtube_script_injector/features.cc b/browser/android/youtube_script_injector/features.cc
+index 63cca5bc069594e83ae7ac8dc068460430753a6b..7d030cf64395df4149cc653e4e55a4af7c0b4eeb 100644
+--- a/browser/android/youtube_script_injector/features.cc
++++ b/browser/android/youtube_script_injector/features.cc
+@@ -23,8 +23,9 @@ BASE_FEATURE(kBraveYoutubeFullscreenSettingsWorkaround,
+ BASE_FEATURE(kBraveYoutubeFullscreenVideoFitWorkaround,
+              base::FEATURE_ENABLED_BY_DEFAULT);
+ 
++// ClearPath: new in 160 and not used in ClearPath, so it is off.
+ BASE_FEATURE(kBraveYoutubePlaylistMediaControlsWorkaround,
+-             base::FEATURE_ENABLED_BY_DEFAULT);
++             base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ }  // namespace features
+ }  // namespace preferences

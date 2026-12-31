@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 005/135] ClearPath: base
+
+---
+ base/compile_overridden_features.inc | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/base/compile_overridden_features.inc b/base/compile_overridden_features.inc
+index 6aea6c14dc4f23225268836b4d06bbff9d7e04c5..54d65d16ca5393afb357a1c0baeb1fe2e212760f 100644
+--- a/base/compile_overridden_features.inc
++++ b/base/compile_overridden_features.inc
+@@ -22,6 +22,7 @@ X("AdTagging")
+ X("AimEnabled")
+ X("AllowURNsInIframes")
+ X("AndroidOpenIncognitoAsWindow")
++X("AndroidTabUiRefactor")
+ X("AndroidTipsNotifications")
+ X("AntivirusTelemetryForDownloads")
+ X("ApiDesktopAndroidNativeMessaging")
+@@ -41,6 +42,7 @@ X("BookmarkTriggerForPrefetch")
+ X("BookmarkTriggerForPrerender2KillSwitch")
+ X("BrowserActuator")
+ X("BrowserActuatorProtoStreamTransport")
++X("BrowsingHistorySimilarVisitsGrouping")
+ X("BrowsingTopics")
+ X("CacheSharingForPervasiveResources")
+ X("CertificateTransparencyAskBeforeEnabling")
+@@ -96,6 +98,7 @@ X("IPH_AutofillAccountNameEmailSuggestion")
+ X("IPH_BookmarkBarSimplified")
+ X("IPH_DiscardRing")
+ X("IPH_GMCCastStartStop")
++X("IPH_OnStartupSettingsNewLabel")
+ X("IPH_PasswordsManagementBubbleAfterSave")
+ X("IPH_PdfInkSignatures")
+ X("IPH_ReadingListInSidePanel")
+@@ -135,6 +138,7 @@ X("NtpDriveModule")
+ X("NtpDriveModuleLink")
+ X("NtpModulesMaxColumnCount")
+ X("NtpSimplificationBookmarkBar")
++X("OmniboxAndroidIntranetRedirect")
+ X("OmniboxMobileParityUpdateV2")
+ X("OmniboxRichAutocompletion")
+ X("OptimizationGuideModelExecution")
+@@ -197,6 +201,7 @@ X("SyncAutofillEntitySuppression")
+ X("SyncAutofillValuableMetadata")
+ X("SyncEnableBookmarksInTransportMode")
+ X("TabHoverCardImages")
++X("TabStripDeclutter")
+ X("ToolbarGlowUp")
+ X("TranslationAPI")
+ X("TrustSafetySentimentSurvey")
+@@ -213,3 +218,4 @@ X("WebMCP")
+ X("WebOTP")
+ X("WebUIOmniboxAimPopup")
+ X("WebUIOmniboxPopup")
++X("WebuiRefresh2026")

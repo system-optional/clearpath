@@ -1,0 +1,4196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 002/135] ClearPath: app-root
+
+---
+ app/brave_command_ids.h             |   12 +-
+ app/brave_generated_resources.grd   |   73 +-
+ app/brave_main_delegate.cc          |  548 ++++++++-
+ app/brave_main_delegate_unittest.cc |   17 +-
+ app/brave_settings_strings.grdp     |   45 +-
+ app/brave_strings.grd               |   12 +-
+ app/clearpath_brand_scripts.inc     |  109 ++
+ app/extensions_strings.grdp         |    4 +-
+ app/feature_defaults_unittest.cc    |   10 +-
+ app/generate_command_metadata.py    |    5 +-
+ app/glic_strings.grdp               |    2 +-
+ app/settings_brave_strings.grdp     |   10 +-
+ app/web3_brand_rename_ids.inc       |  873 ++++++++++++++
+ app/web3_brand_rename_ids_0054.inc  | 1632 +++++++++++++++++++++++++++
+ app/web3_settings_texts.inc         |  106 ++
+ app/web3_strings.grdp               |   75 ++
+ 16 files changed, 3455 insertions(+), 78 deletions(-)
+ create mode 100644 app/clearpath_brand_scripts.inc
+ create mode 100644 app/web3_brand_rename_ids.inc
+ create mode 100644 app/web3_brand_rename_ids_0054.inc
+ create mode 100644 app/web3_settings_texts.inc
+ create mode 100644 app/web3_strings.grdp
+
+diff --git a/app/brave_command_ids.h b/app/brave_command_ids.h
+index d11c851c3c7c880c22b592eb93b59d491b365116..278e345ab5588407b81d938b186130d4f3f8cdfe 100644
+--- a/app/brave_command_ids.h
++++ b/app/brave_command_ids.h
+@@ -177,10 +177,16 @@
+ #define IDC_NEW_TAB_IN_CONTAINER_8 56478
+ #define IDC_NEW_TAB_IN_CONTAINER_9 56479
+ 
++// ClearPath: moved from 56480-56482, which are ClearPath's own commands and menu
++// ids (web3_shell.h). Shortcuts are saved by number, so ours must not change.
+ // Captures the active tab without showing the screenshot options bubble.
+-#define IDC_SCREENSHOT_SELECTED_AREA 56480
+-#define IDC_SCREENSHOT_VISIBLE_AREA 56481
+-#define IDC_SCREENSHOT_FULL_PAGE 56482
++#define IDC_SCREENSHOT_SELECTED_AREA 56590
++#define IDC_SCREENSHOT_VISIBLE_AREA 56591
++#define IDC_SCREENSHOT_FULL_PAGE 56592
++
++// Web3 browser
++#define IDC_WEB3_DIAGNOSTICS 56480
++#define IDC_WEB3_SITE_INFO 56481
+ 
+ #define IDC_BRAVE_COMMANDS_LAST 57000
+ 
+diff --git a/app/brave_generated_resources.grd b/app/brave_generated_resources.grd
+index 69aa54c34a98758c0b91f90f86db427c13ed9a4b..0e6b7956c22550bc76dd08ce10409ef9930075b8 100644
+--- a/app/brave_generated_resources.grd
++++ b/app/brave_generated_resources.grd
+@@ -185,6 +185,8 @@
+ 
+       <!-- brave://history semantic search strings -->
+       <part file="brave_history_embeddings_strings.grdp" />
++      <!-- ClearPath: address-bar trust chip labels -->
++      <part file="web3_strings.grdp" />
+ 
+       <!--Add new items to the appropriate sections below -->
+ 
+@@ -238,9 +240,11 @@
+       <message name="IDS_SHOW_BRAVE_WALLET" desc="The show Brave Wallet menu item (app menu)">
+         Wallet
+       </message>
++      <if expr="not is_android">
+       <message name="IDS_TOGGLE_AI_CHAT" desc="The show Brave Leo AI Chat menu item (app menu)">
+         Leo AI
+       </message>
++      </if>
+       <message name="IDS_OPEN_MORE_OTHER_DEVICES_SESSIONS" desc="The history sub-menu item to show sessions from other devices">
+         More…
+       </message>
+@@ -428,24 +432,30 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+       </message>
+ 
+       <!-- Tor -->
++      <if expr="not is_android">
+       <message name="IDS_BRAVE_TOR_SETTINGS_SECTION" desc="Open Tor settings section">
+         Tor windows
+       </message>
++      </if>
+       <message name="IDS_NEW_TOR_IDENTITY" desc="The text label of a menu item for requesting new Tor identity">
+         New Tor Identity
+       </message>
+       <message name="IDS_NEW_TOR_CONNECTION_FOR_SITE" desc="The text label of a menu item for requesting new Tor connection for the current site">
+         New Tor connection for this site
+       </message>
++      <if expr="not is_android">
+       <message name="IDS_PROFILES_EXIT_TOR" desc="Button in the avatar menu bubble view for exiting the active Tor session.">
+         Exit Private Window with Tor
+       </message>
++      </if>
+       <message name="IDS_PROFILES_EXIT_PRIVATE" desc="Button in the avatar menu bubble view for closing private window.">
+         Exit Private Window
+       </message>
++      <if expr="not is_android">
+       <message name="IDS_TOR_PROFILE_NAME" desc="The name given to the Tor browsing profile. Displayed in the avatar menu bubble and button UI.">
+         Private Window with Tor
+       </message>
++      </if>
+       <message name="IDS_PRIVATE_PROFILE_NAME" desc="The name given to the private profile. Displayed in the avatar menu bubble and button UI.">
+         Private Window
+       </message>
+@@ -455,12 +465,14 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+       <message name="IDS_TOR_AVATAR_BUTTON_LABEL_COUNT" desc="The text label of tor avatar button. with count">
+         Tor <ph name="COUNT">$1</ph>
+       </message>
++      <if expr="not is_android">
+       <message name="IDS_TOR_AVATAR_BUTTON_TOOLTIP_TEXT" desc="The tooltip text of tor avatar button.">
+         This is a private window with Tor
+       </message>
+       <message name="IDS_PROFILES_OPEN_TOR_PROFILE_BUTTON" desc="Button in the avatar menu bubble view to open a Tor window.">
+         Open Private Window with Tor
+       </message>
++      </if>
+       <message name="IDS_LOCATION_BAR_OPEN_IN_TOR_TOOLTIP_TEXT" desc="The tooltip text for open available onion site in tor window.">
+         Open in Tor: <ph name="ADDRESS">$1</ph>
+       </message>
+@@ -524,6 +536,7 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+       </message>
+ 
+       <if expr="use_titlecase">
++        <if expr="not is_android">
+         <message name="IDS_NEW_OFFTHERECORD_WINDOW_TOR" desc="Title case: The text label of a menu item to open a new off-the-record window with Tor.">
+           New Private Window with Tor
+         </message>
+@@ -533,8 +546,10 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         <message name="IDS_CONTENT_CONTEXT_OPENLINKTOR_INAPP" desc="Title case: The name of the open a link in private window with Tor command">
+           Open Link in Brave Private Window with Tor
+         </message>
++        </if>
+       </if>
+       <if expr="not use_titlecase">
++        <if expr="not is_android">
+         <message name="IDS_NEW_OFFTHERECORD_WINDOW_TOR" desc="The text label of a menu item to open a new off-the-record window with Tor.">
+           New private window with Tor
+         </message>
+@@ -544,6 +559,7 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         <message name="IDS_CONTENT_CONTEXT_OPENLINKTOR_INAPP" desc="The name of the open a link in private window with Tor command">
+           Open link in Brave private window with Tor
+         </message>
++        </if>
+       </if>
+       <!-- Mac Menubar Menus -->
+       <if expr="is_macosx">
+@@ -593,6 +609,7 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+       </if>
+ 
+       <if expr="use_titlecase">
++        <if expr="not is_android">
+         <message name="IDS_HIDE_BRAVE_AI_CHAT_ICON_ON_TOOLBAR" desc="The description for hiding the Brave AI Chat icon on the toolbar">
+           Hide Leo AI Icon
+         </message>
+@@ -605,8 +622,10 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         <message name="IDS_MANAGE_BRAVE_AI_CHAT" desc="The description for opening the Brave AI Chat settings">
+           Manage Leo AI Settings
+         </message>
++        </if>
+       </if>
+       <if expr="not use_titlecase">
++        <if expr="not is_android">
+         <message name="IDS_HIDE_BRAVE_AI_CHAT_ICON_ON_TOOLBAR" desc="The description for hiding the Brave AI Chat icon on the toolbar">
+           Hide Leo AI icon
+         </message>
+@@ -619,13 +638,16 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         <message name="IDS_MANAGE_BRAVE_AI_CHAT" desc="The description for opening the Brave AI Chat settings">
+           Manage Leo AI settings
+         </message>
++        </if>
+       </if>
++      <if expr="not is_android">
+       <message name="IDS_ABOUT_BRAVE_AI_CHAT" desc="The description for loading the Brave AI Chat about page">
+         About Leo AI
+       </message>
+       <message name="IDS_TOOLTIP_AI_CHAT_TOOLBAR_BUTTON" desc="Text for Leo toolbar button for toggling Leo side panel">
+         Leo AI
+       </message>
++      </if>
+ 
+       <!-- Screenshot feature strings -->
+       <message name="IDS_BRAVE_SCREENSHOT_TOOLBAR_BUTTON_TOOLTIP" desc="Tooltip for the screenshot toolbar button">
+@@ -681,20 +703,20 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+ 
+       <!-- App shortcuts -->
+       <if expr="not is_win">
+-        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_NIGHTLY" desc="Name for the Brave Apps Start Menu folder name.">
+-          Brave Browser Nightly Apps
++        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_NIGHTLY" desc="Name for the ClearPath Apps folder (Finder, ~/Applications) that holds installed web apps.">
++          ClearPath Nightly Apps
+         </message>
+-        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_BETA" desc="Name for the Brave Apps Start Menu folder name.">
+-          Brave Browser Beta Apps
++        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_BETA" desc="Name for the ClearPath Apps folder (Finder, ~/Applications) that holds installed web apps.">
++          ClearPath Beta Apps
+         </message>
+-        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_DEV" desc="Name for the Brave Apps Start Menu folder name.">
+-          Brave Browser Dev Apps
++        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_DEV" desc="Name for the ClearPath Apps folder (Finder, ~/Applications) that holds installed web apps.">
++          ClearPath Dev Apps
+         </message>
+-        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_STABLE" desc="Name for the Brave Apps Start Menu folder name.">
+-          Brave Browser Apps
++        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_STABLE" desc="Name for the ClearPath Apps folder (Finder, ~/Applications) that holds installed web apps.">
++          ClearPath Apps
+         </message>
+-        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_DEVELOPMENT" desc="Name for the Brave Apps Start Menu folder name.">
+-          Brave Browser Development Apps
++        <message name="IDS_APP_SHORTCUTS_SUBDIR_NAME_BRAVE_DEVELOPMENT" desc="Name for the ClearPath Apps folder (Finder, ~/Applications) that holds installed web apps.">
++          ClearPath Development Apps
+         </message>
+       </if>
+ 
+@@ -1043,31 +1065,6 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         </if>
+       </if>
+ 
+-      <!-- Stats -->
+-      <message name="IDS_BRAVE_STATS_USAGE_PING_SETTING" desc="Description that shows in settings for toggling stats usage pings">
+-        Automatically send daily usage ping to Brave
+-      </message>
+-      <message name="IDS_BRAVE_STATS_USAGE_PING_SETTING_SUBITEM" desc="Description that shows under main toggle setting for usage pings">
+-        This private ping lets Brave estimate active users
+-      </message>
+-
+-      <!-- P3A -->
+-      <message name="IDS_BRAVE_CONFIRM_P3A_INFO_BAR" desc="Text that shows on the info bar where user acknowledges the P3A message">
+-        Brave uses privacy-preserving product analytics to estimate the overall usage of certain features
+-      </message>
+-      <message name="IDS_BRAVE_CONFIRM_P3A_INFO_BAR_ACKNOWLEDGE" desc="OK button that shows on the info bar where user acknowledges the P3A message">
+-        Got it
+-      </message>
+-      <message name="IDS_BRAVE_CONFIRM_P3A_INFO_BAR_DISABLE" desc="Disable button that shows on the info bar where user acknowledges the P3A message">
+-        Disable
+-      </message>
+-      <message name="IDS_BRAVE_P3A_ENABLE_SETTING" desc="Description that shows in settings for toggling P3A">
+-        Allow privacy-preserving product analytics (P3A)
+-      </message>
+-      <message name="IDS_BRAVE_P3A_ENABLE_SETTING_SUBITEM" desc="Description that shows under main toggle setting for P3A">
+-        These private responses help Brave estimate the overall usage of certain features and make them better for you
+-      </message>
+-
+       <!-- Web3 detection -->
+       <message name="IDS_BRAVE_WALLET_SETTINGS_SECTION" desc="Open Wallet settings section">
+         Wallet
+@@ -1079,9 +1076,11 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+         Web3 Domains
+       </message>
+       <!-- Brave Wayback Machine -->
++      <if expr="not is_android">
+       <message name="IDS_BRAVE_WAYBACK_MACHINE_ICON_TOOLTIP" desc="Tooltip and accessible name for the Wayback Machine page action icon">
+         Wayback Machine
+       </message>
++      </if>
+       <message name="IDS_BRAVE_WAYBACK_MACHINE_BUBBLE_SORRY_HEADER_TEXT" desc="Title on the Wayback Machine bubble when the page returned an error">
+         The page is missing
+       </message>
+@@ -1126,10 +1125,12 @@ Or change later at <ph name="SETTINGS_EXTENIONS_LINK">$2<ex>brave://settings/ext
+       </message>
+ 
+       <!-- Brave's copyright statement -->
++      <if expr="not is_android">
+       <message name="IDS_BRAVE_VERSION_UI_LICENSE" desc="The label below the copyright message, containing the URLs.">
+-        Brave is made available to you under the <ph name="BEGIN_LINK_MPL">&lt;a target="_blank" href="$1"&gt;</ph>Mozilla Public License 2.0<ph name="END_LINK_MPL">&lt;/a&gt;</ph> (MPL) and includes <ph name="BEGIN_LINK_OSS">&lt;a target="_blank" href="$2"&gt;</ph>open source software<ph name="END_LINK_OSS">&lt;/a&gt;</ph> under a variety of other licenses.
++        ClearPath is made available to you under the <ph name="BEGIN_LINK_MPL">&lt;a target="_blank" href="$1"&gt;</ph>Mozilla Public License 2.0<ph name="END_LINK_MPL">&lt;/a&gt;</ph> (MPL) and includes <ph name="BEGIN_LINK_OSS">&lt;a target="_blank" href="$2"&gt;</ph>open source software<ph name="END_LINK_OSS">&lt;/a&gt;</ph> under a variety of other licenses.
+         You can read <ph name="BEGIN_LINK_BUILD_INSTRUCTIONS">&lt;a target="_blank" href="$3"&gt;</ph>instructions on how to download and build for yourself<ph name="END_LINK_BUILD_INSTRUCTIONS">&lt;/a&gt;</ph> the specific <ph name="BEGIN_LINK_SOURCE_CODE">&lt;a target="_blank" href="$4"&gt;</ph>source code used to create this copy<ph name="END_LINK_SOURCE_CODE">&lt;/a&gt;</ph>.
+       </message>
++      </if>
+ 
+       <!-- Brave's tab context menu -->
+       <if expr="not use_titlecase">
+diff --git a/app/brave_main_delegate.cc b/app/brave_main_delegate.cc
+index 8a970b6a69db67597d2c103749060b63420a8387..9f83f24b2a9801db89b14609f4145418c516bc75 100644
+--- a/app/brave_main_delegate.cc
++++ b/app/brave_main_delegate.cc
+@@ -8,11 +8,18 @@
+ #include <memory>
+ #include <optional>
+ #include <string>
++#include <utility>
+ 
+ #include "base/base_switches.h"
++#include "base/command_line.h"
++#include "base/environment.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
+ #include "base/lazy_instance.h"
+ #include "base/path_service.h"
+ #include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "base/time/time.h"
+ #include "brave/browser/brave_content_browser_client.h"
+ #include "brave/common/resource_bundle_helper.h"
+@@ -22,7 +29,15 @@
+ #include "brave/components/constants/brave_switches.h"
+ #include "brave/components/speedreader/common/buildflags/buildflags.h"
+ #include "brave/components/update_client/buildflags.h"
+-#include "brave/components/variations/command_line_utils.h"
++#include "brave/components/variations/switches.h"
++#include "components/variations/variations_switches.h"
++#include "brave/components/web3_flavor/web3_flavor.h"
++#include "brave/components/web3_flavor/web3_version.h"
++#if BUILDFLAG(IS_ANDROID)
++#include "base/android/apk_info.h"
++#include "brave/browser/web3/android/clearpath_android_startup.h"
++#include "components/strings/grit/privacy_sandbox_strings.h"
++#endif
+ #include "brave/renderer/brave_content_renderer_client.h"
+ #include "brave/utility/brave_content_utility_client.h"
+ #include "build/build_config.h"
+@@ -31,12 +46,21 @@
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/common/chrome_paths_internal.h"
+ #include "chrome/common/chrome_switches.h"
++#include "brave/grit/brave_generated_resources.h"
++#include "chrome/grit/branded_strings.h"
++#include "chrome/grit/generated_resources.h"
++#include "components/grit/brave_components_strings.h"
++#include "components/strings/grit/components_branded_strings.h"
++#include "components/strings/grit/components_strings.h"
+ #include "components/component_updater/component_updater_switches.h"
+ #include "components/embedder_support/switches.h"
+ #include "components/sync/base/command_line_switches.h"
+ #include "components/web_distiller/core/web_distiller_switches.h"
++#include "components/version_info/version_info.h"
++#include "content/public/common/content_switches.h"
+ #include "google_apis/gaia/gaia_switches.h"
+ #include "services/network/public/cpp/is_potentially_trustworthy.h"
++#include "ui/base/resource/resource_bundle.h"
+ 
+ #if BUILDFLAG(IS_LINUX)
+ #include "base/linux_util.h"
+@@ -130,16 +154,526 @@ void BraveMainDelegate::AppendCommandLineOptions() {
+ 
+   command_line->AppendSwitchASCII(switches::kLsoUrl, kDummyUrl);
+ 
+-  variations::AppendBraveCommandLineOptions(*command_line);
++  // Web3 browser: no browser sync (no account, no Brave sync chain). Off in
++  // the engine, not only hidden: no sync service exists, and its menu entry
++  // is not added.
++  command_line->AppendSwitch(syncer::kDisableSync);
++
++  // Web3 browser: no remote experiment configuration (variations seed) from
++  // Brave's server. Brave's own call here set the seed server for every run,
++  // and Chromium fetches a seed only when one is set; ClearPath sets none and
++  // drops one given on the command line (with Brave's test-seed switches).
++  // A seed that still reaches the browser fails its signature check
++  // (chromium_src/components/variations/variations_seed_store.cc).
++  for (const char* seed_switch :
++       {variations::switches::kVariationsServerURL,
++        variations::switches::kVariationsInsecureServerURL,
++        variations::switches::kVariationsPR,
++        variations::switches::kAcceptEmptySeedSignatureForTesting,
++        variations::switches::kVariationsTestSeedJsonPath}) {
++    command_line->RemoveSwitch(seed_switch);
++  }
++}
++
++namespace {
++
++// ClearPath: the engine maker's name is not stored as one literal in
++// the binary (no Brave anywhere but the licence text).
++// The rename tables spell it with a marker letter: \x01 stands for 'a' and
++// \x02 for 'A', put back at run time. Used only for the strings these
++// functions search for, never for text shown to the user.
++std::u16string Unmask(std::u16string_view text) {
++  std::u16string out(text);
++  for (char16_t& c : out) {
++    if (c == u'\x01') {
++      c = u'a';
++    } else if (c == u'\x02') {
++      c = u'A';
++    }
++  }
++  return out;
+ }
+ 
++#include "brave/app/clearpath_brand_scripts.inc"
++
++// translators wrote the name in capitals ("BRAVE VPN"), mixed case
++// ("BRave") or lower case ("brave" + a native-script suffix) in a few
++// languages. Same rule as "Brave": the name becomes ClearPath. A match is
++// left alone when it is part of a host name, e-mail address or path
++// ("creators.brave.com", "bravealias.com"): there is no word-for-word rename
++// of those. The scheme "brave://" is the exception: it becomes "clearpath://".
++void ReplaceBraveCaseVariants(std::u16string* text) {
++  ReplaceBraveOtherScripts(text);
++  const std::u16string kSchemeLower = Unmask(u"br\x01ve://");
++  const std::u16string kNameLower = Unmask(u"br\x01ve");
++  const std::u16string kNameTitle = Unmask(u"Br\x01ve");
++  const std::u16string kNameUpper = Unmask(u"BR\x02VE");
++  const auto is_word_char = [](char16_t c) {
++    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
++           (c >= u'0' && c <= u'9');
++  };
++  // the internal-page scheme. The ClearPath address bar uses
++  // "clearpath://", so a visible "brave://" (any case: "Brave://" in one
++  // translation) becomes "clearpath://" and is then not touched by the name
++  // rule below. Only the literal scheme at the start of a word: "bravery://",
++  // "xbrave://" and "https://brave.com" stay as they are.
++  {
++    const std::u16string low = base::ToLowerASCII(*text);
++    std::u16string done;
++    size_t at = 0;
++    size_t hit = 0;
++    while ((hit = low.find(kSchemeLower, hit)) != std::u16string::npos) {
++      if (hit > 0 && (is_word_char((*text)[hit - 1]) ||
++                      (*text)[hit - 1] == u'.' || (*text)[hit - 1] == u'/' ||
++                      (*text)[hit - 1] == u'@' || (*text)[hit - 1] == u'_')) {
++        hit += 8;
++        continue;
++      }
++      done.append(*text, at, hit - at);
++      done.append(u"clearpath://");
++      at = hit + 8;
++      hit = at;
++    }
++    if (at != 0) {
++      done.append(*text, at, std::u16string::npos);
++      *text = std::move(done);
++    }
++  }
++  const std::u16string lower = base::ToLowerASCII(*text);
++  std::u16string out;
++  size_t from = 0;
++  size_t pos = 0;
++  while ((pos = lower.find(kNameLower, pos)) != std::u16string::npos) {
++    const size_t end = pos + 5;
++    const char16_t before = pos > 0 ? (*text)[pos - 1] : u' ';
++    const char16_t after = end < text->size() ? (*text)[end] : u' ';
++    const bool in_url_or_word =
++        is_word_char(before) || is_word_char(after) || before == u'.' ||
++        before == u'/' || before == u'@' || before == u':' || before == u'_' ||
++        after == u'.' || after == u'/' || after == u':' || after == u'_';
++    if (!in_url_or_word && text->compare(pos, 5, kNameTitle) != 0) {
++      const bool all_caps = text->compare(pos, 5, kNameUpper) == 0;
++      out.append(*text, from, pos - from);
++      out.append(all_caps ? u"CLEARPATH" : u"ClearPath");
++      from = end;
++    }
++    pos = end;
++  }
++  if (from == 0) {
++    return;
++  }
++  out.append(*text, from, std::u16string::npos);
++  *text = std::move(out);
++}
++
++}  // namespace
++
++namespace {
++
++// Web3 browser: the product name and the window title say which of the two
++// local builds this is. Applied wherever a process has its strings loaded.
++void ApplyWeb3FlavorName() {
++#if BUILDFLAG(IS_ANDROID)
++#include "brave/browser/web3/android/clearpath_branding.inc"
++#else
++  if (!ui::ResourceBundle::HasSharedInstance()) {
++    return;
++  }
++  ui::ResourceBundle& bundle = ui::ResourceBundle::GetSharedInstance();
++  // Every branded string of the engine (Chromium
++  // writes "Chrome" there, Brave's build "Brave") that names the browser
++  // itself says ClearPath — the bubbles, dialogs, menus, error pages and
++  // notices nobody can list by hand. The word is replaced in the loaded text
++  // (placeholders, plural forms and every language stay). Texts where "Brave"
++  // means Brave the company, its authors, servers or services, or a Google
++  // account / sync / sign-in feature are not in the list (they stay true);
++  // the list and what it leaves out: web3_brand_rename_ids.inc. Done
++  // first: the hand-written texts below replace some of these again.
++  static constexpr int kBrandedIds[] = {
++#include "brave/app/web3_brand_rename_ids.inc"
++  };
++  for (const int id : kBrandedIds) {
++    std::u16string text = bundle.GetLocalizedString(id);
++    // the internal-page scheme first (clearpath://, not the name).
++    base::ReplaceSubstringsAfterOffset(&text, 0, u"Brave://", u"clearpath://");
++    base::ReplaceSubstringsAfterOffset(&text, 0, u"brave://", u"clearpath://");
++    base::ReplaceSubstringsAfterOffset(&text, 0, u"Brave", u"ClearPath");
++    bundle.OverrideLocaleStringResource(id, text);
++  }
++  const std::u16string name = base::UTF8ToUTF16(web3_flavor::ProductName());
++  bundle.OverrideLocaleStringResource(IDS_PRODUCT_NAME, name);
++  bundle.OverrideLocaleStringResource(IDS_SHORT_PRODUCT_NAME, name);
++  bundle.OverrideLocaleStringResource(IDS_BROWSER_WINDOW_TITLE_FORMAT,
++                                      base::StrCat({u"$1 - ", name}));
++  // The Task Manager window.
++  bundle.OverrideLocaleStringResource(IDS_TASK_MANAGER_TITLE,
++                                      base::StrCat({u"Task Manager - ", name}));
++  // ClearPath identity: the user-visible
++  // strings that speak of the browser itself say ClearPath. Strings that name
++  // Brave's own servers, services, authors or the engine stay as they are,
++  // because they are true.
++  static constexpr struct {
++    int id;
++    const char16_t* text;
++  } kClearPathStrings[] = {
++      // The page shown when Protection stops a whole site speaks
++      // as ClearPath's Protection. Placeholders: none in the originals.
++      {IDS_DOMAIN_BLOCK_TITLE, u"Site stopped by Protection"},
++      {IDS_DOMAIN_BLOCK_HEADING,
++       u"This site is listed as a tracker or ad site"},
++      {IDS_DOMAIN_BLOCK_PRIMARY_PARAGRAPH,
++       u"ClearPath's Protection stopped this site from loading:"},
++      {IDS_DOMAIN_BLOCK_EXPLANATION,
++       u"Its address is on the tracker and ad lists Protection uses, so "
++       u"ClearPath stopped it before any connection was made. Go back, or "
++       u"open it anyway if you trust it."},
++      // Engine 160: the default-browser row's text is split in two ids (with and
++      // without "pin to the taskbar"); the button stays "Make default".
++      {IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_USER_VALUE,
++       u"Make ClearPath the default browser"},
++      {IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN_USER_VALUE,
++       u"Make ClearPath the default browser and pin to the taskbar"},
++      {IDS_SETTING_NAME_YOUR_PROFILE, u"Name your ClearPath profile"},
++      {IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND,
++       u"Let ClearPath run in the background"},
++      {IDS_SETTINGS_SYSTEM_BACKGROUND_APPS_LABEL,
++       u"Continue running background apps when ClearPath is closed"},
++      {IDS_SETTINGS_RESTART_NOTICE,
++       u"Your changes will take effect the next time you relaunch ClearPath."},
++      {IDS_FLAGS_UI_RELAUNCH_NOTICE,
++       u"Your changes will take effect the next time you relaunch ClearPath."},
++      {IDS_SETTINGS_HISTORY_RETENTION_SUB_LABEL,
++       u"How long ClearPath stores your browsing history locally"},
++      {IDS_HISTORY_HISTORY_MENU_ITEM, u"ClearPath history"},
++      {IDS_LINUX_OBSOLETE,
++       u"ClearPath may not function correctly because it is no longer "
++       u"supported on this Linux distribution"},
++      {IDS_SETTINGS_SAFETY_HUB_ENTRY_POINT_NOTHING_TO_DO,
++       u"ClearPath regularly checks to make sure your browser has the safest "
++       u"settings. We'll let you know if anything needs your review."},
++      {IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_AND_NOTIFICATIONS_SETTING_SUBLABEL,
++       u"To protect your data, let ClearPath remove permissions from sites you "
++       u"haven't visited recently."},
++      {IDS_SETTINGS_SECURITY_JAVASCRIPT_OPTIMIZATION_LINK_ROW_ENABLED,
++       u"Speeds up sites with the V8 engine but makes ClearPath slightly less "
++       u"resistant to attacks. This setting is on."},
++      {IDS_SETTINGS_PEOPLE, u"You and ClearPath"},
++      {IDS_SHORT_PRODUCT_LOGO_ALT_TEXT, u"Logo"},
++      // Shields -> Protection: the toolbar button and its panel.
++      {IDS_BRAVE_SHIELDS, u"ClearPath Protection"},
++      {IDS_BRAVE_SHIELDS_ICON_TOOLTIP,
++       u"Protection for this site\n$1 trackers, ads and more blocked"},
++      // The extension install window, the
++      // profile pictures' names, and two Settings texts about Brave's own
++      // services (Brave stays named where its service is meant).
++      {IDS_UNVETTED_EXTENSION_INSTALL_PROMPT_TITLE,
++       u"ClearPath does not review what extensions do. Add \"$1\" only if "
++       u"you trust its publisher."},
++      {IDS_BRAVE_AVATAR_LABEL_56, u"Avatar Edgy"},
++      {IDS_BRAVE_AVATAR_LABEL_63, u"Avatar Paladin"},
++      {IDS_BRAVE_AVATAR_LABEL_70, u"Avatar Gleam"},
++      {IDS_BRAVE_AVATAR_LABEL_77, u"Avatar Oval"},
++      {IDS_BRAVE_AVATAR_LABEL_84, u"Avatar Bonbon"},
++      // Brave's broken-site report sends to Brave; the menu item opens
++      // ClearPath's local "Report a problem" (webcompat_reporter_dialog.cc).
++      {IDS_SHOW_BRAVE_WEBCOMPAT_REPORTER,
++       u"Report a problem (stays on this computer)"},
++      // Protection wording inside Settings.
++      {IDS_SETTINGS_AD_BLOCK_ONLY_MODE_DESC,
++       u"Adblock-Only mode keeps only the core ad-blocking rules of ClearPath "
++       u"Protection. Warning: it turns off all privacy protections. For a "
++       u"website that breaks because of privacy protections, you can turn "
++       u"Protection off for that site instead. This is an experimental mode. "
++       u"<a target=\"_blank\" href=\"$1\">Learn more</a>"},
++      {IDS_SETTINGS_AD_BLOCK_ONLY_MODE_ALERT_DESC,
++       u"Adblock-Only mode keeps only the core ad-blocking rules of ClearPath "
++       u"Protection and turns off privacy protections. To have full "
++       u"Protection again, turn this mode off."},
++      {IDS_SETTINGS_COOKIE_CONTROLLED_BY_SHIELDS_HEADER_TEXT,
++       u"Some cookie settings are controlled by ClearPath Protection. You can "
++       u"see them <a href=\"/content/braveShields\">here</a>."},
++      {IDS_SETTINGS_COOKIE_CONTROLLED_BY_SHIELDS_TOOLTIP_TEXT,
++       u"This setting is controlled by ClearPath Protection."},
++      {IDS_BRAVE_CONTROLLED_SETTING_POLICY,
++       u"This setting is managed by your administrator or by another policy."},
++      // Brave
++      // stays named where its service or server is meant (Translate, P3A,
++      // crash reports, the authors); the browser itself says ClearPath; and
++      // what does not work in this build says so.
++      {IDS_PAGE_INFO_INTERNAL_PAGE, u"You're viewing a secure ClearPath page"},
++      {IDS_SETTINGS_GET_HELP_USING_CHROME, u"ClearPath Help"},
++      {IDS_RESET_PROFILE_SETTINGS_EXPLANATION_IN_BULLET_POINTS,
++       u"This resets the browser's own settings:<br><br>"
++       u"• Start-up page, new tab page, search engine and pinned tabs<br>"
++       u"• Switches OFF every extension, your wallets too (nothing is "
++       u"removed: switch them on again in Manage extensions)<br>"
++       u"• Deletes cookies, site data and per-site settings, including the "
++       u"sites where you switched Protection off<br><br>"
++       u"Bookmarks, history, saved passwords and ClearPath's own settings "
++       u"(index and data publishers, endpoints, Web2 frame choices) stay. "
++       u"Nothing is sent anywhere."},
++      {IDS_TRIGGERED_RESET_PROFILE_SETTINGS_EXPLANATION,
++       u"$1 wants to restore your browser settings to their original "
++       u"defaults. This will reset your new tab page and search engine, "
++       u"switch off your extensions (your wallets too), and unpin all tabs. "
++       u"It will also clear cookies, site data and per-site settings. "
++       u"ClearPath's own settings stay."},
++      // The box is hidden and unticked (Chromium patch reset_profile_dialog).
++      {IDS_SETTINGS_RESET_PROFILE_FEEDBACK,
++       u"Sending the current settings is switched off in ClearPath."},
++      {IDS_SETTINGS_CERTIFICATE_MANAGER_V2_CRS_CERTIFICATES,
++       u"Trusted root certificates"},
++      {IDS_SETTINGS_CERTIFICATE_MANAGER_V2_CRS_CERTIFICATES_DESCRIPTION,
++       u"The certificate authorities this browser trusts by default: the "
++       u"Chrome Root Store, as built into the browser engine ClearPath is "
++       u"based on. In this build it is not updated between versions."},
++      {IDS_SETTINGS_CERTIFICATE_MANAGER_V2_CRS_LEARN_MORE_LINK_ARIA_LABEL,
++       u"About trusted root certificates in ClearPath, in a new tab."},
++      {IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_DESCRIPTION,
++       u"Speeds up sites with the V8 JavaScript engine's optimiser but makes "
++       u"ClearPath slightly less resistant to attacks"},
++      {IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_ALLOWED_SUB_LABEL,
++       u"ClearPath runs faster and features that use JavaScript should work "
++       u"as designed"},
++      {IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED_SUB_LABEL,
++       u"Reduces performance but makes ClearPath more resistant to attacks"},
++      {IDS_SETTINGS_TRANSLATE_PAGE_TITLE,
++       u"Translation (Brave's translation service)"},
++      {IDS_SETTINGS_LANGUAGES_OFFER_TO_ENABLE_TRANSLATE,
++       u"Offer to translate pages"},
++      {IDS_SETTINGS_LANGUAGES_OFFER_TO_ENABLE_TRANSLATE_SUBLABEL,
++       u"Uses Brave's translation service: a page's text is sent to it only "
++       u"when you choose to translate the page. It can also translate the "
++       u"languages you add below by itself."},
++      {IDS_SETTINGS_LANGUAGES_OFFER_TO_ENABLE_TRANSLATE_SUBLABEL_WITH_PDF,
++       u"Uses Brave's translation service: a page's or PDF's text is sent to "
++       u"it only when you choose to translate it. It can also translate the "
++       u"languages you add below by itself."},
++      {IDS_SETTINGS_SITE_DATA_PAGE_DELETE_ON_EXIT_EXCEPTIONS_SUB_HEADING,
++       u"Always delete site data from your device when you close ClearPath"},
++      {IDS_SETTINGS_SITE_DATA_PAGE_CLEAR_ON_EXIT_WITH_EXCEPTION_RADIO_SUBLABEL,
++       u"Sites will probably work as expected. You'll be signed out of most "
++       u"sites when you close all ClearPath windows."},
++      {IDS_SETTINGS_SITE_SETTINGS_PDFS_BLOCKED, u"Open PDFs in ClearPath"},
++      {IDS_MANAGEMENT_NOT_MANAGED_NOTICE,
++       u"This browser is not managed by a company or other organization. "
++       u"Activity on this device may be managed outside of ClearPath. "
++       u"<a target=\"_blank\" href=\"$1\" aria-label=\"$2\">Learn more</a>"},
++      {IDS_IDC_UPGRADE_DIALOG, u"Update ClearPath"},
++      {IDS_CHROME_FINDS_NOTIFICATIONS_HELPFUL_BUTTON_TEXT, u"Open in ClearPath"},
++      {IDS_OPEN_IN_CHROME, u"Open in ClearPath"},
++      {IDS_SETTINGS_UPGRADE_UP_TO_DATE,
++       u"No automatic updates: ClearPath changes only when you install a new "
++       u"version"},
++      {IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_HEADER_UPDATED,
++       u"No automatic updates: ClearPath changes only when you install a new "
++       u"version"},
++      {IDS_SETTINGS_SAFETY_HUB_EMPTY_STATE_MODULE_SUBHEADER,
++       u"Nothing needs your review now"},
++      {IDS_SETTINGS_SAFETY_HUB_USER_EDU_MODULE_HEADER,
++       u"How the browser keeps you safe"},
++      {IDS_SETTINGS_SAFETY_HUB_USER_EDU_DATA_HEADER, u"Safety tools"},
++      {IDS_SETTINGS_SAFETY_HUB_USER_EDU_DATA_SUBHEADER,
++       u"With <a href=\"$1\" target=\"_blank\">the browser's safety tools</a>, "
++       u"you can browse safely and stay in control"},
++      {IDS_SETTINGS_SAFETY_HUB_USER_EDU_INCOGNITO_HEADER, u"Private windows"},
++      {IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_SUBHEADER,
++       u"ClearPath has no <a href=\"$1\" target=\"_blank\">Safe "
++       u"Browsing</a>. Its own Protection lists block known threats on Web3 "
++       u"sites"},
++      {IDS_SETTINGS_ACCESSIBILITY_WEB_STORE,
++       u"How to add accessibility tools in ClearPath (no Web Store)"},
++      {IDS_BRAVE_SETTINGS_GET_MORE_EXTENSIONS_LABEL,
++       u"Install a wallet or extension"},
++      {IDS_BRAVE_SETTINGS_GET_MORE_EXTENSIONS_SUBLABEL,
++       u"On ClearPath's Wallets and extensions page, from the publisher's "
++       u"signed file (no Web Store)"},
++      {IDS_SETTINGS_IMPORT_ITEMS_LABEL,
++       u"Choose what to copy. ClearPath reads that browser's own files on "
++       u"this computer; nothing is sent:"},
++      {IDS_SETTINGS_BRAVE_SHIELDS_TITLE, u"Protection (ads and trackers)"},
++  };
++  for (const auto& entry : kClearPathStrings) {
++    bundle.OverrideLocaleStringResource(entry.id, entry.text);
++  }
++  // Strings where "Brave" names
++  // the browser itself and nothing else changes. The word is replaced in the
++  // loaded text, so placeholders and plural forms stay exactly as they are,
++  // in every language. Profiles (the picker can still show for someone who
++  // already has several), the profile menu, the extensions page, the update
++  // notice and the HID / USB tray text a hardware wallet brings up.
++  static constexpr int kRenameIds[] = {
++      IDS_PROFILE_PICKER_MAIN_VIEW_TITLE,
++      IDS_PROFILE_PICKER_MAIN_VIEW_TITLE_V2,
++      IDS_PROFILE_PICKER_IPH_FOR_PROFILES_TEXT,
++      IDS_PROFILE_PICKER_PROFILE_CREATION_FLOW_PROFILE_TYPE_CHOICE_TITLE,
++      IDS_PROFILE_CUSTOMIZATION_TEXT,
++      IDS_PROFILE_CUSTOMIZATION_TITLE_V2,
++      IDS_PROFILE_MENU_PROFILES_LIST_TITLE,
++      IDS_PROFILE_MENU_MANAGE_PROFILES,
++      IDS_PROFILE_MENU_ADD_PROFILE,
++      IDS_OTHER_CHROME_PROFILES_TITLE,
++      IDS_MANAGE_CHROME_PROFILES,
++      IDS_PROFILE_SWITCH_PROMO,
++      IDS_PROFILE_SWITCH_PROMO_SCREENREADER,
++      IDS_EXTENSIONS_INCOGNITO_WARNING,
++      IDS_EXTENSIONS_SHORTCUT_SCOPE_IN_CHROME,
++      IDS_EXTENSIONS_ITEM_SHOW_ACCESS_REQUESTS_IN_TOOLBAR,
++      IDS_EXTENSIONS_SAFETY_CHECK_PRIMARY_LABEL,
++      IDS_EXTENSIONS_SC_DESCRIPTION,
++      IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_DISABLED_SUBTITLE,
++      IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_DISABLED_SUBTITLE,
++      IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_REMOVE_BUTTON_ACC_LABEL,
++      IDS_PENDING_CHANGE_WARNING,
++      IDS_RELAUNCH_TO_UPDATE,
++      IDS_UPGRADE_BUBBLE_MENU_ITEM,
++      IDS_WEBHID_SYSTEM_TRAY_ICON_TITLE,
++      IDS_WEBUSB_SYSTEM_TRAY_ICON_TITLE,
++  };
++  for (const int id : kRenameIds) {
++    std::u16string text = bundle.GetLocalizedString(id);
++    base::ReplaceSubstringsAfterOffset(&text, 0, u"Brave", u"ClearPath");
++    bundle.OverrideLocaleStringResource(id, text);
++  }
++  // Texts that need more than the name.
++  static constexpr struct {
++    int id;
++    const char16_t* text;
++  } kInheritedUiStrings[] = {
++      {IDS_PROFILE_PICKER_MAIN_VIEW_SUBTITLE,
++       u"Each profile keeps its own bookmarks, history, passwords, wallets "
++       u"and Web2 frame choices on this computer, apart from the others. No "
++       u"account is needed and nothing is synced."},
++      {IDS_EXTENSIONS_ALLOW_USER_SCRIPTS_WARNING,
++       u"The extension will be able to run code that nobody has reviewed. It "
++       u"may be unsafe and you should only enable this if you know what you "
++       u"are doing."},
++      {IDS_EXTENSIONS_APPS_TITLE, u"Apps"},
++      // The download bubble and download warnings
++      // (they named Brave and recommended the Web Store).
++      {IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_UNKNOWN_SOURCE,
++       u"Extensions, apps and themes from unknown sources can harm your "
++       u"device. ClearPath does not add them from a download or from the $1: "
++       u"install a wallet from its publisher's signed file on ClearPath's "
++       u"Wallets and extensions page."},
++      {IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_BLOCKED_LEARN_MORE_LINK,
++       u"Learn why ClearPath blocks some downloads"},
++      {IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_LOCAL_DECRYPTION,
++       u"This file may be dangerous$1ClearPath can check this download for "
++       u"you if you provide the password. ClearPath has no Safe Browsing, so "
++       u"nothing about the file is sent anywhere"},
++      {IDS_DOWNLOAD_STATUS_CRX_INSTALL_RUNNING, u"Adding to ClearPath..."},
++      {IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK,
++       u"Learn why ClearPath blocks some files"},
++      {IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK_ACCESSIBLE,
++       u"Learn why ClearPath blocks some files, opens in new tab"},
++  };
++  for (const auto& entry : kInheritedUiStrings) {
++    bundle.OverrideLocaleStringResource(entry.id, entry.text);
++  }
++  // The Protection panel (Brave's Shields
++  // panel) said "Shields up", "try Shields down" and "Brave's privacy
++  // protections". Shields is called Protection in ClearPath. The
++  // words are replaced in the loaded text, in this order, so placeholders
++  // (the markers around the bold part) stay as they are.
++  static constexpr int kProtectionIds[] = {
++      IDS_BRAVE_SHIELDS_STANDALONE,
++      IDS_BRAVE_SHIELDS_ENABLE,
++      IDS_BRAVE_SHIELDS_UP,
++      IDS_BRAVE_SHIELDS_DOWN,
++      IDS_BRAVE_SHIELDS_STATUS_UP,
++      IDS_BRAVE_SHIELDS_STATUS_DOWN,
++      IDS_BRAVE_SHIELDS_BROKEN,
++      IDS_BRAVE_SHIELDS_BROKEN_NOTE,
++      IDS_BRAVE_SHIELDS_PRIVACY_NOTE,
++      IDS_BRAVE_SHIELDS_SITE_NOT_WORKING,
++      IDS_BRAVE_SHIELDS_ARE_YOU_EXPERIENCING_ISSUES_WITH_THIS_SITE_DESC2,
++      IDS_BRAVE_SHIELDS_AD_BLOCK_ONLY_MODE_ENABLE_DESC,
++      IDS_BRAVE_SHIELDS_NOT_BLOCKED_NOTE,
++      IDS_BRAVE_SHIELDS_REPORT_SITE_DESC,
++      IDS_BRAVE_SHIELDS_DOWN_DESC,
++      IDS_BRAVE_SHIELDS_NOT_VALID_ADDRESS,
++      IDS_BRAVE_SHIELDS_ONBOARDING_LABEL_WITHOUT_COMPANIES,
++      IDS_BRAVE_SHIELDS_ONBOARDING_CLICK_TO_VIEW_LABEL,
++      IDS_BRAVE_SHIELDS_PAGE_INFO_IPH_TEXT,
++      IDS_BRAVE_SHIELDS_PAGE_INFO_IPH_SCREENREADER_TEXT,
++      IDS_BRAVE_SHIELDS_ALLOW_ELEMENT_BLOCKER_IN_PRIVATE_LABEL_SUBLABEL,
++  };
++  static constexpr std::pair<const char16_t*, const char16_t*>
++      kProtectionWords[] = {
++          {u"try Shields down", u"try turning Protection off"},
++          {u"Brave Shields", u"ClearPath Protection"},
++          {u"Shields are UP", u"Protection is ON"},
++          {u"Shields are DOWN", u"Protection is OFF"},
++          {u"Shields up", u"Protection on"},
++          {u"Shields down", u"Protection off"},
++          {u"Shields to DOWN", u"Protection to OFF"},
++          {u"Shields UP", u"Protection ON"},
++          {u"Shields", u"Protection"},
++          {u"up/$1", u"on/$1"},
++          {u"down/$1", u"off/$1"},
++          {u"Brave icon", u"Protection icon"},
++          {u"Brave", u"ClearPath"},
++      };
++  for (const int id : kProtectionIds) {
++    std::u16string text = bundle.GetLocalizedString(id);
++    for (const auto& [from, to] : kProtectionWords) {
++      base::ReplaceSubstringsAfterOffset(&text, 0, from, to);
++    }
++    bundle.OverrideLocaleStringResource(id, text);
++  }
++#endif  // BUILDFLAG(IS_ANDROID)
++}
++
++}  // namespace
++
+ std::optional<int> BraveMainDelegate::BasicStartupComplete() {
++#if BUILDFLAG(IS_ANDROID)
++  auto* clearpath_command_line = base::CommandLine::ForCurrentProcess();
++  if (!clearpath_command_line->HasSwitch(switches::kProcessType)) {
++    base::FilePath clearpath_default_dir;
++    chrome::GetDefaultUserDataDirectory(&clearpath_default_dir);
++    if (int code = web3::InitializeAndroidStartup(clearpath_command_line,
++            clearpath_default_dir, version_info::GetVersionNumber(),
++            base::android::apk_info::package_version_code())) return code;
++  }
++#endif
++#if BUILDFLAG(IS_LINUX)
++  // Web3 browser: the two-build rules (own identity, test-only switches only
++  // on test profiles, never another build's or a newer profile). Browser
++  // process only, before anything reads a switch or touches the profile.
++  base::CommandLine* web3_command_line = base::CommandLine::ForCurrentProcess();
++  if (!web3_command_line->HasSwitch(switches::kProcessType)) {
++    base::FilePath default_dir;
++    chrome::GetDefaultUserDataDirectory(&default_dir);
++    base::FilePath dir =
++        web3_command_line->GetSwitchValuePath(switches::kUserDataDir);
++    if (dir.empty()) {
++      std::optional<std::string> from_env =
++          base::Environment::Create()->GetVar("CHROME_USER_DATA_DIR");
++      dir = from_env && !from_env->empty() ? base::FilePath(*from_env)
++                                           : default_dir;
++    }
++    if (!dir.IsAbsolute()) {
++      dir = base::MakeAbsoluteFilePath(base::FilePath(".")).Append(dir);
++    }
++    if (int code = web3_flavor::EarlyStartup(
++            web3_command_line, dir, default_dir,
++            version_info::GetVersionNumber())) {
++      return code;
++    }
++    // ClearPath's own version, for About.
++    web3_flavor::LoadPackageInfo();
++  }
++#endif
+   BraveMainDelegate::AppendCommandLineOptions();
+   return ChromeMainDelegate::BasicStartupComplete();
+ }
+ 
+ void BraveMainDelegate::PreSandboxStartup() {
+   ChromeMainDelegate::PreSandboxStartup();
++  // Child processes load their strings in the call above.
++  ApplyWeb3FlavorName();
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+   // Setup NativeMessagingHosts to point to the default Chrome locations
+   // because that's where native apps will create them
+@@ -164,9 +698,13 @@ void BraveMainDelegate::PreSandboxStartup() {
+ #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
++  // ClearPath: administrator policy files (managed/ and recommended/) are read
++  // from /etc/clearpath/policies, never from the folder of another browser, so
++  // a policy set for another browser does not apply here.
+   base::PathService::OverrideAndCreateIfNeeded(
+       chrome::DIR_POLICY_FILES,
+-      base::FilePath(FILE_PATH_LITERAL("/etc/brave/policies")), true, false);
++      base::FilePath(FILE_PATH_LITERAL("/etc/clearpath/policies")), true,
++      false);
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX)
+@@ -183,6 +721,8 @@ void BraveMainDelegate::PreSandboxStartup() {
+ std::optional<int> BraveMainDelegate::PostEarlyInitialization(
+     ChromeMainDelegate::InvokedIn invoked_in) {
+   auto result = ChromeMainDelegate::PostEarlyInitialization(invoked_in);
++  // The browser process loads its strings in the call above.
++  ApplyWeb3FlavorName();
+   if (result.has_value()) {
+     // An exit code is set. Stop initialization.
+     return result;
+@@ -221,7 +761,7 @@ std::optional<int> BraveMainDelegate::PostEarlyInitialization(
+             url::Origin::Create(sync_service_url))) {
+       command_line->RemoveSwitch(syncer::kSyncServiceURL);
+       LOG(WARNING) << "Provided sync service URL is invalid or insecure; "
+-                      "falling back to the default Brave-hosted Sync server.";
++                      "falling back to the default sync server.";
+     }
+   }
+ 
+diff --git a/app/brave_main_delegate_unittest.cc b/app/brave_main_delegate_unittest.cc
+index f9b1c62c2a8b10cbe79b7cc781d6718846fc7343..aacbc2bcdbfe6e16639aa1ee7e7d2159233d9ca1 100644
+--- a/app/brave_main_delegate_unittest.cc
++++ b/app/brave_main_delegate_unittest.cc
+@@ -9,7 +9,6 @@
+ 
+ #include "base/command_line.h"
+ #include "brave/components/brave_sync/buildflags.h"
+-#include "brave/components/variations/buildflags.h"
+ #include "components/embedder_support/switches.h"
+ #include "components/sync/base/command_line_switches.h"
+ #include "components/variations/variations_switches.h"
+@@ -27,16 +26,12 @@ TEST(BraveMainDelegateUnitTest, DefaultCommandLineOverrides) {
+       kBraveOriginTrialsPublicKey,
+       command_line.GetSwitchValueASCII(embedder_support::kOriginTrialPublicKey)
+           .c_str());
+-  ASSERT_STREQ(
+-      BUILDFLAG(BRAVE_VARIATIONS_SERVER_URL),
+-      command_line
+-          .GetSwitchValueASCII(variations::switches::kVariationsServerURL)
+-          .c_str());
+-  ASSERT_STREQ(BUILDFLAG(BRAVE_VARIATIONS_SERVER_URL),
+-               command_line
+-                   .GetSwitchValueASCII(
+-                       variations::switches::kVariationsInsecureServerURL)
+-                   .c_str());
++  // ClearPath: no variations seed server is set (Chromium fetches a seed only
++  // when one is set). Brave's test expected its seed server here.
++  ASSERT_FALSE(
++      command_line.HasSwitch(variations::switches::kVariationsServerURL));
++  ASSERT_FALSE(command_line.HasSwitch(
++      variations::switches::kVariationsInsecureServerURL));
+ }
+ 
+ TEST(BraveMainDelegateUnitTest, OverrideSwitchFromCommandLine) {
+diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
+index 370ee784aa67e0362e78e7adc0e25f8ba6a5c7fd..ffc713aa799009a36c8e6a755acb0bb2432ceb71 100644
+--- a/app/brave_settings_strings.grdp
++++ b/app/brave_settings_strings.grdp
+@@ -88,9 +88,11 @@
+   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_OPEN_WEB_STORE" desc="Sub-label about choosing something from the Chrome Web Store.">
+     Open Web Store
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_GET_MORE_THEMES" desc="The label for opening theme web store">
+     Get more themes
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_BRAVE_DEFAULT_IMAGES_OPTION_LABEL" desc="The label for choosing default images over super referral">
+     Brave default images
+   </message>
+@@ -317,21 +319,26 @@
+   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_USE_AUTOCOMPLETE_COMMANDER" desc="The label for settings checkbox controlling whether or not commander suggestions show up in autocomplete">
+     Quick commands
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_APPEARANCE_SETTINGS_USE_AUTOCOMPLETE_LEO" desc="The label for settings checkbox en/disabling autcomplete provider with Leo assistant">
+     Leo AI Assistant
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_SHOW_BRAVE_NEWS_BUTTON_LABEL" desc="The label for the settings switch controlling whether the Brave News button is shown in the toolbar">
+     Show Brave News button
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_SHOW_LEO_BUTTON_LABEL" desc="The label for the settings switch controlling whether the Leo button is shown in the toolbar">
+     Show Leo AI button
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_ALWAYS_SHOW_FULL_URLS" desc="The label for a setting to show full URLs on omnibox">
+     Always show full URLs
+   </message>
+   <message name="IDS_SETTINGS_TABS_SEARCH_SHOW" desc="The button for searching tabs on the left of tab strip region.">
+     Show tab search button
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_SPEEDREADER_SETTING_LABEL" desc="The main label for the Speedreader settings section">
+     Speedreader
+   </message>
+@@ -344,6 +351,7 @@
+   <message name="IDS_SETTINGS_SPEEDREADER_ALLOWED_FOR_ALL_READABLE_SITES_LABEL" desc="The label for enabling Speedreader on all sites">
+     Automatically use Speedreader when possible
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_SPEEDREADER_ALLOWED_FOR_ALL_READABLE_SITES_SUB_LABEL" desc="The sub-label for enabling Speedreader on all sites">
+     Articles automatically load in reader mode, saving you time
+   </message>
+@@ -690,9 +698,11 @@
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_FEATURES_SECTION_TITLE" desc="The title for the 'features' section of Brave Origin in settings">
+     Features
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_LEO_AI_TOGGLE_TITLE" desc="The title for toggling the 'Leo AI' feature on/off for Brave Origin">
+     Leo AI
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_LOCAL_AI_TOGGLE_TITLE" desc="The title for toggling the 'On-Device AI' master switch (history embeddings and any future on-device AI features) on/off for Brave Origin">
+     On-Device AI
+   </message>
+@@ -702,12 +712,14 @@
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_TALK_TOGGLE_TITLE" desc="The title for toggling the 'News' feature on/off for Brave Origin">
+     Talk
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_WAYBACK_MACHINE_TOGGLE_TITLE" desc="The title for toggling the 'wayback machine' feature on/off for Brave Origin">
+     Wayback Machine
+   </message>
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_SPEED_READER_TOGGLE_TITLE" desc="The title for toggling the 'speedreader' feature on/off for Brave Origin">
+     Speedreader
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_PLAYLIST_TOGGLE_TITLE" desc="The title for toggling the 'playlist' feature on/off for Brave Origin">
+     Playlist
+   </message>
+@@ -723,9 +735,11 @@
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_STATS_REPORTING_TOGGLE_TITLE" desc="The title for toggling the 'statistics reporting' feature on/off for Brave Origin">
+     Statistics reporting
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_TOR_WINDOWS_TOGGLE_TITLE" desc="The title for toggling the 'tor windows' feature on/off for Brave Origin">
+     Tor windows
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_BRAVE_ORIGIN_VPN_TOGGLE_TITLE" desc="The title for toggling the 'vpn' feature on/off for Brave Origin">
+     VPN
+   </message>
+@@ -901,13 +915,6 @@
+   <message name="IDS_SETTINGS_HISTORY_RETENTION_FOREVER" desc="Dropdown option that keeps browsing history until the user deletes it">
+     Forever
+   </message>
+-  <!-- Diagnostic reports -->
+-  <message name="IDS_BRAVE_DIAGNOSTIC_REPORTS_PREF" desc="The label of the checkbox to enable/disable sending diagnostic reports (crashes, hangs).">
+-    Automatically send diagnostic reports
+-  </message>
+-  <message name="IDS_BRAVE_DIAGNOSTIC_REPORTS_PREF_DESC" desc="The description of the checkbox to enable/disable sending diagnostic reports (crashes, hangs).">
+-    Help improve Brave's product stability by automatically sending diagnostic reports when the Brave Browser crashes or freezes
+-  </message>
+   <!-- Request OTR -->
+   <if expr="enable_request_otr">
+     <message name="IDS_SETTINGS_REQUEST_OTR_LABEL" desc="Request OTR setting label">
+@@ -1127,6 +1134,7 @@
+   </message>
+ 
+   <!-- AI chat setting -->
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_SITE_SETTINGS_BRAVE_OPEN_AI_CHAT" desc="Label for opening Leo AI chat site settings.">
+     Leo AI chat
+   </message>
+@@ -1136,6 +1144,7 @@
+   <message name="IDS_SETTINGS_SITE_SETTINGS_BRAVE_OPEN_AI_CHAT_BLOCK" desc="Label for the disabled option of opening Leo AI chat site settings.">
+     Don't allow site to open Leo AI chat
+   </message>
++  </if>
+ 
+   <!-- Settings / Sync -->
+   <message name="IDS_SETTINGS_BRAVE_SYNC_TITLE" desc="The title for Brave Sync in settings">
+@@ -1341,9 +1350,11 @@
+   <message name="IDS_SETTINGS_BRAVE_PASSWORDS_CHECKBOX_LABEL" desc="Label for the checkbox which enables or disables syncing passwords between multiple browser instances.">
+     Passwords
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_AI_CHAT_CHECKBOX_LABEL" desc="Label for the checkbox which enables or disables syncing Leo AI Chat conversation history between multiple browser instances.">
+     Leo AI Conversations
+   </message>
++  </if>
+ 
+   <!-- Settings / Search engine -->
+   <message name="IDS_SETTINGS_BRAVE_SEARCH_ENGINES_SEARCH_SUGGEST_LABEL" desc="The label of the option to enable/disable sending omnibox input to the user's default search engine to get additional suggestions.">
+@@ -1405,9 +1416,11 @@
+   <message name="IDS_SETTINGS_ENABLE_ENS_OFFCHAIN_LOOKUP_DESC" desc="ENS offchain lookup method desc">
+     <ph name="BEGIN_LINK">&lt;a target="_blank" href="$1"&gt;</ph>Learn More<ph name="END_LINK">&lt;/a&gt;</ph> about ENS offchain lookup privacy considerations.
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_ENABLE_TOR_TITLE" desc="Text fragment for enabling tor component">
+     Private window with Tor
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_ENABLE_TOR_DESC" desc="Text fragment for enabling tor component">
+     Tor hides your IP address from the sites you visit.
+   </message>
+@@ -1740,12 +1753,14 @@
+   <message name="IDS_SETTINGS_BRAVE_MRU_CYCLING_LABEL" desc="The label to activate MRU cycling with Ctrl-tab">
+     Cycle through the most recently used tabs with Ctrl-Tab
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_SHOW_BRAVE_WAYBACK_MACHINE_PROMPT" desc="The label describing the 'wayback machine' toggle option">
+     Show Wayback Machine prompt on 404 pages
+   </message>
+   <message name="IDS_SETTINGS_BRAVE_WAYBACK_MACHINE_AUTO_CHECK" desc="The label for the toggle that allows automatically checking the 'wayback machine' for an archived version of a missing page">
+     Automatically load saved versions from Wayback Machine on 404 pages
+   </message>
++  </if>
+ 
+   <!-- Settings / System -->
+   <message name="IDS_SETTINGS_WINDOW_CLOSING_CONFIRM_OPTION_LABEL" desc="The text for settings option">
+@@ -1759,6 +1774,7 @@
+   </message>
+ 
+   <!-- Settings / Leo Assistant -->
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT" desc="Title for an item in the 'Leo Assistant' section of Brave Settings">
+     Leo
+   </message>
+@@ -1798,24 +1814,34 @@
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_HISTORY_PREFERENCE_CONFIRM" desc="The confirmation prompt about disabling the AI Chat history preference">
+     Disabling conversation storage will permanently erase all previously stored conversations. This action can't be undone.
+   </message>
++  </if>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_RESET_AND_CLEAR_DATA_LABEL" desc="The button label for resetting AI Chat data">
+     Clear Leo data
+   </message>
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_RESET_AND_CLEAR_DATA_CONFIRMATION_LABEL" desc="The confirmation window message for reset option">
+     Resetting Leo AI will require you to opt-in to use Brave Leo AI in the future and will also clear your chat history, customizations, and memories. Clearing your chat history will delete all your previous conversations with Brave Leo AI. This action can't be undone.
+   </message>
++  </if>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_AUTOCOMPLETE_LINK" desc="A label for a link to settings page to adjust autocomplete suggestion based on Leo">
+     Adjust autocomplete suggestions
+   </message>
++  </if>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_AI_CHAT_CLEAR_HISTORY_DATA_LABEL" desc="Label for checkbox to select AI assistant conversations for deletion when deleting browser data">
+     Leo AI
+   </message>
++  </if>
+   <message name="IDS_SETTINGS_AI_CHAT_CLEAR_HISTORY_DATA_SUBLABEL" desc="Label description for checkbox to select AI assistant conversations for deletion when deleting browser data">
+     Chat history
+   </message>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_ABOUT_LEO_LABEL" desc="Label for the about Leo assistant section">
+     About Leo AI
+   </message>
++  </if>
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_ABOUT_LEO_DESC_1" desc="Description for the about Leo assistant section">
+     Brave Leo provides privacy-first AI chat and other AI-powered interfaces in the browser. Leo never learns from your data or uses it for model training. All requests are proxied through an anonymizing server.
+   </message>
+@@ -1942,7 +1968,9 @@
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_TOKENS_COUNT" desc="A label for the (estimated) number of tokens in the system prompt">
+     ≈<ph name="TOKENS_COUNT">$1<ex>175</ex></ph> tokens
+   </message>
++  </if>
+    <!-- Leo Customization -->
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_CUSTOMIZATION_PAGE_TITLE" desc="The title for Leo Assistant customization page">
+     Customize Leo
+   </message>
+@@ -1991,8 +2019,10 @@
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_INPUT_LENGTH_ERROR" desc="General error message shown when any input exceeds the maximum length">
+     Input is too long
+   </message>
++  </if>
+ 
+   <!-- Leo Assistant Memory Section -->
++  <if expr="not is_android">
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_YOUR_MEMORIES_TITLE" desc="The title for Leo Assistant memory section">
+     Memories
+   </message>
+@@ -2041,6 +2071,7 @@
+   <message name="IDS_SETTINGS_LEO_ASSISTANT_OLLAMA_SYNC_LABEL" desc="The label for the Ollama sync toggle button">
+     Sync your Ollama local models
+   </message>
++  </if>
+ 
+   <!-- Settings / Playlist -->
+   <message name="IDS_SETTINGS_PLAYLIST_ENABLE_PLAYLIST_LABEL" desc="The text for setting to en/disable Playlist feature">
+diff --git a/app/brave_strings.grd b/app/brave_strings.grd
+index b2dd2e2728e1b463aa6a0d48c5cc89d4a2bc9ecd..2d2a85a84e8ad817faed527e7d8e8cce8c2017e7 100644
+--- a/app/brave_strings.grd
++++ b/app/brave_strings.grd
+@@ -293,10 +293,10 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+         </then>
+         <else>
+           <message name="IDS_PRODUCT_NAME" desc="The Brave application name" translateable="false">
+-            Brave
++            ClearPath
+           </message>
+           <message name="IDS_SHORT_PRODUCT_NAME" desc="The Brave application short name." translateable="false">
+-            Brave
++            ClearPath
+           </message>
+         </else>
+       </if>
+@@ -453,7 +453,7 @@ New bookmarks can’t be saved in your account until you delete some. If you sig
+           </then>
+           <else>
+             <message name="IDS_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in tabs and popup windows">
+-              <ph name="PAGE_TITLE">$1<ex>Brave</ex></ph> - Brave
++              <ph name="PAGE_TITLE">$1<ex>Brave</ex></ph> - ClearPath
+             </message>
+           </else>
+         </if>
+@@ -1099,7 +1099,7 @@ Brave is unable to recover your settings.
+           </then>
+           <else>
+             <message name="IDS_ABOUT" desc="In Title Case: The text label of the About Brave menu item">
+-              About &amp;Brave
++              About &amp;ClearPath
+             </message>
+           </else>
+         </if>
+@@ -1116,7 +1116,7 @@ Brave is unable to recover your settings.
+           </then>
+           <else>
+             <message name="IDS_ABOUT" desc="The text label of the About Brave menu item">
+-              About &amp;Brave
++              About &amp;ClearPath
+             </message>
+           </else>
+         </if>
+@@ -1126,7 +1126,7 @@ Brave is unable to recover your settings.
+       </if>
+       <if expr="is_chromeos">
+         <message name="IDS_ABOUT" desc="The text label of the About Brave menu item">
+-          About &amp;Brave
++          About &amp;ClearPath
+         </message>
+         <message name="IDS_RELAUNCH_TO_UPDATE" desc="The text label of the relaunch to update ChromeOS menu item">
+           Relaunch to update &amp;ChromeOS
+diff --git a/app/clearpath_brand_scripts.inc b/app/clearpath_brand_scripts.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..17d7b558f0b6ad731afa0b10facb88f0b83d461e
+--- /dev/null
++++ b/app/clearpath_brand_scripts.inc
+@@ -0,0 +1,109 @@
++// ClearPath: the engine maker's name written in other scripts (sound spellings found in the translations, never a native word for
++// "brave" the adjective). Each becomes ClearPath; the vowel signs / virama hanging on the last letter go with it.
++// Spellings and their signs: keep in step with _CLEARPATH_SCRIPTS in chromium_src/build/android/gyp/prepare_resources.py.
++bool ReplaceBraveOtherScripts(std::u16string* text) {
++  static constexpr struct {
++    const char16_t* name;
++    char16_t first_sign, last_sign;
++    const char16_t* to;  // null: ClearPath
++  } kSpellings[] = {
++      {u"Breve appen", 0, 0, u"ClearPath-appen"},  // Breve appen
++      {u"Brace Sync", 0, 0, u"ClearPath Sync"},  // Brace Sync
++      {u"\u05ea\u05d2\u05de\u05d5\u05dc\u05d9\u05dd \u05d0\u05de\u05d9\u05e6\u05d9\u05dd", 0, 0, u"\u05ea\u05d2\u05de\u05d5\u05dc\u05d9 ClearPath"},  // תגמולים אמיצים
++      {u"Pogumna denarnica", 0, 0, u"Denarnica"},  // Pogumna denarnica
++      {u"Avataren Godismodig", 0, 0, u"Avataren Godis-ClearPath"},  // Avataren Godismodig
++      {u"Avataren Modig riddare", 0, 0, u"Avataren ClearPath-riddare"},  // Avataren Modig riddare
++      {u"Avataren Modigt skimmer", 0, 0, u"Avataren ClearPath-skimmer"},  // Avataren Modigt skimmer
++      {u"Avataren Ovalt modig", 0, 0, u"Avataren Ovalt ClearPath"},  // Avataren Ovalt modig
++      {u"Avataren Vasst modig", 0, 0, u"Avataren Vasst ClearPath"},  // Avataren Vasst modig
++      {u"\u0627\u0644\u0628\u0644\u0627\u062f\u0646 \u0627\u0644\u0634\u062c\u0627\u0639", 0, 0, u"\u0627\u0644\u0628\u0644\u0627\u062f\u0646 ClearPath"},  // البلادن الشجاع
++      {u"\u0628\u0648\u0646\u0628\u0648\u0646 \u0634\u062c\u0627\u0639", 0, 0, u"\u0628\u0648\u0646\u0628\u0648\u0646 ClearPath"},  // بونبون شجاع
++      {u"\u0644\u0644\u0634\u062c\u0627\u0639 \u0627\u0644\u0628\u064a\u0636\u0627\u0648\u064a", 0, 0, u"ClearPath \u0627\u0644\u0628\u064a\u0636\u0627\u0648\u064a"},  // للشجاع البيضاوي
++      {u"\u0644\u0644\u0634\u062c\u0627\u0639 \u0627\u0644\u0647\u0627\u0626\u062c", 0, 0, u"ClearPath \u0627\u0644\u0647\u0627\u0626\u062c"},  // للشجاع الهائج
++      {u"\u0628\u0631\u064a\u0642 \u0627\u0644\u0634\u062c\u0639\u0627\u0646", 0, 0, u"\u0628\u0631\u064a\u0642 ClearPath"},  // بريق الشجعان
++      // Words that are only wrong in one phrase: the whole phrase, never the
++      // word alone. Listed first, so a shorter spelling does not match inside.
++      {u"\u05d7\u05d3\u05e9\u05d5\u05ea \u05d0\u05de\u05d9\u05e6\u05d5\u05ea", 0, 0, u"\u05d7\u05d3\u05e9\u05d5\u05ea ClearPath"},  // חדשות אמיצות
++      {u"modig avgift", 0, 0, u"ClearPath-avgift"},  // modig avgift
++      {u"Annunci Breve", 0, 0, u"Annunci ClearPath"},  // Annunci Breve
++      {u"\u0c2c\u0c4d\u0c32\u0c47\u0c17\u0c4d \u0c35\u0c3e\u0c32\u0c46\u0c1f\u0c4d", 0, 0, u"ClearPath \u0c35\u0c3e\u0c32\u0c46\u0c1f\u0c4d"},  // బ్లేగ్ వాలెట్
++      {u"en fane i Brace", 0, 0, u"en fane i ClearPath"},  // en fane i Brace
++      {u"Brages integritetsskydd", 0, 0, u"ClearPaths integritetsskydd"},  // Brages integritetsskydd
++      {u"\u10d1\u10e0\u10d4\u10d5\u10d8\u10e1 \u10d2\u10d0\u10e3\u10db\u10ef\u10dd\u10d1\u10d4\u10e1\u10d4\u10d1", 0, 0, u"ClearPath-\u10d8\u10e1 \u10d2\u10d0\u10e3\u10db\u10ef\u10dd\u10d1\u10d4\u10e1\u10d4\u10d1"},  // ბრევის გაუმჯობესებ
++      {u"\u1265\u122c\u126d", 0, 0},  // ብሬቭ
++      {u"\u1265\u122c\u1265", 0, 0},  // ብሬብ
++      {u"\u09ac\u09cd\u09b0\u09c7\u09ad", 0x09bc, 0x09cd},  // ব্রেভ
++      {u"\u092c\u094d\u0930\u0947\u0935\u094d\u0939", 0x093a, 0x094f},  // ब्रेव्ह
++      {u"\u092c\u094d\u0930\u0947\u0935", 0x093a, 0x094f},  // ब्रेव
++      {u"\u092c\u094d\u0930\u0947\u092d", 0x093a, 0x094f},  // ब्रेभ
++      {u"\u0a2c\u0a4d\u0a30\u0a47\u0a35", 0x0a3c, 0x0a4d},  // ਬ੍ਰੇਵ
++      {u"\u0aac\u0acd\u0ab0\u0ac7\u0ab5", 0x0abc, 0x0acd},  // બ્રેવ
++      {u"\u0baa\u0bbf\u0bb0\u0bc7\u0bb5", 0x0bbe, 0x0bcd},  // பிரேவ
++      {u"\u0c2c\u0c4d\u0c30\u0c47\u0c35", 0x0c3e, 0x0c4d},  // బ్రేవ
++      {u"\u0cac\u0ccd\u0cb0\u0cc7\u0cb5", 0x0cbe, 0x0ccd},  // ಬ್ರೇವ
++      {u"\u0d2c\u0d4d\u0d30\u0d47\u0d35", 0x0d3e, 0x0d4d},  // ബ്രേവ
++      {u"\u0db6\u0dca\u200d\u0dbb\u0dda\u0dc0", 0x0dca, 0x0ddf},  // බ්‍රේව
++      {u"\u0e40\u0e1a\u0e23\u0e1f", 0, 0},  // เบรฟ
++      {u"\ube0c\ub808\uc774\ube0c", 0, 0},  // 브레이브
++      {u"\u30d6\u30ec\u30a4\u30d6", 0, 0},  // ブレイブ
++      {u"\u10d1\u10e0\u10d4\u10d8\u10d5", 0, 0},  // ბრეივ
++      {u"\u0628\u0631\u06cc\u0648", 0, 0},  // بریو
++      {u"\u05d1\u05e8\u05d9\u05d9\u05d1", 0, 0},  // ברייב
++      {u"Brejvujte", 0, 0},  // Brejvujte
++      {u"Brejvove", 0, 0},  // Brejvove
++      {u"Breivu", 0, 0},  // Breivu
++      {u"\u1265\u122b\u1265", 0, 0},  // ብራብ
++      {u"\u1265\u122b\u1268", 0, 0},  // ብራቨ
++      {u"\u1265\u122b\u126d", 0, 0},  // ብራቭ
++      {u"\u0d2d\u0d4d\u0d30\u0d47\u0d35", 0x0d3e, 0x0d4d},  // ഭ്രേവ
++      {u"\u0d2c\u0d4d\u0d30\u0d35\u0d4d\u0d1c\u0d02", 0, 0},  // ബ്രവ്ജം
++      {u"\u0d2c\u0d4d\u0d30\u0d35\u0d46", 0, 0},  // ബ്രവെ
++      {u"\u0c2c\u0c4d\u0c30\u0c3e\u0c35", 0x0c3e, 0x0c4d},  // బ్రావ
++      {u"\u0628\u0631\u0650\u06cc\u0648", 0, 0},  // برِیو
++      {u"\u0411\u0440\u0430\u0432\u0435", 0, 0},  // Браве
++      {u"Brav Leo", 0, 0, u"ClearPath Leo"},  // Brav Leo
++      {u"Barave", 0, 0},  // Barave
++      {u"Bravo \u101b\u103e\u102c\u1016\u103d\u1031\u1019\u103e\u102f", 0, 0, u"ClearPath \u101b\u103e\u102c\u1016\u103d\u1031\u1019\u103e\u102f"},  // Bravo ရှာဖွေမှု
++      {u"\u03b3\u03b5\u03bd\u03bd\u03b1\u03af\u03bf \u03c4\u03ad\u03bb\u03bf\u03c2", 0, 0, u"\u03c4\u03ad\u03bb\u03bf\u03c2 ClearPath"},  // γενναίο τέλος
++      {u"\u0647\u0632\u06cc\u0646\u0647 \u0634\u062c\u0627\u0639\u0627\u0646\u0647", 0, 0, u"\u0647\u0632\u06cc\u0646\u0647 ClearPath"},  // هزینه شجاعانه
++      {u"\u06a9\u06cc\u0641 \u067e\u0648\u0644 \u0634\u062c\u0627\u0639", 0, 0, u"\u06a9\u06cc\u0641 \u067e\u0648\u0644 ClearPath"},  // کیف پول شجاع
++      {u"\u05d0\u05e8\u05e0\u05e7 \u05d0\u05de\u05d9\u05e5", 0, 0, u"\u05d0\u05e8\u05e0\u05e7 ClearPath"},  // ארנק אמיץ
++      {u"\u05d4\u05d7\u05e9\u05d1\u05d5\u05df \u05d4\u05d0\u05de\u05d9\u05e5", 0, 0, u"\u05d7\u05e9\u05d1\u05d5\u05df ClearPath"},  // החשבון האמיץ
++      {u"\u05de\u05e9\u05d5\u05d1 \u05d0\u05de\u05d9\u05e5", 0, 0, u"\u05de\u05e9\u05d5\u05d1 ClearPath"},  // משוב אמיץ
++      {u"\u05e4\u05e8\u05d8\u05d9 \u05d0\u05de\u05d9\u05e5", 0, 0, u"\u05e4\u05e8\u05d8\u05d9 ClearPath"},  // פרטי אמיץ
++      {u"\u09b8\u09be\u09b9\u09b8\u09c0\u09a4\u09c7", 0, 0, u"ClearPath-\u098f"},  // সাহসীতে
++  };
++  bool changed = false;
++  for (const auto& spelling : kSpellings) {
++    const std::u16string_view name(spelling.name);
++    size_t pos = 0;
++    while ((pos = text->find(name, pos)) != std::u16string::npos) {
++      size_t end = pos + name.size();
++      while (spelling.first_sign && end < text->size() &&
++             (((*text)[end] >= spelling.first_sign &&
++               (*text)[end] <= spelling.last_sign) ||
++              (*text)[end] == 0x200c || (*text)[end] == 0x200d)) {
++        ++end;
++      }
++      const std::u16string_view to(spelling.to ? spelling.to : u"ClearPath");
++      text->replace(pos, end - pos, to);
++      pos += to.size();
++      changed = true;
++    }
++  }
++  // A translation that wrote the name twice, in any spelling ("Brave Brave",
++  // "Brave" plus its sound spelling), now reads "ClearPath ClearPath": one.
++  constexpr std::u16string_view kTwice = u"ClearPath ClearPath";
++  size_t twice = 0;
++  while ((twice = text->find(kTwice, twice)) != std::u16string::npos) {
++    text->erase(twice, kTwice.size() / 2 + 1);
++    changed = true;
++  }
++  // The same with the second one in brackets ("Brave (\ube0c\ub808\uc774\ube0c)").
++  constexpr std::u16string_view kBracketed = u"ClearPath (ClearPath)";
++  while ((twice = text->find(kBracketed)) != std::u16string::npos) {
++    text->replace(twice, kBracketed.size(), u"ClearPath");
++    changed = true;
++  }
++  return changed;
++}
+diff --git a/app/extensions_strings.grdp b/app/extensions_strings.grdp
+index 0c68342ea33a092853709af32112e8fd06747a06..f3a2e4988a7a57d20e9e28abbbf4de711dac2a42 100644
+--- a/app/extensions_strings.grdp
++++ b/app/extensions_strings.grdp
+@@ -414,7 +414,7 @@
+     No recent activities
+   </message>
+   <message name="IDS_EXTENSIONS_NO_INSTALLED_ITEMS" desc="The message shown to the user on the Extensions settings page when there are no extensions or apps installed.">
+-    Find extensions and themes in the <ph name="BEGIN_LINK">&lt;a target="_blank" href="https://chrome.google.com/webstore/category/extensions"&gt;</ph>Web Store<ph name="END_LINK">&lt;/a&gt;<ex>&lt;/a&gt;</ex></ph>
++    No extensions installed. Wallets and other extensions are installed from their publisher. This browser does not use an extension store.
+   </message>
+   <message name="IDS_EXTENSIONS_NO_DESCRIPTION" desc="The message shown to the user when an extension does not have any description.">
+     No description provided
+@@ -558,7 +558,7 @@
+     My extensions
+   </message>
+   <message name="IDS_EXTENSIONS_SIDEBAR_DISCOVER_MORE" desc="The text displayed in the sidebar of the chrome://extensions page to open the Web Store to get more extensions.">
+-    Discover more extensions and themes on the <ph name="BEGIN_LINK">&lt;a target="_blank" href="$1"&gt;</ph>Web Store<ph name="END_LINK">&lt;/a&gt; <ex>&lt;/a&gt;</ex> </ph>
++    Extensions are installed from their publisher. This browser does not use an extension store.
+   </message>
+   <message name="IDS_EXTENSIONS_MODERN_WEB_GUIDANCE_PROMO" desc="The promotional text displayed in the sidebar of the chrome://extensions page when Developer Mode is enabled. It encourages developers to download the Brave Extensions and Web Store skill for their AI coding agents to get latest API updates and best practices.">
+     Using AI coding agents to build extensions? Install the <ph name="BEGIN_LINK">&lt;a target="_blank" href="$1"&gt;</ph><ph name="CHROME_EXTENSIONS">Brave Extensions<ex>Brave Extensions</ex></ph> and <ph name="WEB_STORE_SKILL">Web Store skill<ex>Web Store skill</ex></ph><ph name="END_LINK">&lt;/a&gt;</ph> to teach your coding agent the latest API updates and best practices.
+diff --git a/app/feature_defaults_unittest.cc b/app/feature_defaults_unittest.cc
+index 41db6f86c60b9dcf15696eaa8497781573c806c0..5081cf8a3ad0e6fb7c0b106322e1b6f40a85b046 100644
+--- a/app/feature_defaults_unittest.cc
++++ b/app/feature_defaults_unittest.cc
+@@ -230,6 +230,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+       &features::kServiceWorkerAutoPreload,
+       &features::kSkillsEnabled,
+       &features::kTabHoverCardImages,
++      &features::kTabStripDeclutter,
+       &features::kToolbarGlowUp,
+ #if !BUILDFLAG(IS_ANDROID)
+       &features::kTrustSafetySentimentSurvey,
+@@ -238,6 +239,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+       &features::kWebIdentityDigitalCredentials,
+       &features::kWebIdentityDigitalCredentialsCreation,
+       &features::kWebOTP,
++      &features::kWebuiRefresh2026,
+ #if BUILDFLAG(IS_ANDROID)
+       &feed::kAndroidOpenIncognitoAsWindow,
+       &feed::kFeedContainment,
+@@ -245,6 +247,11 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+ #endif
+       &heap_profiling::kHeapProfilerReporting,
+       &history::kOrganicRepeatableQueries,
++      &history::kBrowsingHistorySimilarVisitsGrouping,
++#if BUILDFLAG(IS_ANDROID)
++      &chrome::android::kAndroidTabUiRefactor,
++      &feature_engagement::kIPHOnStartupSettingsNewLabel,
++#endif
+       &history_clusters::features::kOnDeviceClusteringKeywordFiltering,
+       &history_clusters::internal::kHistoryClustersInternalsPage,
+       &history_clusters::internal::kJourneysImages,
+@@ -276,6 +283,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+       &omnibox::kAimEnabled,
+       &omnibox::kMlUrlScoring,
+ #if BUILDFLAG(IS_ANDROID)
++      &omnibox::kOmniboxAndroidIntranetRedirect,
+       &omnibox::kOmniboxMobileParityUpdateV2,
+ #endif
+       &omnibox::kPlatformAgnosticXGeo,
+@@ -391,6 +399,7 @@ TEST(FeatureDefaultsTest, DisabledBlinkRuntimeEnabledFeatures) {
+       &blink::features::kTranslationAPI,
+       &blink::features::kUserMediaElement,
+       &blink::features::kWebAppInstallation,
++      &blink::features::kWebMCP,
+   };
+ 
+   for (const auto* feature : disabled_features) {
+@@ -403,7 +412,6 @@ TEST(FeatureDefaultsTest, EnabledBlinkRuntimeEnabledFeatures) {
+   const base::Feature* enabled_features[] = {
+       &blink::features::kApproximateGeolocationPermissionAccuracyMode,
+       &blink::features::kReduceUserAgentMinorVersion,
+-      &blink::features::kWebMCP,
+   };
+ 
+   for (const auto* feature : enabled_features) {
+diff --git a/app/generate_command_metadata.py b/app/generate_command_metadata.py
+index ef9d7be534a256f6745e9a17a33f994a3dc3dd35..49ea667ca4f26a73abbe90733b9e34c8ccf26272 100644
+--- a/app/generate_command_metadata.py
++++ b/app/generate_command_metadata.py
+@@ -146,7 +146,9 @@ SUPPORTED_CHROMIUM_COMMANDS = [
+     "IDC_TOGGLE_FULLSCREEN_TOOLBAR",
+     "IDC_TOGGLE_JAVASCRIPT_APPLE_EVENTS",
+     "IDC_TOGGLE_VERTICAL_TABS_COLLAPSE",
+-    "IDC_SHOW_TRANSLATE",
++    # ClearPath: IDC_SHOW_TRANSLATE ("Translate...") removed: ClearPath
++    # has no page translation and the command is always disabled, so it is not
++    # offered on the shortcuts page.
+     "IDC_UPGRADE_DIALOG",
+     "IDC_VIEW_PASSWORDS",
+     "IDC_VIEW_SOURCE",
+@@ -257,7 +259,6 @@ EXISTING_TRANSLATIONS = {
+     "IDC_SHOW_AS_TAB": "IDS_SHOW_AS_TAB",  # &amp;Show as tab
+     "IDC_SHOW_BOOKMARK_BAR": "IDS_SHOW_BOOKMARK_BAR",  # &amp;Show bookmarks
+     "IDC_TASK_MANAGER_SHORTCUT": "IDS_TASK_MANAGER",  # &amp;Task manager
+-    "IDC_SHOW_TRANSLATE": "IDS_SHOW_TRANSLATE",  # T&amp;ranslate...
+     "IDC_VIEW_SOURCE": "IDS_VIEW_SOURCE",  # View s&amp;ource
+     "IDC_NEW_TAB": "IDS_NEW_TAB",  # New &amp;tab
+     "IDC_DEV_TOOLS_CONSOLE": "IDS_DEV_TOOLS_CONSOLE",  # &amp;JavaScript console
+diff --git a/app/glic_strings.grdp b/app/glic_strings.grdp
+index e41c4de7b8129c95a4860df7027a10841ad2ce18..9efb884f634ff9aaefed404c764b628900b29897 100644
+--- a/app/glic_strings.grdp
++++ b/app/glic_strings.grdp
+@@ -209,7 +209,7 @@
+     Preview
+   </message>
+   <message name="IDS_SETTINGS_GLIC_INLINE_CUE_MENU_PREVIEW_TEXT" desc="Text displayed in the preview box with highlighted words.">
+-    Brave is made possible by the Brave open source project and other <ph name="BEGIN_HIGHLIGHT">&lt;span class="preview-highlight-box"&gt;&lt;span class="preview-highlight-text"&gt;</ph>open source<ph name="END_HIGHLIGHT">&lt;/span&gt;&lt;/span&gt;</ph> software.
++    Made possible by other <ph name="BEGIN_HIGHLIGHT">&lt;span class="preview-highlight-box"&gt;&lt;span class="preview-highlight-text"&gt;</ph>open source<ph name="END_HIGHLIGHT">&lt;/span&gt;&lt;/span&gt;</ph> software.
+   </message>
+   <message name="IDS_SETTINGS_GLIC_INLINE_CUE_MENU_BLOCKED_EXCEPTIONS" desc="Header for the list of sites blocked from showing the inline cue menu.">
+     Not allowed to show text actions
+diff --git a/app/settings_brave_strings.grdp b/app/settings_brave_strings.grdp
+index 69ae10662be20b60a50ffcda334db4aa92681936..7366a9c42954499ebeefbd48150f21b9456d136b 100644
+--- a/app/settings_brave_strings.grdp
++++ b/app/settings_brave_strings.grdp
+@@ -20,10 +20,10 @@
+     </then>
+     <else>
+       <message name="IDS_SETTINGS_ABOUT_PROGRAM" desc="Menu title for the About Brave page.">
+-        About Brave
++        About ClearPath
+       </message>
+       <message name="IDS_SETTINGS_GET_HELP_USING_CHROME" desc="Text of the button which takes the user to the Brave help page.">
+-        Get help with Brave
++        Help for the Brave engine (Brave's website)
+       </message>
+     </else>
+   </if>
+@@ -218,7 +218,7 @@
+     Learn more about <ph name="BEGIN_LINK">&lt;a href="#" id="enhancedProtectionLearnMoreLink"&gt;</ph>how Brave keeps your data private<ph name="END_LINK">&lt;/a&gt;<ex>&lt;/a&gt;</ex></ph>
+   </message>
+   <message name="IDS_SETTINGS_SECURE_DNS_DESCRIPTION" desc="Secondary, continued explanation of secure DNS in Privacy options">
+-    Make it harder for people with access to your internet traffic to see which sites you visit. Brave uses a secure connection to look up a site's IP address in the DNS (Domain Name System).
++    Make it harder for people with access to your internet traffic to see which sites you visit. ClearPath uses a secure connection to look up a site's IP address in the DNS (Domain Name System).
+   </message>
+ 
+   <!-- People Page -->
+@@ -309,10 +309,10 @@
+ 
+   <!-- Performance Page -->
+   <message name="IDS_SETTINGS_PERFORMANCE_MEMORY_SAVER_MODE_SETTING_DESCRIPTION" desc="Description for the memory saver mode setting">
+-    Brave frees up memory from inactive tabs. This gives active tabs and other apps more computer resources and keeps Brave fast. Your inactive tabs automatically become active again when you go back to them. <ph name="BEGIN_LINK">&lt;a href="$1" target="_blank" id="learn-more" aria-description="$2"&gt;</ph>Learn more about Memory Saver<ph name="END_LINK">&lt;/a&gt;</ph>
++    ClearPath frees up memory from inactive tabs. This gives active tabs and other apps more computer resources and keeps ClearPath fast. Your inactive tabs automatically become active again when you go back to them. <ph name="BEGIN_LINK">&lt;a href="$1" target="_blank" id="learn-more" aria-description="$2"&gt;</ph>Learn more about Memory Saver<ph name="END_LINK">&lt;/a&gt;</ph>
+   </message>
+   <message name="IDS_SETTINGS_PERFORMANCE_BATTERY_SAVER_MODE_SETTING_DESCRIPTION" desc="Description for the energy saver mode setting">
+-    Brave conserves battery power by limiting background activity and visual effects, such as smooth scrolling and video frame rates. <ph name="BEGIN_LINK">&lt;a href="$1" target="_blank" id="learn-more" aria-description="$2"&gt;</ph>Learn more about Energy Saver<ph name="END_LINK">&lt;/a&gt;</ph>
++    ClearPath conserves battery power by limiting background activity and visual effects, such as smooth scrolling and video frame rates. <ph name="BEGIN_LINK">&lt;a href="$1" target="_blank" id="learn-more" aria-description="$2"&gt;</ph>Learn more about Energy Saver<ph name="END_LINK">&lt;/a&gt;</ph>
+   </message>
+   <message name="IDS_SETTINGS_PERFORMANCE_PRELOAD_TOGGLE_SUMMARY" desc="Summary for the preload pages setting">
+     Brave preloads pages which makes browsing and searching faster. <ph name="BEGIN_LINK">&lt;a href="$1" target="_blank" id="learn-more" aria-description="$2"&gt;</ph>Learn more about preload pages<ph name="END_LINK">&lt;/a&gt;</ph>
+diff --git a/app/web3_brand_rename_ids.inc b/app/web3_brand_rename_ids.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..51f1b303c75d699877d69f197dd36608019823e7
+--- /dev/null
++++ b/app/web3_brand_rename_ids.inc
+@@ -0,0 +1,873 @@
++// Generated file. Do not edit by hand.
++// 318 branded strings that name the browser itself; 243 others are left as they are.
++// Engine 160: 28 ids that 160 no longer defines were taken out; 290 ids now, each guarded.
++#ifdef IDS_FIRST_RUN_DIALOG_WINDOW_TITLE
++IDS_FIRST_RUN_DIALOG_WINDOW_TITLE,
++#endif
++#ifdef IDS_TASK_MANAGER_TITLE
++IDS_TASK_MANAGER_TITLE,
++#endif
++#ifdef IDS_SESSION_CRASHED_VIEW_UMA_OPTIN
++IDS_SESSION_CRASHED_VIEW_UMA_OPTIN,
++#endif
++#ifdef IDS_RESET_PROFILE_SETTINGS_EXPLANATION_IN_BULLET_POINTS
++IDS_RESET_PROFILE_SETTINGS_EXPLANATION_IN_BULLET_POINTS,
++#endif
++#ifdef IDS_BROWSER_WINDOW_TITLE_FORMAT
++IDS_BROWSER_WINDOW_TITLE_FORMAT,
++#endif
++#ifdef IDS_ACCESSIBLE_BROWSER_WINDOW_TITLE_FORMAT
++IDS_ACCESSIBLE_BROWSER_WINDOW_TITLE_FORMAT,
++#endif
++#ifdef IDS_LINUX_OBSOLETE
++IDS_LINUX_OBSOLETE,
++#endif
++#ifdef IDS_ACCNAME_APP
++IDS_ACCNAME_APP,
++#endif
++#ifdef IDS_COULDNT_STARTUP_PROFILE_ERROR
++IDS_COULDNT_STARTUP_PROFILE_ERROR,
++#endif
++#ifdef IDS_FR_CUSTOMIZE_DEFAULT_BROWSER
++IDS_FR_CUSTOMIZE_DEFAULT_BROWSER,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_CHANGED_MESSAGE
++IDS_DEFAULT_BROWSER_CHANGED_MESSAGE,
++#endif
++#ifdef IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND
++IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND,
++#endif
++#ifdef IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND_SETTING
++IDS_STATUS_TRAY_KEEP_CHROME_RUNNING_IN_BACKGROUND_SETTING,
++#endif
++#ifdef IDS_CANT_WRITE_USER_DIRECTORY_SUMMARY
++IDS_CANT_WRITE_USER_DIRECTORY_SUMMARY,
++#endif
++#ifdef IDS_PROFILE_TOO_NEW_ERROR
++IDS_PROFILE_TOO_NEW_ERROR,
++#endif
++#ifdef IDS_PREFERENCES_CORRUPT_ERROR
++IDS_PREFERENCES_CORRUPT_ERROR,
++#endif
++#ifdef IDS_DESKTOP_SHORTCUT_COMMENT
++IDS_DESKTOP_SHORTCUT_COMMENT,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_TITLE_BRAND
++IDS_PASSWORD_MANAGER_TITLE_BRAND,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_IMPORT_DIALOG_TITLE
++IDS_PASSWORD_MANAGER_IMPORT_DIALOG_TITLE,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_EXPORT_DIALOG_TITLE
++IDS_PASSWORD_MANAGER_EXPORT_DIALOG_TITLE,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_INFOBAR_TEXT
++IDS_DEFAULT_BROWSER_INFOBAR_TEXT,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_PIN_INFOBAR_TEXT
++IDS_DEFAULT_BROWSER_PIN_INFOBAR_TEXT,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_MODAL_TITLE_WITH_SETTINGS_ILLUSTRATION
++IDS_DEFAULT_BROWSER_MODAL_TITLE_WITH_SETTINGS_ILLUSTRATION,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_MODAL_TITLE_WITHOUT_SETTINGS_ILLUSTRATION
++IDS_DEFAULT_BROWSER_MODAL_TITLE_WITHOUT_SETTINGS_ILLUSTRATION,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_TITLE
++IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_TITLE,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_BODY
++IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_BODY,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_SUCCESS_TOAST_BODY
++IDS_DEFAULT_BROWSER_SUCCESS_TOAST_BODY,
++#endif
++#ifdef IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_STEPS_PINNED_COMBINED
++IDS_DEFAULT_BROWSER_BUBBLE_DIALOG_STEPS_PINNED_COMBINED,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_UNKNOWN_SOURCE
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_UNKNOWN_SOURCE,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_BLOCKED_LEARN_MORE_LINK
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_BLOCKED_LEARN_MORE_LINK,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_LOCAL_DECRYPTION
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_LOCAL_DECRYPTION,
++#endif
++#ifdef IDS_DOWNLOAD_STATUS_CRX_INSTALL_RUNNING
++IDS_DOWNLOAD_STATUS_CRX_INSTALL_RUNNING,
++#endif
++#ifdef IDS_PROMPT_DOWNLOAD_CHANGES_SETTINGS
++IDS_PROMPT_DOWNLOAD_CHANGES_SETTINGS,
++#endif
++#ifdef IDS_PROMPT_MALICIOUS_DOWNLOAD_URL
++IDS_PROMPT_MALICIOUS_DOWNLOAD_URL,
++#endif
++#ifdef IDS_PROMPT_MALICIOUS_DOWNLOAD_CONTENT
++IDS_PROMPT_MALICIOUS_DOWNLOAD_CONTENT,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_DANGEROUS_FILETYPE
++IDS_BLOCK_DOWNLOAD_REASON_DANGEROUS_FILETYPE,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_DANGEROUS
++IDS_BLOCK_DOWNLOAD_REASON_DANGEROUS,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_UNCOMMON
++IDS_BLOCK_DOWNLOAD_REASON_UNCOMMON,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_UNCOMMON_SUSPICIOUS_ARCHIVE
++IDS_BLOCK_DOWNLOAD_REASON_UNCOMMON_SUSPICIOUS_ARCHIVE,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_POTENTIALLY_UNWANTED
++IDS_BLOCK_DOWNLOAD_REASON_POTENTIALLY_UNWANTED,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_INSECURE
++IDS_BLOCK_DOWNLOAD_REASON_INSECURE,
++#endif
++#ifdef IDS_BLOCK_DOWNLOAD_REASON_UNVERIFIED_NO_SAFE_BROWSING
++IDS_BLOCK_DOWNLOAD_REASON_UNVERIFIED_NO_SAFE_BROWSING,
++#endif
++#ifdef IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK
++IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK,
++#endif
++#ifdef IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK_ACCESSIBLE
++IDS_DOWNLOAD_WARNING_BYPASS_PROMPT_LEARN_MORE_LINK_ACCESSIBLE,
++#endif
++#ifdef IDS_ABANDON_DOWNLOAD_DIALOG_BROWSER_MESSAGE
++IDS_ABANDON_DOWNLOAD_DIALOG_BROWSER_MESSAGE,
++#endif
++#ifdef IDS_EXTENSION_INSTALLED_HEADING
++IDS_EXTENSION_INSTALLED_HEADING,
++#endif
++#ifdef IDS_EXTENSION_ALERT_ITEM_BLOCKLISTED_MALWARE
++IDS_EXTENSION_ALERT_ITEM_BLOCKLISTED_MALWARE,
++#endif
++#ifdef IDS_EXTENSIONS_ALERT_ITEM_BLOCKLISTED_MALWARE_TITLE
++IDS_EXTENSIONS_ALERT_ITEM_BLOCKLISTED_MALWARE_TITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_DISABLED_SUBTITLE
++IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_DISABLED_SUBTITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_DISABLED_SUBTITLE
++IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_DISABLED_SUBTITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_REMOVE_BUTTON_ACC_LABEL
++IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_REMOVE_BUTTON_ACC_LABEL,
++#endif
++#ifdef IDS_EXTENSIONS_MENU_ZERO_STATE_DESC
++IDS_EXTENSIONS_MENU_ZERO_STATE_DESC,
++#endif
++#ifdef IDS_SAFETY_CHECK_EXTENSIONS_MALWARE
++IDS_SAFETY_CHECK_EXTENSIONS_MALWARE,
++#endif
++#ifdef IDS_SAFETY_CHECK_EXTENSIONS_POLICY_VIOLATION
++IDS_SAFETY_CHECK_EXTENSIONS_POLICY_VIOLATION,
++#endif
++#ifdef IDS_SAFETY_CHECK_EXTENSIONS_UNPUBLISHED
++IDS_SAFETY_CHECK_EXTENSIONS_UNPUBLISHED,
++#endif
++#ifdef IDS_EXTENSIONS_SAFETY_CHECK_PRIMARY_LABEL
++IDS_EXTENSIONS_SAFETY_CHECK_PRIMARY_LABEL,
++#endif
++#ifdef IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE
++IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE,
++#endif
++#ifdef IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE_ON
++IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE_ON,
++#endif
++#ifdef IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE_OFF
++IDS_EXTENSIONS_SAFETY_CHECK_OFFSTORE_OFF,
++#endif
++#ifdef IDS_EXTENSIONS_SAFETY_CHECK_NO_PRIVACY_PRACTICES
++IDS_EXTENSIONS_SAFETY_CHECK_NO_PRIVACY_PRACTICES,
++#endif
++#ifdef IDS_EXTENSIONS_SC_DESCRIPTION
++IDS_EXTENSIONS_SC_DESCRIPTION,
++#endif
++#ifdef IDS_EXTENSIONS_ITEM_SHOW_ACCESS_REQUESTS_IN_TOOLBAR
++IDS_EXTENSIONS_ITEM_SHOW_ACCESS_REQUESTS_IN_TOOLBAR,
++#endif
++#ifdef IDS_EXTENSIONS_INCOGNITO_WARNING
++IDS_EXTENSIONS_INCOGNITO_WARNING,
++#endif
++#ifdef IDS_EXTENSIONS_UNINSTALL
++IDS_EXTENSIONS_UNINSTALL,
++#endif
++#ifdef IDS_EXTENSIONS_SHORTCUT_SCOPE_IN_CHROME
++IDS_EXTENSIONS_SHORTCUT_SCOPE_IN_CHROME,
++#endif
++#ifdef IDS_PENDING_CHANGE_WARNING
++IDS_PENDING_CHANGE_WARNING,
++#endif
++#ifdef IDS_APPMENU_TOOLTIP
++IDS_APPMENU_TOOLTIP,
++#endif
++#ifdef IDS_APPMENU_TOOLTIP_UPDATE_AVAILABLE
++IDS_APPMENU_TOOLTIP_UPDATE_AVAILABLE,
++#endif
++#ifdef IDS_APPMENU_TOOLTIP_ALERT
++IDS_APPMENU_TOOLTIP_ALERT,
++#endif
++#ifdef IDS_OPEN_IN_CHROME
++IDS_OPEN_IN_CHROME,
++#endif
++#ifdef IDS_RELAUNCH_TO_UPDATE
++IDS_RELAUNCH_TO_UPDATE,
++#endif
++#ifdef IDS_CUSTOMIZE_CHROME
++IDS_CUSTOMIZE_CHROME,
++#endif
++#ifdef IDS_OTHER_CHROME_PROFILES_TITLE
++IDS_OTHER_CHROME_PROFILES_TITLE,
++#endif
++#ifdef IDS_MANAGE_CHROME_PROFILES
++IDS_MANAGE_CHROME_PROFILES,
++#endif
++#ifdef IDS_CHROME_SIGNIN_TITLE
++IDS_CHROME_SIGNIN_TITLE,
++#endif
++#ifdef IDS_SESSION_RESTORE_TURN_OFF_RESTORE_FROM_RESTART
++IDS_SESSION_RESTORE_TURN_OFF_RESTORE_FROM_RESTART,
++#endif
++#ifdef IDS_SESSION_RESTORE_TURN_ON
++IDS_SESSION_RESTORE_TURN_ON,
++#endif
++#ifdef IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED
++IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED,
++#endif
++#ifdef IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED_BY
++IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED_BY,
++#endif
++#ifdef IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED_BY_MULTIPLE_ORGANIZATIONS
++IDS_MANAGEMENT_DIALOG_BROWSER_MANAGED_BY_MULTIPLE_ORGANIZATIONS,
++#endif
++#ifdef IDS_ABOUT_BROWSER_SWITCH_DESCRIPTION_UNKNOWN_BROWSER
++IDS_ABOUT_BROWSER_SWITCH_DESCRIPTION_UNKNOWN_BROWSER,
++#endif
++#ifdef IDS_ABOUT_BROWSER_SWITCH_DESCRIPTION_KNOWN_BROWSER
++IDS_ABOUT_BROWSER_SWITCH_DESCRIPTION_KNOWN_BROWSER,
++#endif
++#ifdef IDS_NTP_CUSTOMIZE_TOOLBAR_CATEGORY_YOUR_CHROME
++IDS_NTP_CUSTOMIZE_TOOLBAR_CATEGORY_YOUR_CHROME,
++#endif
++#ifdef IDS_NTP_CUSTOMIZE_BUTTON_LABEL
++IDS_NTP_CUSTOMIZE_BUTTON_LABEL,
++#endif
++#ifdef IDS_NTP_MODULES_SETUP_LIST_TITLE
++IDS_NTP_MODULES_SETUP_LIST_TITLE,
++#endif
++#ifdef IDS_NTP_CUSTOMIZE_CHROME_RESET_TO_CLASSIC_CHROME_LABEL
++IDS_NTP_CUSTOMIZE_CHROME_RESET_TO_CLASSIC_CHROME_LABEL,
++#endif
++#ifdef IDS_NTP_CUSTOMIZATION_PROMO
++IDS_NTP_CUSTOMIZATION_PROMO,
++#endif
++#ifdef IDS_IPH_CUSTOMIZE_CHROME_AUTO_OPEN_BODY
++IDS_IPH_CUSTOMIZE_CHROME_AUTO_OPEN_BODY,
++#endif
++#ifdef IDS_IPH_CUSTOMIZE_CHROME_AUTO_OPEN_SCREENREADER
++IDS_IPH_CUSTOMIZE_CHROME_AUTO_OPEN_SCREENREADER,
++#endif
++#ifdef IDS_SIGNIN_EMAIL_CONFIRMATION_TITLE
++IDS_SIGNIN_EMAIL_CONFIRMATION_TITLE,
++#endif
++#ifdef IDS_SIGNIN_DICE_WEB_INTERCEPT_BUBBLE_CHROME_SIGNIN_TITLE
++IDS_SIGNIN_DICE_WEB_INTERCEPT_BUBBLE_CHROME_SIGNIN_TITLE,
++#endif
++#ifdef IDS_SIGNIN_DICE_WEB_INTERCEPT_SWITCH_BUBBLE_TITLE
++IDS_SIGNIN_DICE_WEB_INTERCEPT_SWITCH_BUBBLE_TITLE,
++#endif
++#ifdef IDS_PROFILE_CUSTOMIZATION_TEXT
++IDS_PROFILE_CUSTOMIZATION_TEXT,
++#endif
++#ifdef IDS_PROFILE_CUSTOMIZATION_TITLE_V2
++IDS_PROFILE_CUSTOMIZATION_TITLE_V2,
++#endif
++#ifdef IDS_PROFILE_MENU_PLACEHOLDER_PROFILE_NAME
++IDS_PROFILE_MENU_PLACEHOLDER_PROFILE_NAME,
++#endif
++#ifdef IDS_PROFILE_MENU_PROFILES_LIST_TITLE
++IDS_PROFILE_MENU_PROFILES_LIST_TITLE,
++#endif
++#ifdef IDS_PROFILE_MENU_MANAGE_PROFILES
++IDS_PROFILE_MENU_MANAGE_PROFILES,
++#endif
++#ifdef IDS_PROFILE_MENU_ADD_PROFILE
++IDS_PROFILE_MENU_ADD_PROFILE,
++#endif
++#ifdef IDS_APP_ALSO_DELETE_APPS_DATA
++IDS_APP_ALSO_DELETE_APPS_DATA,
++#endif
++#ifdef IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_AUDIO_AND_VIDEO
++IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_AUDIO_AND_VIDEO,
++#endif
++#ifdef IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_AUDIO_ONLY
++IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_AUDIO_ONLY,
++#endif
++#ifdef IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_VIDEO_ONLY
++IDS_MEDIA_STREAM_STATUS_TRAY_TEXT_VIDEO_ONLY,
++#endif
++#ifdef IDS_WEBHID_SYSTEM_TRAY_ICON_TITLE
++IDS_WEBHID_SYSTEM_TRAY_ICON_TITLE,
++#endif
++#ifdef IDS_WEBUSB_SYSTEM_TRAY_ICON_TITLE
++IDS_WEBUSB_SYSTEM_TRAY_ICON_TITLE,
++#endif
++#ifdef IDS_PROFILE_IN_USE_POSIX
++IDS_PROFILE_IN_USE_POSIX,
++#endif
++#ifdef IDS_TUTORIAL_PASSWORD_MANAGER_OPEN_APP_MENU
++IDS_TUTORIAL_PASSWORD_MANAGER_OPEN_APP_MENU,
++#endif
++#ifdef IDS_EXTENSIONS_SETTINGS_API_SECOND_LINE_START_PAGES
++IDS_EXTENSIONS_SETTINGS_API_SECOND_LINE_START_PAGES,
++#endif
++#ifdef IDS_EXTENSIONS_SETTINGS_API_SECOND_LINE_START_AND_SEARCH
++IDS_EXTENSIONS_SETTINGS_API_SECOND_LINE_START_AND_SEARCH,
++#endif
++#ifdef IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_ACTIVE_SHORTCUTS_EXPLANATION
++IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_ACTIVE_SHORTCUTS_EXPLANATION,
++#endif
++#ifdef IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_INACTIVE_SHORTCUTS_EXPLANATION
++IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_INACTIVE_SHORTCUTS_EXPLANATION,
++#endif
++#ifdef IDS_WEBSTORE_APP_DESCRIPTION
++IDS_WEBSTORE_APP_DESCRIPTION,
++#endif
++#ifdef IDS_CONTENT_CONTEXT_OPENLINKNEWTAB_INAPP
++IDS_CONTENT_CONTEXT_OPENLINKNEWTAB_INAPP,
++#endif
++#ifdef IDS_CONTENT_CONTEXT_OPENLINKOFFTHERECORD_INAPP
++IDS_CONTENT_CONTEXT_OPENLINKOFFTHERECORD_INAPP,
++#endif
++#ifdef IDS_CONTENT_CONTEXT_OPENLINKOFFTHERECORD_INAPP_V2
++IDS_CONTENT_CONTEXT_OPENLINKOFFTHERECORD_INAPP_V2,
++#endif
++#ifdef IDS_AVATAR_BUTTON_MAKING_CHROME_YOURS
++IDS_AVATAR_BUTTON_MAKING_CHROME_YOURS,
++#endif
++#ifdef IDS_UPDATE_RECOMMENDED_DIALOG_TITLE
++IDS_UPDATE_RECOMMENDED_DIALOG_TITLE,
++#endif
++#ifdef IDS_UPDATE_RECOMMENDED
++IDS_UPDATE_RECOMMENDED,
++#endif
++#ifdef IDS_REINSTALL_APP
++IDS_REINSTALL_APP,
++#endif
++#ifdef IDS_UPGRADE_BUBBLE_MENU_ITEM
++IDS_UPGRADE_BUBBLE_MENU_ITEM,
++#endif
++#ifdef IDS_UPGRADE_BUBBLE_TITLE
++IDS_UPGRADE_BUBBLE_TITLE,
++#endif
++#ifdef IDS_UPGRADE_BUBBLE_TEXT
++IDS_UPGRADE_BUBBLE_TEXT,
++#endif
++#ifdef IDS_SYNC_ERROR_USER_MENU_UPGRADE_BUTTON
++IDS_SYNC_ERROR_USER_MENU_UPGRADE_BUTTON,
++#endif
++#ifdef IDS_SYNC_UPGRADE_CLIENT_BUTTON
++IDS_SYNC_UPGRADE_CLIENT_BUTTON,
++#endif
++#ifdef IDS_CRITICAL_NOTIFICATION_TITLE
++IDS_CRITICAL_NOTIFICATION_TITLE,
++#endif
++#ifdef IDS_CRITICAL_NOTIFICATION_TITLE_ALTERNATE
++IDS_CRITICAL_NOTIFICATION_TITLE_ALTERNATE,
++#endif
++#ifdef IDS_CRITICAL_NOTIFICATION_TEXT
++IDS_CRITICAL_NOTIFICATION_TEXT,
++#endif
++#ifdef IDS_SEARCHBOX_PICKER_HEADLINE
++IDS_SEARCHBOX_PICKER_HEADLINE,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_SOURCE_TYPE_TAB
++IDS_DESKTOP_MEDIA_PICKER_SOURCE_TYPE_TAB,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_SCREEN_PERMISSION_TEXT_MAC
++IDS_DESKTOP_MEDIA_PICKER_SCREEN_PERMISSION_TEXT_MAC,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_SCREEN_PERMISSION_TEXT_PERIOD_MAC
++IDS_DESKTOP_MEDIA_PICKER_SCREEN_PERMISSION_TEXT_PERIOD_MAC,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_WINDOW_PERMISSION_TEXT_MAC
++IDS_DESKTOP_MEDIA_PICKER_WINDOW_PERMISSION_TEXT_MAC,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_WINDOW_PERMISSION_TEXT_PERIOD_MAC
++IDS_DESKTOP_MEDIA_PICKER_WINDOW_PERMISSION_TEXT_PERIOD_MAC,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_PERMISSION_RESTART_TEXT_MAC
++IDS_DESKTOP_MEDIA_PICKER_PERMISSION_RESTART_TEXT_MAC,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_SYSTEM_AUDIO_PERMISSION_TEXT_MAC
++IDS_DESKTOP_MEDIA_PICKER_SYSTEM_AUDIO_PERMISSION_TEXT_MAC,
++#endif
++#ifdef IDS_SIDE_PANEL_CUSTOMIZE_CHROME_TITLE
++IDS_SIDE_PANEL_CUSTOMIZE_CHROME_TITLE,
++#endif
++#ifdef IDS_HISTORY_HISTORY_MENU_ITEM
++IDS_HISTORY_HISTORY_MENU_ITEM,
++#endif
++#ifdef IDS_LENS_PERMISSION_BUBBLE_DIALOG_LEARN_MORE_ABOUT_GOOGLE_LENS_LINK
++IDS_LENS_PERMISSION_BUBBLE_DIALOG_LEARN_MORE_ABOUT_GOOGLE_LENS_LINK,
++#endif
++#ifdef IDS_RELAUNCH_RECOMMENDED_TITLE
++IDS_RELAUNCH_RECOMMENDED_TITLE,
++#endif
++#ifdef IDS_RELAUNCH_RECOMMENDED_BODY
++IDS_RELAUNCH_RECOMMENDED_BODY,
++#endif
++#ifdef IDS_RELAUNCH_RECOMMENDED_SCHEDULED_IDLE_TOAST
++IDS_RELAUNCH_RECOMMENDED_SCHEDULED_IDLE_TOAST,
++#endif
++#ifdef IDS_RELAUNCH_RECOMMENDED_SCHEDULED_TITLE
++IDS_RELAUNCH_RECOMMENDED_SCHEDULED_TITLE,
++#endif
++#ifdef IDS_RELAUNCH_RECOMMENDED_BODY_SCHEDULE
++IDS_RELAUNCH_RECOMMENDED_BODY_SCHEDULE,
++#endif
++#ifdef IDS_RELAUNCH_REQUIRED_TITLE_DAYS
++IDS_RELAUNCH_REQUIRED_TITLE_DAYS,
++#endif
++#ifdef IDS_RELAUNCH_REQUIRED_TITLE_HOURS
++IDS_RELAUNCH_REQUIRED_TITLE_HOURS,
++#endif
++#ifdef IDS_RELAUNCH_REQUIRED_TITLE_MINUTES
++IDS_RELAUNCH_REQUIRED_TITLE_MINUTES,
++#endif
++#ifdef IDS_RELAUNCH_REQUIRED_TITLE_SECONDS
++IDS_RELAUNCH_REQUIRED_TITLE_SECONDS,
++#endif
++#ifdef IDS_RELAUNCH_REQUIRED_BODY
++IDS_RELAUNCH_REQUIRED_BODY,
++#endif
++#ifdef IDS_ADVANCED_PROTECTION_RELAUNCH_REQUIRED_BODY
++IDS_ADVANCED_PROTECTION_RELAUNCH_REQUIRED_BODY,
++#endif
++#ifdef IDS_ENTERPRISE_STARTUP_CLOUD_POLICY_ENROLLMENT_TOOLTIP
++IDS_ENTERPRISE_STARTUP_CLOUD_POLICY_ENROLLMENT_TOOLTIP,
++#endif
++#ifdef IDS_ENTERPRISE_STARTUP_CLOUD_POLICY_ENROLLMENT_ERROR
++IDS_ENTERPRISE_STARTUP_CLOUD_POLICY_ENROLLMENT_ERROR,
++#endif
++#ifdef IDS_ENTERPRISE_STARTUP_RELAUNCH_BUTTON
++IDS_ENTERPRISE_STARTUP_RELAUNCH_BUTTON,
++#endif
++#ifdef IDS_DESKTOP_MEDIA_PICKER_TITLE_WEB_CONTENTS_ONLY
++IDS_DESKTOP_MEDIA_PICKER_TITLE_WEB_CONTENTS_ONLY,
++#endif
++#ifdef IDS_IDLE_BUBBLE_TITLE_CLOSE
++IDS_IDLE_BUBBLE_TITLE_CLOSE,
++#endif
++#ifdef IDS_IDLE_BUBBLE_BODY_CLOSE_AND_CLEAR
++IDS_IDLE_BUBBLE_BODY_CLOSE_AND_CLEAR,
++#endif
++#ifdef IDS_IDLE_BUBBLE_BODY_CLEAR
++IDS_IDLE_BUBBLE_BODY_CLEAR,
++#endif
++#ifdef IDS_IDLE_BUBBLE_BODY_CLOSE
++IDS_IDLE_BUBBLE_BODY_CLOSE,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLOSE_TITLE
++IDS_IDLE_TIMEOUT_CLOSE_TITLE,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLEAR_TITLE
++IDS_IDLE_TIMEOUT_CLEAR_TITLE,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLOSE_AND_CLEAR_TITLE
++IDS_IDLE_TIMEOUT_CLOSE_AND_CLEAR_TITLE,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLOSE_BODY
++IDS_IDLE_TIMEOUT_CLOSE_BODY,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLEAR_BODY
++IDS_IDLE_TIMEOUT_CLEAR_BODY,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLOSE_AND_CLEAR_BODY
++IDS_IDLE_TIMEOUT_CLOSE_AND_CLEAR_BODY,
++#endif
++#ifdef IDS_IDLE_DISMISS_BUTTON
++IDS_IDLE_DISMISS_BUTTON,
++#endif
++#ifdef IDS_EXTENSION_PERMISSIONS_BLOCKED_BY_PARENT_PROMPT_MESSAGE
++IDS_EXTENSION_PERMISSIONS_BLOCKED_BY_PARENT_PROMPT_MESSAGE,
++#endif
++#ifdef IDS_ENTERPRISE_WELCOME_PROFILE_INFORMATION_DETAILS
++IDS_ENTERPRISE_WELCOME_PROFILE_INFORMATION_DETAILS,
++#endif
++#ifdef IDS_PROFILE_PICKER_MAIN_VIEW_TITLE
++IDS_PROFILE_PICKER_MAIN_VIEW_TITLE,
++#endif
++#ifdef IDS_PROFILE_PICKER_MAIN_VIEW_TITLE_V2
++IDS_PROFILE_PICKER_MAIN_VIEW_TITLE_V2,
++#endif
++#ifdef IDS_PROFILE_PICKER_MAIN_VIEW_SUBTITLE
++IDS_PROFILE_PICKER_MAIN_VIEW_SUBTITLE,
++#endif
++#ifdef IDS_PROFILE_PICKER_PROFILE_CREATION_FLOW_PROFILE_TYPE_CHOICE_TITLE
++IDS_PROFILE_PICKER_PROFILE_CREATION_FLOW_PROFILE_TYPE_CHOICE_TITLE,
++#endif
++#ifdef IDS_PROFILE_PICKER_PROFILE_SWITCH_TITLE
++IDS_PROFILE_PICKER_PROFILE_SWITCH_TITLE,
++#endif
++#ifdef IDS_FRE_WELCOME_START_BUTTON_LABEL
++IDS_FRE_WELCOME_START_BUTTON_LABEL,
++#endif
++#ifdef IDS_FRE_DEFAULT_BROWSER_TITLE
++IDS_FRE_DEFAULT_BROWSER_TITLE,
++#endif
++#ifdef IDS_FRE_DEFAULT_BROWSER_AND_PINNING_TITLE
++IDS_FRE_DEFAULT_BROWSER_AND_PINNING_TITLE,
++#endif
++#ifdef IDS_FRE_DEFAULT_BROWSER_SUBTITLE_NEW
++IDS_FRE_DEFAULT_BROWSER_SUBTITLE_NEW,
++#endif
++#ifdef IDS_FRE_DEFAULT_BROWSER_AND_PINNING_SUBTITLE
++IDS_FRE_DEFAULT_BROWSER_AND_PINNING_SUBTITLE,
++#endif
++#ifdef IDS_FRE_DEFAULT_BROWSER_ILLUSTRATION_ALT_TEXT
++IDS_FRE_DEFAULT_BROWSER_ILLUSTRATION_ALT_TEXT,
++#endif
++#ifdef IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM
++IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM,
++#endif
++#ifdef IDS_FRE_REFRESH_DEFAULT_BROWSER_TITLE
++IDS_FRE_REFRESH_DEFAULT_BROWSER_TITLE,
++#endif
++#ifdef IDS_FRE_REFRESH_DEFAULT_BROWSER_SUBTITLE
++IDS_FRE_REFRESH_DEFAULT_BROWSER_SUBTITLE,
++#endif
++#ifdef IDS_PROFILE_SWITCH_PROMO
++IDS_PROFILE_SWITCH_PROMO,
++#endif
++#ifdef IDS_PROFILE_SWITCH_PROMO_SCREENREADER
++IDS_PROFILE_SWITCH_PROMO_SCREENREADER,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_IPH_BODY_WEB_APP_PROFILE_SWITCH
++IDS_PASSWORD_MANAGER_IPH_BODY_WEB_APP_PROFILE_SWITCH,
++#endif
++#ifdef IDS_FEATURE_SHOWCASE_PASSWORD_MANAGER_SUBTITLE
++IDS_FEATURE_SHOWCASE_PASSWORD_MANAGER_SUBTITLE,
++#endif
++#ifdef IDS_FEATURE_SHOWCASE_THEMES_TITLE
++IDS_FEATURE_SHOWCASE_THEMES_TITLE,
++#endif
++#ifdef IDS_CHROMELABS_RELAUNCH_FOOTER_MESSAGE
++IDS_CHROMELABS_RELAUNCH_FOOTER_MESSAGE,
++#endif
++#ifdef IDS_SERIAL_DEVICE_CHOOSER_AUTHORIZE_BLUETOOTH
++IDS_SERIAL_DEVICE_CHOOSER_AUTHORIZE_BLUETOOTH,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_ALLOWED_SUB_LABEL
++IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_ALLOWED_SUB_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED_SUB_LABEL
++IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED_SUB_LABEL,
++#endif
++#ifdef IDS_MEMORY_SAVER_DIALOG_BODY
++IDS_MEMORY_SAVER_DIALOG_BODY,
++#endif
++#ifdef IDS_MEMORY_SAVER_MODE_PROMO_TITLE
++IDS_MEMORY_SAVER_MODE_PROMO_TITLE,
++#endif
++#ifdef IDS_PERFORMANCE_INTERVENTION_DIALOG_BODY_V1
++IDS_PERFORMANCE_INTERVENTION_DIALOG_BODY_V1,
++#endif
++#ifdef IDS_PERFORMANCE_INTERVENTION_DIALOG_BODY_SINGULAR_V1
++IDS_PERFORMANCE_INTERVENTION_DIALOG_BODY_SINGULAR_V1,
++#endif
++#ifdef IDS_PERFORMANCE_INTERVENTION_DIALOG_TITLE_UPDATED_V3
++IDS_PERFORMANCE_INTERVENTION_DIALOG_TITLE_UPDATED_V3,
++#endif
++#ifdef IDS_CREATE_SHORTCUT_NOT_APPS_DIALOG_SUBTITLE
++IDS_CREATE_SHORTCUT_NOT_APPS_DIALOG_SUBTITLE,
++#endif
++#ifdef IDS_CLEAR_BROWSING_DATA_TOAST_BODY
++IDS_CLEAR_BROWSING_DATA_TOAST_BODY,
++#endif
++#ifdef IDS_OMNIBOX_EVERYWHERE_STATUS_ICON_MENU_TOGGLE
++IDS_OMNIBOX_EVERYWHERE_STATUS_ICON_MENU_TOGGLE,
++#endif
++#ifdef IDS_OMNIBOX_EVERYWHERE_STATUS_ICON_TOOLTIP
++IDS_OMNIBOX_EVERYWHERE_STATUS_ICON_TOOLTIP,
++#endif
++#ifdef IDS_OMNIBOX_EVERYWHERE_PROFILE_TOOLTIP
++IDS_OMNIBOX_EVERYWHERE_PROFILE_TOOLTIP,
++#endif
++#ifdef IDS_OMNIBOX_EVERYWHERE_NAME
++IDS_OMNIBOX_EVERYWHERE_NAME,
++#endif
++#ifdef IDS_SETTINGS_OMNIBOX_EVERYWHERE_TOGGLE
++IDS_SETTINGS_OMNIBOX_EVERYWHERE_TOGGLE,
++#endif
++#ifdef IDS_SETTINGS_OMNIBOX_EVERYWHERE_TOGGLE_SUBLABEL
++IDS_SETTINGS_OMNIBOX_EVERYWHERE_TOGGLE_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_OMNIBOX_EVERYWHERE_SHOW_SHORTCUTS_TITLE
++IDS_SETTINGS_OMNIBOX_EVERYWHERE_SHOW_SHORTCUTS_TITLE,
++#endif
++#ifdef IDS_LOOMNIBOX_FRE_TITLE
++IDS_LOOMNIBOX_FRE_TITLE,
++#endif
++#ifdef IDS_LOOMNIBOX_FRE_LENS_SECONDARY
++IDS_LOOMNIBOX_FRE_LENS_SECONDARY,
++#endif
++#ifdef IDS_LOOMNIBOX_FRE_TO_SEARCH_OR_CUSTOMIZE
++IDS_LOOMNIBOX_FRE_TO_SEARCH_OR_CUSTOMIZE,
++#endif
++#ifdef IDS_LOOMNIBOX_FRE_REMINDER_TO_SEARCH
++IDS_LOOMNIBOX_FRE_REMINDER_TO_SEARCH,
++#endif
++#ifdef IDS_DICE_MIGRATION_CONFIRMATION_TOAST_MESSAGE
++IDS_DICE_MIGRATION_CONFIRMATION_TOAST_MESSAGE,
++#endif
++#ifdef IDS_DICTATION_ONBOARDING_TITLE
++IDS_DICTATION_ONBOARDING_TITLE,
++#endif
++#ifdef IDS_DICTATION_ONBOARDING_BULLET_MICROPHONE
++IDS_DICTATION_ONBOARDING_BULLET_MICROPHONE,
++#endif
++#ifdef IDS_DEFAULT_SEARCH_ENGINE_RESET_NOTIFICATION_BODY
++IDS_DEFAULT_SEARCH_ENGINE_RESET_NOTIFICATION_BODY,
++#endif
++#ifdef IDS_JS_OPTIMIZATION_BUBBLE_BODY_NON_POLICY_BODY
++IDS_JS_OPTIMIZATION_BUBBLE_BODY_NON_POLICY_BODY,
++#endif
++#ifdef IDS_ENTERPRISE_DEVICE_SIGNALS_DISCLAIMER_TITLE
++IDS_ENTERPRISE_DEVICE_SIGNALS_DISCLAIMER_TITLE,
++#endif
++#ifdef IDS_RELAUNCH_CONFIRMATION_DIALOG_TITLE
++IDS_RELAUNCH_CONFIRMATION_DIALOG_TITLE,
++#endif
++#ifdef IDS_SETTINGS_UPGRADE_UPDATING
++IDS_SETTINGS_UPGRADE_UPDATING,
++#endif
++#ifdef IDS_SETTINGS_UPGRADE_UPDATING_PERCENT
++IDS_SETTINGS_UPGRADE_UPDATING_PERCENT,
++#endif
++#ifdef IDS_SETTINGS_UPGRADE_SUCCESSFUL_RELAUNCH
++IDS_SETTINGS_UPGRADE_SUCCESSFUL_RELAUNCH,
++#endif
++#ifdef IDS_SETTINGS_UPGRADE_UP_TO_DATE
++IDS_SETTINGS_UPGRADE_UP_TO_DATE,
++#endif
++#ifdef IDS_SETTINGS_AUTOFILL_AI_WHEN_ON_USE_TO_FILL
++IDS_SETTINGS_AUTOFILL_AI_WHEN_ON_USE_TO_FILL,
++#endif
++#ifdef IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT_THANK_YOU
++IDS_SETTINGS_DEFAULT_BROWSER_DEFAULT_THANK_YOU,
++#endif
++#ifdef IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_USER_VALUE
++IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_USER_VALUE,
++#endif
++#ifdef IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN_USER_VALUE
++IDS_SETTINGS_DEFAULT_BROWSER_MAKE_DEFAULT_AND_PIN_USER_VALUE,
++#endif
++#ifdef IDS_SETTINGS_DEFAULT_BROWSER_ERROR
++IDS_SETTINGS_DEFAULT_BROWSER_ERROR,
++#endif
++#ifdef IDS_SETTINGS_DEFAULT_BROWSER_SECONDARY
++IDS_SETTINGS_DEFAULT_BROWSER_SECONDARY,
++#endif
++#ifdef IDS_SETTINGS_PRELOAD_PAGES_STANDARD_PRELOADING_WHEN_ON_BULLET_TWO
++IDS_SETTINGS_PRELOAD_PAGES_STANDARD_PRELOADING_WHEN_ON_BULLET_TWO,
++#endif
++#ifdef IDS_SETTINGS_PRELOAD_PAGES_EXTENDED_PRELOADING_WHEN_ON_BULLET_TWO
++IDS_SETTINGS_PRELOAD_PAGES_EXTENDED_PRELOADING_WHEN_ON_BULLET_TWO,
++#endif
++#ifdef IDS_SETTINGS_PRELOAD_PAGES_THINGS_TO_CONSIDER_BULLET_ONE
++IDS_SETTINGS_PRELOAD_PAGES_THINGS_TO_CONSIDER_BULLET_ONE,
++#endif
++#ifdef IDS_SETTINGS_RESTART_TO_APPLY_CHANGES
++IDS_SETTINGS_RESTART_TO_APPLY_CHANGES,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_PDFS_BLOCKED
++IDS_SETTINGS_SITE_SETTINGS_PDFS_BLOCKED,
++#endif
++#ifdef IDS_SETTINGS_SITE_SITE_DETAILS_CAMERA_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SITE_DETAILS_CAMERA_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_SITE_DETAILS_MICROPHONE_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SITE_DETAILS_MICROPHONE_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_SITE_DETAILS_LOCATION_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SITE_DETAILS_LOCATION_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_CAMERA_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SETTINGS_CAMERA_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_LOCATION_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SETTINGS_LOCATION_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_MIC_BLOCKED_BY_OS
++IDS_SETTINGS_SITE_SETTINGS_MIC_BLOCKED_BY_OS,
++#endif
++#ifdef IDS_SETTINGS_SITE_DATA_PAGE_DELETE_ON_EXIT_EXCEPTIONS_SUB_HEADING
++IDS_SETTINGS_SITE_DATA_PAGE_DELETE_ON_EXIT_EXCEPTIONS_SUB_HEADING,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_PROMO_BODY
++IDS_SETTINGS_PRIVACY_GUIDE_PROMO_BODY,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_STANDARD_PROTECTION_FEATURE_DESCRIPTION2
++IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_STANDARD_PROTECTION_FEATURE_DESCRIPTION2,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_STANDARD_PROTECTION_PRIVACY_DESCRIPTION1
++IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_STANDARD_PROTECTION_PRIVACY_DESCRIPTION1,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_MSBB_PRIVACY_DESCRIPTION2
++IDS_SETTINGS_PRIVACY_GUIDE_MSBB_PRIVACY_DESCRIPTION2,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_SETTING_SUBLABEL
++IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_SETTING_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_AND_NOTIFICATIONS_SETTING_SUBLABEL
++IDS_SETTINGS_SAFETY_CHECK_UNUSED_SITE_PERMISSIONS_AND_NOTIFICATIONS_SETTING_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_STANDARD_BULLET_TWO
++IDS_SETTINGS_SAFEBROWSING_STANDARD_BULLET_TWO,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_ENHANCED_WHEN_ON_BULLET_ONE
++IDS_SETTINGS_SAFEBROWSING_ENHANCED_WHEN_ON_BULLET_ONE,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_ENHANCED_LEARN_MORE_LABEL
++IDS_SETTINGS_SAFEBROWSING_ENHANCED_LEARN_MORE_LABEL,
++#endif
++#ifdef IDS_SETTING_NAME_YOUR_PROFILE
++IDS_SETTING_NAME_YOUR_PROFILE,
++#endif
++#ifdef IDS_SETTINGS_PEOPLE_ACCOUNT_AWARE_SIGNIN_ACCOUNT_ROW_TITLE
++IDS_SETTINGS_PEOPLE_ACCOUNT_AWARE_SIGNIN_ACCOUNT_ROW_TITLE,
++#endif
++#ifdef IDS_SETTINGS_PEOPLE_SIGNIN_SECTION_SIGNED_OUT_TITLE
++IDS_SETTINGS_PEOPLE_SIGNIN_SECTION_SIGNED_OUT_TITLE,
++#endif
++#ifdef IDS_SETTINGS_SYNC_DATA_ENCRYPTED_TEXT
++IDS_SETTINGS_SYNC_DATA_ENCRYPTED_TEXT,
++#endif
++#ifdef IDS_SETTINGS_SUGGEST_PREF_DESC
++IDS_SETTINGS_SUGGEST_PREF_DESC,
++#endif
++#ifdef IDS_SETTINGS_SEARCH_AGGREGATOR_PREF_DESC
++IDS_SETTINGS_SEARCH_AGGREGATOR_PREF_DESC,
++#endif
++#ifdef IDS_SETTINGS_PERFORMANCE_PRELOAD_TOGGLE_SUMMARY
++IDS_SETTINGS_PERFORMANCE_PRELOAD_TOGGLE_SUMMARY,
++#endif
++#ifdef IDS_SETTINGS_SYSTEM_BACKGROUND_APPS_LABEL
++IDS_SETTINGS_SYSTEM_BACKGROUND_APPS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_RESET_PROFILE_FEEDBACK
++IDS_SETTINGS_RESET_PROFILE_FEEDBACK,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_ENTRY_POINT_NOTHING_TO_DO
++IDS_SETTINGS_SAFETY_HUB_ENTRY_POINT_NOTHING_TO_DO,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_ENTRY_POINT_HEADER
++IDS_SETTINGS_SAFETY_HUB_ENTRY_POINT_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_EMPTY_STATE_MODULE_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_EMPTY_STATE_MODULE_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_MODULE_UPPERCASE_NAME
++IDS_SETTINGS_SAFETY_HUB_VERSION_MODULE_UPPERCASE_NAME,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_MODULE_LOWERCASE_NAME
++IDS_SETTINGS_SAFETY_HUB_VERSION_MODULE_LOWERCASE_NAME,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_PASSWORD_CHECK_SUBHEADER_NO_PASSWORDS
++IDS_SETTINGS_SAFETY_HUB_PASSWORD_CHECK_SUBHEADER_NO_PASSWORDS,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_USER_EDU_MODULE_HEADER
++IDS_SETTINGS_SAFETY_HUB_USER_EDU_MODULE_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_USER_EDU_DATA_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_USER_EDU_DATA_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_USER_EDU_INCOGNITO_HEADER
++IDS_SETTINGS_SAFETY_HUB_USER_EDU_INCOGNITO_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_HEADER_RESTART
++IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_HEADER_RESTART,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_HEADER_UPDATED
++IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_HEADER_UPDATED,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_NAVIGATION_ARIA_LABEL
++IDS_SETTINGS_SAFETY_HUB_VERSION_NAVIGATION_ARIA_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_RELAUNCH_ARIA_LABEL
++IDS_SETTINGS_SAFETY_HUB_VERSION_RELAUNCH_ARIA_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_ONE_PERMISSION_LABEL
++IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_ONE_PERMISSION_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_TWO_PERMISSIONS_LABEL
++IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_TWO_PERMISSIONS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_THREE_PERMISSIONS_LABEL
++IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_THREE_PERMISSIONS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_FOUR_OR_MORE_PERMISSIONS_LABEL
++IDS_SETTINGS_SAFETY_HUB_UNUSED_SITE_PERMISSIONS_REMOVED_FOUR_OR_MORE_PERMISSIONS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_ABUSIVE_NOTIFICATION_PERMISSIONS_SETTING_SUBLABEL
++IDS_SETTINGS_SAFETY_HUB_ABUSIVE_NOTIFICATION_PERMISSIONS_SETTING_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_SECURE_CONNECTIONS_SECTION_DESCRIPTION
++IDS_SETTINGS_SECURE_CONNECTIONS_SECTION_DESCRIPTION,
++#endif
++#ifdef IDS_SETTINGS_HTTPS_FIRST_MODE_SUBTITLE
++IDS_SETTINGS_HTTPS_FIRST_MODE_SUBTITLE,
++#endif
++#ifdef IDS_SETTINGS_HTTPS_FIRST_MODE_ENABLED_FULL_SUBLABEL
++IDS_SETTINGS_HTTPS_FIRST_MODE_ENABLED_FULL_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_HTTPS_FIRST_MODE_ENABLED_INCOGNITO_SUBLABEL
++IDS_SETTINGS_HTTPS_FIRST_MODE_ENABLED_INCOGNITO_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_HTTPS_FIRST_MODE_DISABLED_SUBLABEL
++IDS_SETTINGS_HTTPS_FIRST_MODE_DISABLED_SUBLABEL,
++#endif
++#ifdef IDS_SETTINGS_SKILLS_SETTING_LABEL
++IDS_SETTINGS_SKILLS_SETTING_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SKILLS_TOGGLE_LABEL
++IDS_SETTINGS_SKILLS_TOGGLE_LABEL,
++#endif
++#ifdef IDS_SETTINGS_DICTATION_SETTING_SUBLABEL
++IDS_SETTINGS_DICTATION_SETTING_SUBLABEL,
++#endif
++#ifdef IDS_ERRORPAGES_SUGGESTION_NETWORK_PREDICTION_BODY
++IDS_ERRORPAGES_SUGGESTION_NETWORK_PREDICTION_BODY,
++#endif
++#ifdef IDS_ERRORPAGES_SUGGESTION_FIREWALL_CONFIG_HEADER
++IDS_ERRORPAGES_SUGGESTION_FIREWALL_CONFIG_HEADER,
++#endif
++#ifdef IDS_ERRORPAGES_SUMMARY_BLOCKED_BY_CLIENT
++IDS_ERRORPAGES_SUMMARY_BLOCKED_BY_CLIENT,
++#endif
++#ifdef IDS_ERRORPAGES_SUGGESTION_PROXY_DISABLE_PLATFORM
++IDS_ERRORPAGES_SUGGESTION_PROXY_DISABLE_PLATFORM,
++#endif
++#ifdef IDS_FLAGS_UI_RELAUNCH_NOTICE
++IDS_FLAGS_UI_RELAUNCH_NOTICE,
++#endif
++#ifdef IDS_CRASH_DISABLED_MESSAGE
++IDS_CRASH_DISABLED_MESSAGE,
++#endif
++#ifdef IDS_SHORT_PRODUCT_LOGO_ALT_TEXT
++IDS_SHORT_PRODUCT_LOGO_ALT_TEXT,
++#endif
++#ifdef IDS_PAGE_INFO_INTERNAL_PAGE
++IDS_PAGE_INFO_INTERNAL_PAGE,
++#endif
++#ifdef IDS_SESSION_CRASHED_VIEW_MESSAGE
++IDS_SESSION_CRASHED_VIEW_MESSAGE,
++#endif
++#ifdef IDS_BLUETOOTH_DEVICE_CHOOSER_AUTHORIZE_BLUETOOTH
++IDS_BLUETOOTH_DEVICE_CHOOSER_AUTHORIZE_BLUETOOTH,
++#endif
+diff --git a/app/web3_brand_rename_ids_0054.inc b/app/web3_brand_rename_ids_0054.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..65fcfd8eb747e880df77af1d12f217db51e23fbf
+--- /dev/null
++++ b/app/web3_brand_rename_ids_0054.inc
+@@ -0,0 +1,1632 @@
++// Generated by a script. Do not edit by hand.
++// 543 strings that name Brave only in a translation (or in capitals) and were not in web3_brand_rename_ids_all.inc.
++// Same use as that file; each id is guarded so one list serves Linux, Windows and macOS.
++#ifdef IDS_3G_NOTIFICATION_MESSAGE
++IDS_3G_NOTIFICATION_MESSAGE,
++#endif
++#ifdef IDS_ABOUT_CROS_VERSION_LICENSE
++IDS_ABOUT_CROS_VERSION_LICENSE,
++#endif
++#ifdef IDS_ABOUT_CROS_WITH_LINUX_VERSION_LICENSE
++IDS_ABOUT_CROS_WITH_LINUX_VERSION_LICENSE,
++#endif
++#ifdef IDS_ACCESSIBLE_TEXT_CHROMELABS_BUTTON_ADDED_BY_ENTERPRISE_POLICY
++IDS_ACCESSIBLE_TEXT_CHROMELABS_BUTTON_ADDED_BY_ENTERPRISE_POLICY,
++#endif
++#ifdef IDS_ACCESSIBLE_TEXT_CHROMELABS_BUTTON_REMOVED_BY_ENTERPRISE_POLICY
++IDS_ACCESSIBLE_TEXT_CHROMELABS_BUTTON_REMOVED_BY_ENTERPRISE_POLICY,
++#endif
++#ifdef IDS_ACCOUNT_CHOOSER_HEADER_ACCESSIBILITY_LABEL
++IDS_ACCOUNT_CHOOSER_HEADER_ACCESSIBILITY_LABEL,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_DIALOG_TITLE
++IDS_ACCOUNT_MANAGER_DIALOG_TITLE,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_BODY
++IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_BODY,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_BODY_WITHOUT_INCOGNITO
++IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_BODY_WITHOUT_INCOGNITO,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_TITLE
++IDS_ACCOUNT_MANAGER_DIALOG_WELCOME_TITLE,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_ERROR_NO_INTERNET_BODY
++IDS_ACCOUNT_MANAGER_ERROR_NO_INTERNET_BODY,
++#endif
++#ifdef IDS_ACCOUNT_MANAGER_SECONDARY_ACCOUNTS_DISABLED_TEXT
++IDS_ACCOUNT_MANAGER_SECONDARY_ACCOUNTS_DISABLED_TEXT,
++#endif
++#ifdef IDS_ACCOUNT_MIGRATION_WELCOME_TEXT
++IDS_ACCOUNT_MIGRATION_WELCOME_TEXT,
++#endif
++#ifdef IDS_ACCOUNT_PREVIEW_PROMO_SUBTITLE_PASSWORDS
++IDS_ACCOUNT_PREVIEW_PROMO_SUBTITLE_PASSWORDS,
++#endif
++#ifdef IDS_ACC_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY
++IDS_ACC_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY,
++#endif
++#ifdef IDS_ACC_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY_SUFFIX
++IDS_ACC_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY_SUFFIX,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_ABOUT
++IDS_ACTION_SYNONYMS_ABOUT,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_CUSTOMIZE_CHROME
++IDS_ACTION_SYNONYMS_CUSTOMIZE_CHROME,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_EXIT
++IDS_ACTION_SYNONYMS_EXIT,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_MANAGE_GOOGLE_ACCOUNT
++IDS_ACTION_SYNONYMS_MANAGE_GOOGLE_ACCOUNT,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_OPEN_GLIC
++IDS_ACTION_SYNONYMS_OPEN_GLIC,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_OPTIONS
++IDS_ACTION_SYNONYMS_OPTIONS,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_PERFORMANCE
++IDS_ACTION_SYNONYMS_PERFORMANCE,
++#endif
++#ifdef IDS_ACTION_SYNONYMS_VISIT_CHROME_WEB_STORE
++IDS_ACTION_SYNONYMS_VISIT_CHROME_WEB_STORE,
++#endif
++#ifdef IDS_ADD_SUPERVISION_EXIT_DIALOG_BODY
++IDS_ADD_SUPERVISION_EXIT_DIALOG_BODY,
++#endif
++#ifdef IDS_AI_AGENT_NTP_ABOUT_THE_AI_PROFILE_CARD_DESCRIPTION
++IDS_AI_AGENT_NTP_ABOUT_THE_AI_PROFILE_CARD_DESCRIPTION,
++#endif
++#ifdef IDS_AI_AGENT_NTP_SWITCHING_BACK_CARD_DESCRIPTION
++IDS_AI_AGENT_NTP_SWITCHING_BACK_CARD_DESCRIPTION,
++#endif
++#ifdef IDS_APPLICATION_INFO_WEB_STORE_LINK
++IDS_APPLICATION_INFO_WEB_STORE_LINK,
++#endif
++#ifdef IDS_APP_HOME_LAUNCH_AT_STARTUP
++IDS_APP_HOME_LAUNCH_AT_STARTUP,
++#endif
++#ifdef IDS_APP_MANAGEMENT_APP_DETAILS_INSTALL_SOURCE_PLAY_STORE
++IDS_APP_MANAGEMENT_APP_DETAILS_INSTALL_SOURCE_PLAY_STORE,
++#endif
++#ifdef IDS_APP_MANAGEMENT_APP_DETAILS_INSTALL_SOURCE_WEB_STORE
++IDS_APP_MANAGEMENT_APP_DETAILS_INSTALL_SOURCE_WEB_STORE,
++#endif
++#ifdef IDS_APP_MANAGEMENT_FILE_HANDLING_SET_DEFAULTS_LINK
++IDS_APP_MANAGEMENT_FILE_HANDLING_SET_DEFAULTS_LINK,
++#endif
++#ifdef IDS_APP_MENU_BUTTON_UPDATE_ALT2
++IDS_APP_MENU_BUTTON_UPDATE_ALT2,
++#endif
++#ifdef IDS_APP_UNINSTALL_PROMPT_REMOVE_DATA_CHECKBOX_FOR_NON_GOOGLE
++IDS_APP_UNINSTALL_PROMPT_REMOVE_DATA_CHECKBOX_FOR_NON_GOOGLE,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_DRIVERS_LICENSE_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_DRIVERS_LICENSE_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_DRIVERS_LICENSE_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_DRIVERS_LICENSE_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_ID_CARD_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_ID_CARD_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_ID_CARD_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_ID_CARD_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_KNOWN_TRAVELER_NUMBER_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_KNOWN_TRAVELER_NUMBER_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_KNOWN_TRAVELER_NUMBER_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_KNOWN_TRAVELER_NUMBER_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_PASSPORT_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_PASSPORT_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_PASSPORT_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_PASSPORT_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_REDRESS_NUMBER_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_REDRESS_NUMBER_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_REDRESS_NUMBER_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_REDRESS_NUMBER_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_VEHICLE_ENTITY_BRANDED
++IDS_AUTOFILL_AI_ADD_VEHICLE_ENTITY_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ADD_VEHICLE_ENTITY_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_ADD_VEHICLE_ENTITY_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_ENTITY_STORED_IN_GOOGLE_WALLET_ACCESSIBILITY_LABEL
++IDS_AUTOFILL_AI_ENTITY_STORED_IN_GOOGLE_WALLET_ACCESSIBILITY_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_ID_CARD_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_ID_CARD_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_ID_CARD_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_ID_CARD_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_PASSPORT_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_SAVE_VEHICLE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_DRIVERS_LICENSE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_ID_CARD_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_ID_CARD_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_ID_CARD_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_ID_CARD_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_KNOWN_TRAVELER_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_NATIONAL_ID_CARD_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_PASSPORT_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_REDRESS_NUMBER_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED
++IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_ANDROID_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_BRANDED
++IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED
++IDS_AUTOFILL_AI_UPDATE_VEHICLE_ENTITY_DIALOG_TITLE_VARIANT_1_BRANDED,
++#endif
++#ifdef IDS_AUTOFILL_AI_VALUABLES_IPH_TITLE
++IDS_AUTOFILL_AI_VALUABLES_IPH_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_AI_WALLET_UPDATE_OR_MIGRATE_FAILURE_NOTIFICATION
++IDS_AUTOFILL_AI_WALLET_UPDATE_OR_MIGRATE_FAILURE_NOTIFICATION,
++#endif
++#ifdef IDS_AUTOFILL_BNPL_TOS_REVIEW_TEXT
++IDS_AUTOFILL_BNPL_TOS_REVIEW_TEXT,
++#endif
++#ifdef IDS_AUTOFILL_BNPL_TOS_REVIEW_TEXT_WALLET_BRANDING
++IDS_AUTOFILL_BNPL_TOS_REVIEW_TEXT_WALLET_BRANDING,
++#endif
++#ifdef IDS_AUTOFILL_CARD_BNPL_SUGGESTION_WITH_GOOGLE_PAY_IPH_BUBBLE_LABEL_DESKTOP
++IDS_AUTOFILL_CARD_BNPL_SUGGESTION_WITH_GOOGLE_PAY_IPH_BUBBLE_LABEL_DESKTOP,
++#endif
++#ifdef IDS_AUTOFILL_CARD_BNPL_SUGGESTION_WITH_GOOGLE_PAY_IPH_BUBBLE_LABEL_DESKTOP_SCREENREADER
++IDS_AUTOFILL_CARD_BNPL_SUGGESTION_WITH_GOOGLE_PAY_IPH_BUBBLE_LABEL_DESKTOP_SCREENREADER,
++#endif
++#ifdef IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_FALLBACK_LABEL
++IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_FALLBACK_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_LABEL
++IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_LABEL_SCREENREADER
++IDS_AUTOFILL_CARD_INFO_RETRIEVAL_SUGGESTION_IPH_BUBBLE_LABEL_SCREENREADER,
++#endif
++#ifdef IDS_AUTOFILL_CHURNED_USERS_BUBBLE_CONVENIENCE_DESCRIPTION
++IDS_AUTOFILL_CHURNED_USERS_BUBBLE_CONVENIENCE_DESCRIPTION,
++#endif
++#ifdef IDS_AUTOFILL_CHURNED_USERS_BUBBLE_SECURITY_DESCRIPTION
++IDS_AUTOFILL_CHURNED_USERS_BUBBLE_SECURITY_DESCRIPTION,
++#endif
++#ifdef IDS_AUTOFILL_DOWNSTREAM_CARD_AWARENESS_IPH_BUBBLE_LABEL
++IDS_AUTOFILL_DOWNSTREAM_CARD_AWARENESS_IPH_BUBBLE_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_DOWNSTREAM_CARD_AWARENESS_IPH_BUBBLE_LABEL_SCREENREADER
++IDS_AUTOFILL_DOWNSTREAM_CARD_AWARENESS_IPH_BUBBLE_LABEL_SCREENREADER,
++#endif
++#ifdef IDS_AUTOFILL_EDIT_SERVER_CREDIT_CARD
++IDS_AUTOFILL_EDIT_SERVER_CREDIT_CARD,
++#endif
++#ifdef IDS_AUTOFILL_EDIT_SERVER_CREDIT_CARD_IN_WALLET
++IDS_AUTOFILL_EDIT_SERVER_CREDIT_CARD_IN_WALLET,
++#endif
++#ifdef IDS_AUTOFILL_FROM_GOOGLE_ACCOUNT
++IDS_AUTOFILL_FROM_GOOGLE_ACCOUNT,
++#endif
++#ifdef IDS_AUTOFILL_FROM_GOOGLE_ACCOUNT_LONG
++IDS_AUTOFILL_FROM_GOOGLE_ACCOUNT_LONG,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_PAY_AND_AFFIRM_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_PAY_AND_AFFIRM_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_PAY_AND_AFTERPAY_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_PAY_AND_AFTERPAY_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_PAY_AND_KLARNA_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_PAY_AND_KLARNA_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_PAY_AND_ZIP_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_PAY_AND_ZIP_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_PAY_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_PAY_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_WALLET_LOGO_ACCESSIBLE_NAME
++IDS_AUTOFILL_GOOGLE_WALLET_LOGO_ACCESSIBLE_NAME,
++#endif
++#ifdef IDS_AUTOFILL_GOOGLE_WALLET_TITLE
++IDS_AUTOFILL_GOOGLE_WALLET_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_BODY
++IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_BODY,
++#endif
++#ifdef IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_SCREENREADER
++IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_SCREENREADER,
++#endif
++#ifdef IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_TITLE
++IDS_AUTOFILL_IPH_LOYALTY_CARD_SUGGESTION_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_LOYALTY_CARD_FIRST_TIME_USAGE_BOTTOM_SHEET_SUBTITLE
++IDS_AUTOFILL_LOYALTY_CARD_FIRST_TIME_USAGE_BOTTOM_SHEET_SUBTITLE,
++#endif
++#ifdef IDS_AUTOFILL_LOYALTY_CARD_FIRST_TIME_USAGE_BOTTOM_SHEET_TITLE
++IDS_AUTOFILL_LOYALTY_CARD_FIRST_TIME_USAGE_BOTTOM_SHEET_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_LOYALTY_CARD_WALLET_SETTINGS_BUTTON
++IDS_AUTOFILL_LOYALTY_CARD_WALLET_SETTINGS_BUTTON,
++#endif
++#ifdef IDS_AUTOFILL_MANAGE_LOYALTY_CARDS_A11Y_HINT
++IDS_AUTOFILL_MANAGE_LOYALTY_CARDS_A11Y_HINT,
++#endif
++#ifdef IDS_AUTOFILL_OFFERS_MESSAGE_TITLE
++IDS_AUTOFILL_OFFERS_MESSAGE_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_PAYMENT_METHODS_WALLET_REMINDER_NOTICE
++IDS_AUTOFILL_PAYMENT_METHODS_WALLET_REMINDER_NOTICE,
++#endif
++#ifdef IDS_AUTOFILL_PERSONAL_CONTEXT_SETTINGS_TOGGLE_SUMMARY
++IDS_AUTOFILL_PERSONAL_CONTEXT_SETTINGS_TOGGLE_SUMMARY,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARDHOLDER_NAME_PROMPT_UPLOAD_SAVE_EXPLANATION
++IDS_AUTOFILL_SAVE_CARDHOLDER_NAME_PROMPT_UPLOAD_SAVE_EXPLANATION,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARD_IN_GOOGLE_WALLET_PROMPT_TITLE
++IDS_AUTOFILL_SAVE_CARD_IN_GOOGLE_WALLET_PROMPT_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_EXPLANATION
++IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_EXPLANATION,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_EXPLANATION_SECURITY
++IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_EXPLANATION_SECURITY,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_V2_EXPLANATION
++IDS_AUTOFILL_SAVE_CARD_PROMPT_UPLOAD_TO_WALLET_V2_EXPLANATION,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CARD_TO_WALLET_CONFIRMATION_SUCCESS_DESCRIPTION_TEXT
++IDS_AUTOFILL_SAVE_CARD_TO_WALLET_CONFIRMATION_SUCCESS_DESCRIPTION_TEXT,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CVC_TO_WALLET_PROMPT_EXPLANATION_UPLOAD
++IDS_AUTOFILL_SAVE_CVC_TO_WALLET_PROMPT_EXPLANATION_UPLOAD,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_CVC_TO_WALLET_PROMPT_EXPLANATION_UPLOAD_IOS
++IDS_AUTOFILL_SAVE_CVC_TO_WALLET_PROMPT_EXPLANATION_UPLOAD_IOS,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_IBAN_TO_WALLET_PROMPT_TITLE
++IDS_AUTOFILL_SAVE_IBAN_TO_WALLET_PROMPT_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_SAVE_SERVER_IBAN_TO_WALLET_SUCCESS_SNACKBAR_MESSAGE_TEXT
++IDS_AUTOFILL_SAVE_SERVER_IBAN_TO_WALLET_SUCCESS_SNACKBAR_MESSAGE_TEXT,
++#endif
++#ifdef IDS_AUTOFILL_SETTINGS_EMAIL_VERIFICATION_WHEN_ON_CONFIRM
++IDS_AUTOFILL_SETTINGS_EMAIL_VERIFICATION_WHEN_ON_CONFIRM,
++#endif
++#ifdef IDS_AUTOFILL_SETTINGS_PAGE_BULK_REMOVE_CVC_FROM_WALLET_DESCRIPTION
++IDS_AUTOFILL_SETTINGS_PAGE_BULK_REMOVE_CVC_FROM_WALLET_DESCRIPTION,
++#endif
++#ifdef IDS_AUTOFILL_UPLOAD_IBAN_TO_WALLET_PROMPT_EXPLANATION
++IDS_AUTOFILL_UPLOAD_IBAN_TO_WALLET_PROMPT_EXPLANATION,
++#endif
++#ifdef IDS_AUTOFILL_VIRTUAL_CARD_ENROLLMENT_DIALOG_CONTENT_LABEL_V2
++IDS_AUTOFILL_VIRTUAL_CARD_ENROLLMENT_DIALOG_CONTENT_LABEL_V2,
++#endif
++#ifdef IDS_AUTOFILL_VIRTUAL_CARD_UNENROLL_DIALOG_LABEL
++IDS_AUTOFILL_VIRTUAL_CARD_UNENROLL_DIALOG_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_WALLET_DATA_SHARING_PROMO_BUTTON_LABEL
++IDS_AUTOFILL_WALLET_DATA_SHARING_PROMO_BUTTON_LABEL,
++#endif
++#ifdef IDS_AUTOFILL_WALLET_DATA_SHARING_PROMO_TITLE
++IDS_AUTOFILL_WALLET_DATA_SHARING_PROMO_TITLE,
++#endif
++#ifdef IDS_AUTOFILL_WALLET_REMINDER_NOTICE_BOTTOM_SHEET_CLOSED
++IDS_AUTOFILL_WALLET_REMINDER_NOTICE_BOTTOM_SHEET_CLOSED,
++#endif
++#ifdef IDS_AUTOFILL_WALLET_REMINDER_NOTICE_BOTTOM_SHEET_FULL_HEIGHT
++IDS_AUTOFILL_WALLET_REMINDER_NOTICE_BOTTOM_SHEET_FULL_HEIGHT,
++#endif
++#ifdef IDS_AUTOFILL_WEBAUTHN_OPT_IN_DIALOG_INSTRUCTION
++IDS_AUTOFILL_WEBAUTHN_OPT_IN_DIALOG_INSTRUCTION,
++#endif
++#ifdef IDS_AUTO_PICTURE_IN_PICTURE_DESCRIPTION
++IDS_AUTO_PICTURE_IN_PICTURE_DESCRIPTION,
++#endif
++#ifdef IDS_BOOKMARKS_ALL_BOOKMARKS_OPEN_SIDE_PANEL
++IDS_BOOKMARKS_ALL_BOOKMARKS_OPEN_SIDE_PANEL,
++#endif
++#ifdef IDS_BOOKMARKS_EMPTY_STATE_TITLE_GUEST
++IDS_BOOKMARKS_EMPTY_STATE_TITLE_GUEST,
++#endif
++#ifdef IDS_BOOKMARK_UPLOAD_MOVE_TO_ACCOUNT_DIALOG_SUBTITLE
++IDS_BOOKMARK_UPLOAD_MOVE_TO_ACCOUNT_DIALOG_SUBTITLE,
++#endif
++#ifdef IDS_BRAVE_DELETE_SYNC_ACCOUNT_BUTTON_AND_DIALOG_TITLE
++IDS_BRAVE_DELETE_SYNC_ACCOUNT_BUTTON_AND_DIALOG_TITLE,
++#endif
++#ifdef IDS_BRAVE_NEW_TAB_REWARDS_OPEN_PANEL
++IDS_BRAVE_NEW_TAB_REWARDS_OPEN_PANEL,
++#endif
++#ifdef IDS_BRAVE_NEW_TAB_SPONSORED_IMAGE_ENABLE_REWARDS
++IDS_BRAVE_NEW_TAB_SPONSORED_IMAGE_ENABLE_REWARDS,
++#endif
++#ifdef IDS_BRAVE_ORIGIN_STARTUP_LINUX_FREE_BUTTON
++IDS_BRAVE_ORIGIN_STARTUP_LINUX_FREE_BUTTON,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_ADS_NOT_INITIALIZED
++IDS_BRAVE_REWARDS_INTERNALS_ADS_NOT_INITIALIZED,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_BOOT_STAMP
++IDS_BRAVE_REWARDS_INTERNALS_BOOT_STAMP,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_CONTRIBUTION_STEP_REWARDS_OFF
++IDS_BRAVE_REWARDS_INTERNALS_CONTRIBUTION_STEP_REWARDS_OFF,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_WALLET_NOT_CREATED
++IDS_BRAVE_REWARDS_INTERNALS_WALLET_NOT_CREATED,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_WALLET_PAYMENT_ID
++IDS_BRAVE_REWARDS_INTERNALS_WALLET_PAYMENT_ID,
++#endif
++#ifdef IDS_BRAVE_REWARDS_INTERNALS_WALLET_STATUS
++IDS_BRAVE_REWARDS_INTERNALS_WALLET_STATUS,
++#endif
++#ifdef IDS_BRAVE_REWARDS_ONBOARDING_GEO_SUCCESS_TEXT
++IDS_BRAVE_REWARDS_ONBOARDING_GEO_SUCCESS_TEXT,
++#endif
++#ifdef IDS_BRAVE_REWARDS_ONBOARDING_START_USING_REWARDS
++IDS_BRAVE_REWARDS_ONBOARDING_START_USING_REWARDS,
++#endif
++#ifdef IDS_BRAVE_SEARCH_CONVERSION_PROMOTION_BANNER_TYPE_D_DESC
++IDS_BRAVE_SEARCH_CONVERSION_PROMOTION_BANNER_TYPE_D_DESC,
++#endif
++#ifdef IDS_BRAVE_SETTINGS_GET_MORE_EXTENSIONS_SUBLABEL
++IDS_BRAVE_SETTINGS_GET_MORE_EXTENSIONS_SUBLABEL,
++#endif
++#ifdef IDS_BRAVE_SHIELDS_AD_BLOCK_ONLY_MODE_ENABLE_DESC
++IDS_BRAVE_SHIELDS_AD_BLOCK_ONLY_MODE_ENABLE_DESC,
++#endif
++#ifdef IDS_BRAVE_SHIELDS_ALLOW_ELEMENT_BLOCKER_IN_PRIVATE_LABEL_SUBLABEL
++IDS_BRAVE_SHIELDS_ALLOW_ELEMENT_BLOCKER_IN_PRIVATE_LABEL_SUBLABEL,
++#endif
++#ifdef IDS_BRAVE_SHIELDS_DOWN
++IDS_BRAVE_SHIELDS_DOWN,
++#endif
++#ifdef IDS_BRAVE_SHIELDS_STANDALONE
++IDS_BRAVE_SHIELDS_STANDALONE,
++#endif
++#ifdef IDS_BRAVE_SHIELDS_UP
++IDS_BRAVE_SHIELDS_UP,
++#endif
++#ifdef IDS_BRAVE_SYNC_DELETE_ACCOUNT_DESCRIPTION_PARTIAL_3
++IDS_BRAVE_SYNC_DELETE_ACCOUNT_DESCRIPTION_PARTIAL_3,
++#endif
++#ifdef IDS_BRAVE_SYNC_ENTER_CODE_BUTTON
++IDS_BRAVE_SYNC_ENTER_CODE_BUTTON,
++#endif
++#ifdef IDS_BRAVE_SYNC_SCAN_CODE_TITLE
++IDS_BRAVE_SYNC_SCAN_CODE_TITLE,
++#endif
++#ifdef IDS_BRAVE_SYNC_SETUP_TITLE
++IDS_BRAVE_SYNC_SETUP_TITLE,
++#endif
++#ifdef IDS_BRAVE_SYNC_START_NEW_CHAIN_BUTTON
++IDS_BRAVE_SYNC_START_NEW_CHAIN_BUTTON,
++#endif
++#ifdef IDS_BRAVE_TALK_WIDGET_TITLE
++IDS_BRAVE_TALK_WIDGET_TITLE,
++#endif
++#ifdef IDS_BRAVE_UI_ADS
++IDS_BRAVE_UI_ADS,
++#endif
++#ifdef IDS_BRAVE_UI_ADS_HISTORY_SUBTITLE
++IDS_BRAVE_UI_ADS_HISTORY_SUBTITLE,
++#endif
++#ifdef IDS_BRAVE_UI_BRAVE_REWARDS_TOOLBAR
++IDS_BRAVE_UI_BRAVE_REWARDS_TOOLBAR,
++#endif
++#ifdef IDS_BRAVE_UI_EARNINGS_ADS
++IDS_BRAVE_UI_EARNINGS_ADS,
++#endif
++#ifdef IDS_BRAVE_VPN_ABOUT
++IDS_BRAVE_VPN_ABOUT,
++#endif
++#ifdef IDS_BRAVE_VPN_FALLBACK_DIALOG_TEXT
++IDS_BRAVE_VPN_FALLBACK_DIALOG_TEXT,
++#endif
++#ifdef IDS_BRAVE_WALLET_ALLOW_CHANGE_NETWORK_DESCRIPTION
++IDS_BRAVE_WALLET_ALLOW_CHANGE_NETWORK_DESCRIPTION,
++#endif
++#ifdef IDS_BRAVE_WALLET_CARD_HUB_GET_STARTED_TITLE
++IDS_BRAVE_WALLET_CARD_HUB_GET_STARTED_TITLE,
++#endif
++#ifdef IDS_BRAVE_WALLET_DISCLOSURE_THREE
++IDS_BRAVE_WALLET_DISCLOSURE_THREE,
++#endif
++#ifdef IDS_BRAVE_WALLET_ENABLE_REWARDS
++IDS_BRAVE_WALLET_ENABLE_REWARDS,
++#endif
++#ifdef IDS_BRAVE_WALLET_SOLANA_INS_PARAM_SPACE
++IDS_BRAVE_WALLET_SOLANA_INS_PARAM_SPACE,
++#endif
++#ifdef IDS_BRAVE_WALLET_WELCOME_PANEL_DESCRIPTION
++IDS_BRAVE_WALLET_WELCOME_PANEL_DESCRIPTION,
++#endif
++#ifdef IDS_BRAVE_WALLET_WELCOME_TITLE
++IDS_BRAVE_WALLET_WELCOME_TITLE,
++#endif
++#ifdef IDS_BRAVE_WELCOME_SEND_REPORTS_LABEL
++IDS_BRAVE_WELCOME_SEND_REPORTS_LABEL,
++#endif
++#ifdef IDS_CAMERA_CANNOT_ACCESS
++IDS_CAMERA_CANNOT_ACCESS,
++#endif
++#ifdef IDS_CAMERA_MICROPHONE_CANNOT_ACCESS
++IDS_CAMERA_MICROPHONE_CANNOT_ACCESS,
++#endif
++#ifdef IDS_CHAT_UI_ABOUT_TITLE
++IDS_CHAT_UI_ABOUT_TITLE,
++#endif
++#ifdef IDS_CHAT_UI_ATTACHMENTS_BOOKMARKS_DESCRIPTION
++IDS_CHAT_UI_ATTACHMENTS_BOOKMARKS_DESCRIPTION,
++#endif
++#ifdef IDS_CHAT_UI_ATTACHMENTS_HISTORY_DESCRIPTION
++IDS_CHAT_UI_ATTACHMENTS_HISTORY_DESCRIPTION,
++#endif
++#ifdef IDS_CHAT_UI_ATTACHMENTS_MENU_TITLE
++IDS_CHAT_UI_ATTACHMENTS_MENU_TITLE,
++#endif
++#ifdef IDS_CHAT_UI_ATTACHMENTS_TABS_DESCRIPTION
++IDS_CHAT_UI_ATTACHMENTS_TABS_DESCRIPTION,
++#endif
++#ifdef IDS_CHAT_UI_MENU_CONVERSATION_HISTORY
++IDS_CHAT_UI_MENU_CONVERSATION_HISTORY,
++#endif
++#ifdef IDS_CHAT_UI_MENU_RENAME_CONVERSATION
++IDS_CHAT_UI_MENU_RENAME_CONVERSATION,
++#endif
++#ifdef IDS_CHROMELABS_SEND_FEEDBACK
++IDS_CHROMELABS_SEND_FEEDBACK,
++#endif
++#ifdef IDS_CHROME_OS_NOTIFICATION_SOURCE
++IDS_CHROME_OS_NOTIFICATION_SOURCE,
++#endif
++#ifdef IDS_CHROME_SHORTCUT_DESCRIPTION
++IDS_CHROME_SHORTCUT_DESCRIPTION,
++#endif
++#ifdef IDS_CHROME_WHATS_NEW
++IDS_CHROME_WHATS_NEW,
++#endif
++#ifdef IDS_COLLABORATION_ENTREPRISE_SIGNIN_DISABLED_HEADER
++IDS_COLLABORATION_ENTREPRISE_SIGNIN_DISABLED_HEADER,
++#endif
++#ifdef IDS_COLLABORATION_SYNC_DESCRIPTION
++IDS_COLLABORATION_SYNC_DESCRIPTION,
++#endif
++#ifdef IDS_CONNECTION_HELP_GENERAL_HELP
++IDS_CONNECTION_HELP_GENERAL_HELP,
++#endif
++#ifdef IDS_CONNECT_TO_ONEDRIVE_BODY_TEXT
++IDS_CONNECT_TO_ONEDRIVE_BODY_TEXT,
++#endif
++#ifdef IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DOCS
++IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DOCS,
++#endif
++#ifdef IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DRIVE
++IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DRIVE_FOLDER
++IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_DRIVE_FOLDER,
++#endif
++#ifdef IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_PHOTOS
++IDS_CONTENT_SUGGESTION_DESCRIPTION_GOOGLE_PHOTOS,
++#endif
++#ifdef IDS_CONTEXTUAL_CUEING_SETTINGS_WHEN_ON_1
++IDS_CONTEXTUAL_CUEING_SETTINGS_WHEN_ON_1,
++#endif
++#ifdef IDS_CONTEXTUAL_SEARCH_OPEN_LENS_ACTION_LABEL_ALT
++IDS_CONTEXTUAL_SEARCH_OPEN_LENS_ACTION_LABEL_ALT,
++#endif
++#ifdef IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_GOOGLE_COM_ACCOUNTS
++IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_GOOGLE_COM_ACCOUNTS,
++#endif
++#ifdef IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_GOOGLE_COM
++IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_GOOGLE_COM,
++#endif
++#ifdef IDS_CRASHED_TAB_FEEDBACK_LINK
++IDS_CRASHED_TAB_FEEDBACK_LINK,
++#endif
++#ifdef IDS_CRASHED_TAB_FEEDBACK_MESSAGE
++IDS_CRASHED_TAB_FEEDBACK_MESSAGE,
++#endif
++#ifdef IDS_CRASH_TITLE
++IDS_CRASH_TITLE,
++#endif
++#ifdef IDS_CREATE_SHORTCUTS_DESKTOP_CHKBOX
++IDS_CREATE_SHORTCUTS_DESKTOP_CHKBOX,
++#endif
++#ifdef IDS_CREDENTIAL_LEAK_CHANGE_AND_CHECK_PASSWORDS_MESSAGE_GPM_NON_BRANDED
++IDS_CREDENTIAL_LEAK_CHANGE_AND_CHECK_PASSWORDS_MESSAGE_GPM_NON_BRANDED,
++#endif
++#ifdef IDS_CREDENTIAL_LEAK_CHANGE_PASSWORD_MESSAGE_GPM_NON_BRANDED
++IDS_CREDENTIAL_LEAK_CHANGE_PASSWORD_MESSAGE_GPM_NON_BRANDED,
++#endif
++#ifdef IDS_CUSTOMIZE_TOOLBAR_TOGGLE_REWARD
++IDS_CUSTOMIZE_TOOLBAR_TOGGLE_REWARD,
++#endif
++#ifdef IDS_DATA_SHARING_NEED_SIGN_IN_BODY
++IDS_DATA_SHARING_NEED_SIGN_IN_BODY,
++#endif
++#ifdef IDS_DEV_TOOLS_CONFIRM_ADD_FILE_SYSTEM_MESSAGE
++IDS_DEV_TOOLS_CONFIRM_ADD_FILE_SYSTEM_MESSAGE,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_ENCRYPTED_ARCHIVE
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_ENCRYPTED_ARCHIVE,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_UPDATED
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_DEEP_SCANNING_PROMPT_UPDATED,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_IMMEDIATE_DEEP_SCAN_IN_PROGRESS
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_IMMEDIATE_DEEP_SCAN_IN_PROGRESS,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_NO_SAFE_BROWSING
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_NO_SAFE_BROWSING,
++#endif
++#ifdef IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_SAFE_BROWSING_SETTING_LINK
++IDS_DOWNLOAD_BUBBLE_SUBPAGE_SUMMARY_WARNING_SAFE_BROWSING_SETTING_LINK,
++#endif
++#ifdef IDS_ECHO_CONSENT_DIALOG_TEXT
++IDS_ECHO_CONSENT_DIALOG_TEXT,
++#endif
++#ifdef IDS_ECHO_DISABLED_CONSENT_DIALOG_TEXT
++IDS_ECHO_DISABLED_CONSENT_DIALOG_TEXT,
++#endif
++#ifdef IDS_EMAIL_ALIASES_PROMO_CENTER_ILLUSTRATION_WINDOW_EMAIL_PLACEHOLDER_END
++IDS_EMAIL_ALIASES_PROMO_CENTER_ILLUSTRATION_WINDOW_EMAIL_PLACEHOLDER_END,
++#endif
++#ifdef IDS_ENS_OFFCHAIN_LOOKUP_OPT_IN_PRIMARY_PARAGRAPH
++IDS_ENS_OFFCHAIN_LOOKUP_OPT_IN_PRIMARY_PARAGRAPH,
++#endif
++#ifdef IDS_ENS_OFFCHAIN_LOOKUP_OPT_IN_TITLE
++IDS_ENS_OFFCHAIN_LOOKUP_OPT_IN_TITLE,
++#endif
++#ifdef IDS_ERRORPAGES_SUGGESTION_DIAGNOSE_CHECK_TYPO_STANDALONE
++IDS_ERRORPAGES_SUGGESTION_DIAGNOSE_CHECK_TYPO_STANDALONE,
++#endif
++#ifdef IDS_ERRORPAGE_DINO_ARIA_LABEL
++IDS_ERRORPAGE_DINO_ARIA_LABEL,
++#endif
++#ifdef IDS_ERRORPAGE_DINO_ARIA_LABEL_HYBRID
++IDS_ERRORPAGE_DINO_ARIA_LABEL_HYBRID,
++#endif
++#ifdef IDS_ERRORPAGE_DINO_ARIA_LABEL_KEYBOARD
++IDS_ERRORPAGE_DINO_ARIA_LABEL_KEYBOARD,
++#endif
++#ifdef IDS_ERRORPAGE_DINO_ARIA_LABEL_TOUCH
++IDS_ERRORPAGE_DINO_ARIA_LABEL_TOUCH,
++#endif
++#ifdef IDS_EXTENSIONS_BLOCKLISTED_CWS_POLICY_VIOLATION
++IDS_EXTENSIONS_BLOCKLISTED_CWS_POLICY_VIOLATION,
++#endif
++#ifdef IDS_EXTENSIONS_DISABLED_PUBLISHED_IN_STORE_REQUIRED_BY_POLICY
++IDS_EXTENSIONS_DISABLED_PUBLISHED_IN_STORE_REQUIRED_BY_POLICY,
++#endif
++#ifdef IDS_EXTENSIONS_DISABLED_UNSUPPORTED_DEVELOPER_MODE
++IDS_EXTENSIONS_DISABLED_UNSUPPORTED_DEVELOPER_MODE,
++#endif
++#ifdef IDS_EXTENSIONS_DISABLED_UNSUPPORTED_DEVELOPER_MODE_DETAILS
++IDS_EXTENSIONS_DISABLED_UNSUPPORTED_DEVELOPER_MODE_DETAILS,
++#endif
++#ifdef IDS_EXTENSIONS_INSTALL_LOCATION_UNKNOWN
++IDS_EXTENSIONS_INSTALL_LOCATION_UNKNOWN,
++#endif
++#ifdef IDS_EXTENSIONS_ITEM_CHROME_WEB_STORE
++IDS_EXTENSIONS_ITEM_CHROME_WEB_STORE,
++#endif
++#ifdef IDS_EXTENSIONS_ITEM_SOURCE_WEBSTORE
++IDS_EXTENSIONS_ITEM_SOURCE_WEBSTORE,
++#endif
++#ifdef IDS_EXTENSIONS_KIOSK_ADD_APP_HINT
++IDS_EXTENSIONS_KIOSK_ADD_APP_HINT,
++#endif
++#ifdef IDS_EXTENSIONS_MOVE_TO_ACCOUNT_DIALOG_SUBTITLE
++IDS_EXTENSIONS_MOVE_TO_ACCOUNT_DIALOG_SUBTITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_DISABLED_HEADER
++IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_DISABLED_HEADER,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_WARNING_SUBTITLE
++IDS_EXTENSIONS_MV2_DEPRECATION_MESSAGE_WARNING_SUBTITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_DISABLED_HEADER
++IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_DISABLED_HEADER,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_WARNING_SUBTITLE
++IDS_EXTENSIONS_MV2_DEPRECATION_PANEL_WARNING_SUBTITLE,
++#endif
++#ifdef IDS_EXTENSIONS_MV2_DEPRECATION_UNSUPPORTED_EXTENSION_OFF_TEXT
++IDS_EXTENSIONS_MV2_DEPRECATION_UNSUPPORTED_EXTENSION_OFF_TEXT,
++#endif
++#ifdef IDS_EXTENSIONS_SC_POLICY_VIOLATION_OFF
++IDS_EXTENSIONS_SC_POLICY_VIOLATION_OFF,
++#endif
++#ifdef IDS_EXTENSIONS_SC_POLICY_VIOLATION_ON
++IDS_EXTENSIONS_SC_POLICY_VIOLATION_ON,
++#endif
++#ifdef IDS_EXTENSIONS_SUBMENU_CHROME_WEBSTORE_ITEM
++IDS_EXTENSIONS_SUBMENU_CHROME_WEBSTORE_ITEM,
++#endif
++#ifdef IDS_EXTENSIONS_WHATS_NEW_PROMO
++IDS_EXTENSIONS_WHATS_NEW_PROMO,
++#endif
++#ifdef IDS_EXTENSIONS_ZERO_STATE_IPH_WEB_STORE_LINK
++IDS_EXTENSIONS_ZERO_STATE_IPH_WEB_STORE_LINK,
++#endif
++#ifdef IDS_EXTENSION_INSTALL_KIOSK_MODE_ONLY
++IDS_EXTENSION_INSTALL_KIOSK_MODE_ONLY,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_CAN_ACCESS
++IDS_EXTENSION_PROMPT_CAN_ACCESS,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_STORE_LINK
++IDS_EXTENSION_PROMPT_STORE_LINK,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_DIAGNOSTICS
++IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_DIAGNOSTICS,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_EVENTS
++IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_EVENTS,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY
++IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY_SERIAL_NUMBER
++IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY_SERIAL_NUMBER,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_ENTERPRISE_REMOTE_APPS
++IDS_EXTENSION_PROMPT_WARNING_ENTERPRISE_REMOTE_APPS,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_SYNCFILESYSTEM
++IDS_EXTENSION_PROMPT_WARNING_SYNCFILESYSTEM,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WARNING_TRANSIENT_BACKGROUND
++IDS_EXTENSION_PROMPT_WARNING_TRANSIENT_BACKGROUND,
++#endif
++#ifdef IDS_EXTENSION_PROMPT_WILL_HAVE_ACCESS_TO
++IDS_EXTENSION_PROMPT_WILL_HAVE_ACCESS_TO,
++#endif
++#ifdef IDS_EXTENSION_WEB_STORE_TITLE
++IDS_EXTENSION_WEB_STORE_TITLE,
++#endif
++#ifdef IDS_EXTENSION_WEB_STORE_TITLE_SHORT
++IDS_EXTENSION_WEB_STORE_TITLE_SHORT,
++#endif
++#ifdef IDS_FACILITATED_PAYMENTS_GOOGLE_PAY
++IDS_FACILITATED_PAYMENTS_GOOGLE_PAY,
++#endif
++#ifdef IDS_FEATURE_SHOWCASE_GEMINI_DISCLOSURE_2_KR
++IDS_FEATURE_SHOWCASE_GEMINI_DISCLOSURE_2_KR,
++#endif
++#ifdef IDS_FEATURE_SHOWCASE_LENS_OVERLAY_DISCLOSURE
++IDS_FEATURE_SHOWCASE_LENS_OVERLAY_DISCLOSURE,
++#endif
++#ifdef IDS_FEEDBACK_CONSENT_CHECKBOX_LABEL
++IDS_FEEDBACK_CONSENT_CHECKBOX_LABEL,
++#endif
++#ifdef IDS_FEEDBACK_REPORT_APP_TITLE
++IDS_FEEDBACK_REPORT_APP_TITLE,
++#endif
++#ifdef IDS_FLAGS_UI_RESET_ACKNOWLEDGED
++IDS_FLAGS_UI_RESET_ACKNOWLEDGED,
++#endif
++#ifdef IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_OTHER_GEIC_HEADER
++IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_OTHER_GEIC_HEADER,
++#endif
++#ifdef IDS_GLIC_RELAUNCH_REQUIRED_GEMINI_TO_GEIC_HEADER
++IDS_GLIC_RELAUNCH_REQUIRED_GEMINI_TO_GEIC_HEADER,
++#endif
++#ifdef IDS_GOOGLE_SEARCH_BOX_MULTIMODAL_IMAGE_THUMBNAIL
++IDS_GOOGLE_SEARCH_BOX_MULTIMODAL_IMAGE_THUMBNAIL,
++#endif
++#ifdef IDS_HISTORY_CLUSTERS_OPEN_INCOGNITO
++IDS_HISTORY_CLUSTERS_OPEN_INCOGNITO,
++#endif
++#ifdef IDS_HTTPS_ONLY_MODE_WITH_ADVANCED_PROTECTION_PRIMARY_PARAGRAPH_ANDROID
++IDS_HTTPS_ONLY_MODE_WITH_ADVANCED_PROTECTION_PRIMARY_PARAGRAPH_ANDROID,
++#endif
++#ifdef IDS_IDLE_TIMEOUT_CLOSE_COUNTDOWN
++IDS_IDLE_TIMEOUT_CLOSE_COUNTDOWN,
++#endif
++#ifdef IDS_INSTALLED_PRODUCT_OS_NAME
++IDS_INSTALLED_PRODUCT_OS_NAME,
++#endif
++#ifdef IDS_IOS_DESKTOP_LENS_PROMO_BUBBLE_TITLE_REMINDER
++IDS_IOS_DESKTOP_LENS_PROMO_BUBBLE_TITLE_REMINDER,
++#endif
++#ifdef IDS_IOS_DESKTOP_PROMO_BUBBLE_LENS_FEATURE_NAME
++IDS_IOS_DESKTOP_PROMO_BUBBLE_LENS_FEATURE_NAME,
++#endif
++#ifdef IDS_LENS_OVERLAY_SEND_FEEDBACK_BUTTON_LABEL
++IDS_LENS_OVERLAY_SEND_FEEDBACK_BUTTON_LABEL,
++#endif
++#ifdef IDS_LENS_PERMISSION_BUBBLE_DIALOG_CSB_DESCRIPTION
++IDS_LENS_PERMISSION_BUBBLE_DIALOG_CSB_DESCRIPTION,
++#endif
++#ifdef IDS_LENS_PERMISSION_BUBBLE_DIALOG_DESCRIPTION
++IDS_LENS_PERMISSION_BUBBLE_DIALOG_DESCRIPTION,
++#endif
++#ifdef IDS_LENS_PERMISSION_BUBBLE_DIALOG_NON_BLOCKING_DESCRIPTION
++IDS_LENS_PERMISSION_BUBBLE_DIALOG_NON_BLOCKING_DESCRIPTION,
++#endif
++#ifdef IDS_LENS_REGION_SEARCH_BUBBLE_TEXT
++IDS_LENS_REGION_SEARCH_BUBBLE_TEXT,
++#endif
++#ifdef IDS_LENS_SEARCH_UPLOAD_DIALOG_TITLE
++IDS_LENS_SEARCH_UPLOAD_DIALOG_TITLE,
++#endif
++#ifdef IDS_LENS_SEARCH_UPLOAD_DIALOG_TITLE_SHORT
++IDS_LENS_SEARCH_UPLOAD_DIALOG_TITLE_SHORT,
++#endif
++#ifdef IDS_LENS_SELECTION_SUGGESTION_DEFAULT_LABEL
++IDS_LENS_SELECTION_SUGGESTION_DEFAULT_LABEL,
++#endif
++#ifdef IDS_LENS_SEND_FEEDBACK
++IDS_LENS_SEND_FEEDBACK,
++#endif
++#ifdef IDS_LENS_SEND_FEEDBACK_PLACEHOLDER
++IDS_LENS_SEND_FEEDBACK_PLACEHOLDER,
++#endif
++#ifdef IDS_LOCAL_TEST_POLICIES_ENABLED
++IDS_LOCAL_TEST_POLICIES_ENABLED,
++#endif
++#ifdef IDS_LOOMNIBOX_FRE_LENS_PRIMARY
++IDS_LOOMNIBOX_FRE_LENS_PRIMARY,
++#endif
++#ifdef IDS_MANAGEMENT_FILES_CLOUD_UPLOAD_GOOGLE_DRIVE
++IDS_MANAGEMENT_FILES_CLOUD_UPLOAD_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_MANAGEMENT_FILES_CLOUD_UPLOAD_GOOGLE_DRIVE_AND_ONEDRIVE
++IDS_MANAGEMENT_FILES_CLOUD_UPLOAD_GOOGLE_DRIVE_AND_ONEDRIVE,
++#endif
++#ifdef IDS_MANAGEMENT_FILE_ATTACHED_VISIBLE_DATA
++IDS_MANAGEMENT_FILE_ATTACHED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_FILE_DOWNLOADED_VISIBLE_DATA
++IDS_MANAGEMENT_FILE_DOWNLOADED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_FILE_TRANSFER_VISIBLE_DATA
++IDS_MANAGEMENT_FILE_TRANSFER_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_PAGE_PRINTED_VISIBLE_DATA
++IDS_MANAGEMENT_PAGE_PRINTED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_PAGE_VISITED_VISIBLE_DATA
++IDS_MANAGEMENT_PAGE_VISITED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_TEXT_COPIED_VISIBLE_DATA
++IDS_MANAGEMENT_TEXT_COPIED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MANAGEMENT_TEXT_ENTERED_VISIBLE_DATA
++IDS_MANAGEMENT_TEXT_ENTERED_VISIBLE_DATA,
++#endif
++#ifdef IDS_MEDIA_ROUTER_ABOUT
++IDS_MEDIA_ROUTER_ABOUT,
++#endif
++#ifdef IDS_MEDIA_ROUTER_FEEDBACK_ALLOW_CONTACT_BY_EMAIL
++IDS_MEDIA_ROUTER_FEEDBACK_ALLOW_CONTACT_BY_EMAIL,
++#endif
++#ifdef IDS_MEDIA_ROUTER_FEEDBACK_FINE_LOGS_WARNING
++IDS_MEDIA_ROUTER_FEEDBACK_FINE_LOGS_WARNING,
++#endif
++#ifdef IDS_MEDIA_ROUTER_FEEDBACK_LOGS_HEADER
++IDS_MEDIA_ROUTER_FEEDBACK_LOGS_HEADER,
++#endif
++#ifdef IDS_MEMORY_SAVER_MODE_PROMO_TEXT
++IDS_MEMORY_SAVER_MODE_PROMO_TEXT,
++#endif
++#ifdef IDS_MESSAGE_MISSING_CAMERA_PERMISSION_TITLE
++IDS_MESSAGE_MISSING_CAMERA_PERMISSION_TITLE,
++#endif
++#ifdef IDS_MESSAGE_MISSING_LOCATION_PERMISSION_TITLE
++IDS_MESSAGE_MISSING_LOCATION_PERMISSION_TITLE,
++#endif
++#ifdef IDS_MESSAGE_MISSING_MICROPHONE_CAMERA_PERMISSION_TITLE
++IDS_MESSAGE_MISSING_MICROPHONE_CAMERA_PERMISSION_TITLE,
++#endif
++#ifdef IDS_MESSAGE_MISSING_MICROPHONE_PERMISSION_TITLE
++IDS_MESSAGE_MISSING_MICROPHONE_PERMISSION_TITLE,
++#endif
++#ifdef IDS_MESSAGE_MISSING_STORAGE_ACCESS_PERMISSION_TITLE
++IDS_MESSAGE_MISSING_STORAGE_ACCESS_PERMISSION_TITLE,
++#endif
++#ifdef IDS_MICROPHONE_CANNOT_ACCESS
++IDS_MICROPHONE_CANNOT_ACCESS,
++#endif
++#ifdef IDS_NEARBY_CONTACT_VISIBILITY_NO_CONTACTS_TITLE
++IDS_NEARBY_CONTACT_VISIBILITY_NO_CONTACTS_TITLE,
++#endif
++#ifdef IDS_NETWORK_UI_NETWORK_LOGS_CHROME_LOGS
++IDS_NETWORK_UI_NETWORK_LOGS_CHROME_LOGS,
++#endif
++#ifdef IDS_NEW_OFFTHERECORD_WINDOW_TOR
++IDS_NEW_OFFTHERECORD_WINDOW_TOR,
++#endif
++#ifdef IDS_NEW_TAB_APP_DETAILS
++IDS_NEW_TAB_APP_DETAILS,
++#endif
++#ifdef IDS_NEW_TAB_HIDE_TALK_WIDGET_LABEL
++IDS_NEW_TAB_HIDE_TALK_WIDGET_LABEL,
++#endif
++#ifdef IDS_NEW_TAB_SHOW_REWARDS_WIDGET_LABEL
++IDS_NEW_TAB_SHOW_REWARDS_WIDGET_LABEL,
++#endif
++#ifdef IDS_NEW_TAB_SHOW_SEARCH_BOX_LABEL
++IDS_NEW_TAB_SHOW_SEARCH_BOX_LABEL,
++#endif
++#ifdef IDS_NEW_TAB_SHOW_TALK_WIDGET_LABEL
++IDS_NEW_TAB_SHOW_TALK_WIDGET_LABEL,
++#endif
++#ifdef IDS_NEW_TAB_VPN_WIDGET_TITLE
++IDS_NEW_TAB_VPN_WIDGET_TITLE,
++#endif
++#ifdef IDS_NOTIFICATIONS_TURNED_OFF_IN_MACOS
++IDS_NOTIFICATIONS_TURNED_OFF_IN_MACOS,
++#endif
++#ifdef IDS_NTP_COMPOSE_ADD_DRIVE
++IDS_NTP_COMPOSE_ADD_DRIVE,
++#endif
++#ifdef IDS_NTP_CUSTOMIZE_CHROME_WEBSTORE_LABEL
++IDS_NTP_CUSTOMIZE_CHROME_WEBSTORE_LABEL,
++#endif
++#ifdef IDS_NTP_CUSTOMIZE_MENU_TOOLBAR_LABEL
++IDS_NTP_CUSTOMIZE_MENU_TOOLBAR_LABEL,
++#endif
++#ifdef IDS_NTP_DOODLE_SHARE_DIALOG_LINK_LABEL
++IDS_NTP_DOODLE_SHARE_DIALOG_LINK_LABEL,
++#endif
++#ifdef IDS_NTP_DOODLE_SHARE_LABEL
++IDS_NTP_DOODLE_SHARE_LABEL,
++#endif
++#ifdef IDS_NTP_DRIVE_DISCLAIMER_ERROR
++IDS_NTP_DRIVE_DISCLAIMER_ERROR,
++#endif
++#ifdef IDS_NTP_MODULES_DRIVE_DISABLE_BUTTON_TEXT
++IDS_NTP_MODULES_DRIVE_DISABLE_BUTTON_TEXT,
++#endif
++#ifdef IDS_NTP_MODULES_DRIVE_DISABLE_BUTTON_TEXT_V2
++IDS_NTP_MODULES_DRIVE_DISABLE_BUTTON_TEXT_V2,
++#endif
++#ifdef IDS_NTP_MODULES_DRIVE_MORE_ACTIONS_BUTTON_TEXT
++IDS_NTP_MODULES_DRIVE_MORE_ACTIONS_BUTTON_TEXT,
++#endif
++#ifdef IDS_NTP_MODULES_DRIVE_NAME
++IDS_NTP_MODULES_DRIVE_NAME,
++#endif
++#ifdef IDS_NTP_MODULES_DRIVE_SEE_MORE_ACCNAME
++IDS_NTP_MODULES_DRIVE_SEE_MORE_ACCNAME,
++#endif
++#ifdef IDS_NTP_MODULES_HISTORY_CLUSTERS_SENTENCE2
++IDS_NTP_MODULES_HISTORY_CLUSTERS_SENTENCE2,
++#endif
++#ifdef IDS_NTP_WEBSTORE_TOAST_MESSAGE
++IDS_NTP_WEBSTORE_TOAST_MESSAGE,
++#endif
++#ifdef IDS_OFFICE_CLOUD_PROVIDER_GOOGLE_DRIVE
++IDS_OFFICE_CLOUD_PROVIDER_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_OFFICE_FALLBACK_INSTRUCTIONS_DISABLE_DRIVE_PREFERENCE
++IDS_OFFICE_FALLBACK_INSTRUCTIONS_DISABLE_DRIVE_PREFERENCE,
++#endif
++#ifdef IDS_OFFICE_FALLBACK_REASON_DRIVE_DISABLED_FOR_ACCOUNT
++IDS_OFFICE_FALLBACK_REASON_DRIVE_DISABLED_FOR_ACCOUNT,
++#endif
++#ifdef IDS_OFFICE_FALLBACK_REASON_DRIVE_UNAVAILABLE
++IDS_OFFICE_FALLBACK_REASON_DRIVE_UNAVAILABLE,
++#endif
++#ifdef IDS_OFFICE_FALLBACK_REASON_WAITING_FOR_UPLOAD
++IDS_OFFICE_FALLBACK_REASON_WAITING_FOR_UPLOAD,
++#endif
++#ifdef IDS_OFFICE_FALLBACK_TITLE_DRIVE_UNAVAILABLE
++IDS_OFFICE_FALLBACK_TITLE_DRIVE_UNAVAILABLE,
++#endif
++#ifdef IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_DOCS
++IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_DOCS,
++#endif
++#ifdef IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_SHEETS
++IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_SHEETS,
++#endif
++#ifdef IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_SLIDES
++IDS_OFFICE_FILE_HANDLER_APP_GOOGLE_SLIDES,
++#endif
++#ifdef IDS_OFFICE_FILE_HANDLER_STORAGE_GOOGLE
++IDS_OFFICE_FILE_HANDLER_STORAGE_GOOGLE,
++#endif
++#ifdef IDS_OFFICE_MOVE_CONFIRMATION_GOOGLE_DRIVE_BODY_TEXT
++IDS_OFFICE_MOVE_CONFIRMATION_GOOGLE_DRIVE_BODY_TEXT,
++#endif
++#ifdef IDS_OMNIBOX_ASKG_LENS_ICON_IPH_ACCESSIBLE_TEXT
++IDS_OMNIBOX_ASKG_LENS_ICON_IPH_ACCESSIBLE_TEXT,
++#endif
++#ifdef IDS_OMNIBOX_EVERYWHERE_PLACEHOLDER_LENS
++IDS_OMNIBOX_EVERYWHERE_PLACEHOLDER_LENS,
++#endif
++#ifdef IDS_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY_SUGGESTION_CONTENTS
++IDS_OMNIBOX_PEDAL_MANAGE_CHROMEOS_ACCESSIBILITY_SUGGESTION_CONTENTS,
++#endif
++#ifdef IDS_OPEN_WEB_STORE_BUTTON_TEXT
++IDS_OPEN_WEB_STORE_BUTTON_TEXT,
++#endif
++#ifdef IDS_OS_SETTINGS_ABOUT_ARC_STATUS_TITLE
++IDS_OS_SETTINGS_ABOUT_ARC_STATUS_TITLE,
++#endif
++#ifdef IDS_OS_SETTINGS_APP_DETAILS_TYPE_CROS_SYSTEM
++IDS_OS_SETTINGS_APP_DETAILS_TYPE_CROS_SYSTEM,
++#endif
++#ifdef IDS_OS_SETTINGS_ENABLE_SCANNER_DESCRIPTION
++IDS_OS_SETTINGS_ENABLE_SCANNER_DESCRIPTION,
++#endif
++#ifdef IDS_OS_SETTINGS_SANITIZE_FEEDBACK
++IDS_OS_SETTINGS_SANITIZE_FEEDBACK,
++#endif
++#ifdef IDS_OS_SETTINGS_SECURE_DNS_DESCRIPTION
++IDS_OS_SETTINGS_SECURE_DNS_DESCRIPTION,
++#endif
++#ifdef IDS_OS_SETTINGS_SECURE_DNS_WITH_DOMAIN_CONFIG_DESCRIPTION
++IDS_OS_SETTINGS_SECURE_DNS_WITH_DOMAIN_CONFIG_DESCRIPTION,
++#endif
++#ifdef IDS_OS_SETTINGS_TAG_ABOUT_TERMS_OF_SERVICE
++IDS_OS_SETTINGS_TAG_ABOUT_TERMS_OF_SERVICE,
++#endif
++#ifdef IDS_OS_SETTINGS_TAG_FILES_REMOVE_GOOGLE_DRIVE_ACCESS
++IDS_OS_SETTINGS_TAG_FILES_REMOVE_GOOGLE_DRIVE_ACCESS,
++#endif
++#ifdef IDS_OS_SETTINGS_TAG_NEARBY_SHARE_CONTACTS
++IDS_OS_SETTINGS_TAG_NEARBY_SHARE_CONTACTS,
++#endif
++#ifdef IDS_OS_SETTINGS_TAG_OS_VERSION
++IDS_OS_SETTINGS_TAG_OS_VERSION,
++#endif
++#ifdef IDS_PAGE_INFO_COOKIE_SYNC_DESCRIPTION
++IDS_PAGE_INFO_COOKIE_SYNC_DESCRIPTION,
++#endif
++#ifdef IDS_PARENT_ACCESS_EXTENSION_APPROVALS_DISABLED_SUBTITLE
++IDS_PARENT_ACCESS_EXTENSION_APPROVALS_DISABLED_SUBTITLE,
++#endif
++#ifdef IDS_PARENT_ACCESS_EXTENSION_PERMISSIONS_HEADER
++IDS_PARENT_ACCESS_EXTENSION_PERMISSIONS_HEADER,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_MANAGEMENT_BUBBLE_FOOTER_MOVE_PASSWORD
++IDS_PASSWORD_MANAGER_MANAGEMENT_BUBBLE_FOOTER_MOVE_PASSWORD,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_SAVE_PASSWORD_SIGNED_OUT_MESSAGE_DESCRIPTION
++IDS_PASSWORD_MANAGER_SAVE_PASSWORD_SIGNED_OUT_MESSAGE_DESCRIPTION,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_UI_MOVE_PASSWORDS_TO_ACCOUNT_DIALOG_DESCRIPTION
++IDS_PASSWORD_MANAGER_UI_MOVE_PASSWORDS_TO_ACCOUNT_DIALOG_DESCRIPTION,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_UI_MOVE_SINGLE_PASSWORD_TO_ACCOUNT_DIALOG_DESCRIPTION
++IDS_PASSWORD_MANAGER_UI_MOVE_SINGLE_PASSWORD_TO_ACCOUNT_DIALOG_DESCRIPTION,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_UI_PROACTIVE_RECOVERY_FOOTER_NON_BRANDED
++IDS_PASSWORD_MANAGER_UI_PROACTIVE_RECOVERY_FOOTER_NON_BRANDED,
++#endif
++#ifdef IDS_PASSWORD_MANAGER_UPDATE_PASSWORD_SIGNED_OUT_MESSAGE_DESCRIPTION
++IDS_PASSWORD_MANAGER_UPDATE_PASSWORD_SIGNED_OUT_MESSAGE_DESCRIPTION,
++#endif
++#ifdef IDS_PAYMENT_METHODS_SETTINGS_LOYALTY_CARDS_DESCRIPTION
++IDS_PAYMENT_METHODS_SETTINGS_LOYALTY_CARDS_DESCRIPTION,
++#endif
++#ifdef IDS_PDF_OCR_COMPLETED
++IDS_PDF_OCR_COMPLETED,
++#endif
++#ifdef IDS_PDF_OCR_IN_PROGRESS
++IDS_PDF_OCR_IN_PROGRESS,
++#endif
++#ifdef IDS_PDF_TOOLTIP_SAVE_TO_DRIVE
++IDS_PDF_TOOLTIP_SAVE_TO_DRIVE,
++#endif
++#ifdef IDS_PERMISSIONS_BUBBLE_SETTINGS_EXTENSIONS_LINK
++IDS_PERMISSIONS_BUBBLE_SETTINGS_EXTENSIONS_LINK,
++#endif
++#ifdef IDS_PERSONAL_CONTEXT_AUTOFILL_SETTINGS_SWITCH_SUMMARY_ANDROID
++IDS_PERSONAL_CONTEXT_AUTOFILL_SETTINGS_SWITCH_SUMMARY_ANDROID,
++#endif
++#ifdef IDS_PIN_INFOBAR_DOCK_BUTTON
++IDS_PIN_INFOBAR_DOCK_BUTTON,
++#endif
++#ifdef IDS_PIX_ACCOUNT_LINKING_SUCCESS_SCREEN_TITLE
++IDS_PIX_ACCOUNT_LINKING_SUCCESS_SCREEN_TITLE,
++#endif
++#ifdef IDS_PIX_ACCOUNT_LINKING_SUCCESS_SCREEN_VALUE_PROP_MESSAGE_2
++IDS_PIX_ACCOUNT_LINKING_SUCCESS_SCREEN_VALUE_PROP_MESSAGE_2,
++#endif
++#ifdef IDS_PIX_PAYMENT_PRODUCT_ICON_CONTENT_DESCRIPTION
++IDS_PIX_PAYMENT_PRODUCT_ICON_CONTENT_DESCRIPTION,
++#endif
++#ifdef IDS_PLAYLIST_TOOLTIP_OPEN_PLAYLIST_SETTINGS
++IDS_PLAYLIST_TOOLTIP_OPEN_PLAYLIST_SETTINGS,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CAMERA_MULTI_UPLOAD_GOOGLE_DRIVE_MESSAGE
++IDS_POLICY_SKYVAULT_CAMERA_MULTI_UPLOAD_GOOGLE_DRIVE_MESSAGE,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CAMERA_PHOTO_UPLOAD_DONE_TITLE_GOOGLE_DRIVE
++IDS_POLICY_SKYVAULT_CAMERA_PHOTO_UPLOAD_DONE_TITLE_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CAMERA_SCAN_UPLOAD_DONE_TITLE_GOOGLE_DRIVE
++IDS_POLICY_SKYVAULT_CAMERA_SCAN_UPLOAD_DONE_TITLE_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CAMERA_UPLOAD_GOOGLE_DRIVE_MESSAGE
++IDS_POLICY_SKYVAULT_CAMERA_UPLOAD_GOOGLE_DRIVE_MESSAGE,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CAMERA_VIDEO_UPLOAD_DONE_TITLE_GOOGLE_DRIVE
++IDS_POLICY_SKYVAULT_CAMERA_VIDEO_UPLOAD_DONE_TITLE_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_POLICY_SKYVAULT_CLOUD_PROVIDER_GOOGLE_DRIVE
++IDS_POLICY_SKYVAULT_CLOUD_PROVIDER_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_PRICE_HISTORY_GRAPH_ACCESSIBILITY
++IDS_PRICE_HISTORY_GRAPH_ACCESSIBILITY,
++#endif
++#ifdef IDS_PRINT_PREVIEW_PRINT_TO_GOOGLE_DRIVE
++IDS_PRINT_PREVIEW_PRINT_TO_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_PRODUCT_OS_NAME
++IDS_PRODUCT_OS_NAME,
++#endif
++#ifdef IDS_PROFILE_ERROR_FEEDBACK_DESCRIPTION
++IDS_PROFILE_ERROR_FEEDBACK_DESCRIPTION,
++#endif
++#ifdef IDS_PROFILE_IN_USE_LINUX_RELAUNCH
++IDS_PROFILE_IN_USE_LINUX_RELAUNCH,
++#endif
++#ifdef IDS_PROFILE_PICKER_ASK_ON_STARTUP
++IDS_PROFILE_PICKER_ASK_ON_STARTUP,
++#endif
++#ifdef IDS_PROFILE_PICKER_PROFILE_CREATION_FLOW_NOT_NOW_BUTTON_LABEL
++IDS_PROFILE_PICKER_PROFILE_CREATION_FLOW_NOT_NOW_BUTTON_LABEL,
++#endif
++#ifdef IDS_PROMPT_DANGEROUS_DOWNLOAD_EXTENSION
++IDS_PROMPT_DANGEROUS_DOWNLOAD_EXTENSION,
++#endif
++#ifdef IDS_REFUSE_TO_RUN_AS_ROOT_2
++IDS_REFUSE_TO_RUN_AS_ROOT_2,
++#endif
++#ifdef IDS_RELAUNCH_TO_UPDATE_ALT
++IDS_RELAUNCH_TO_UPDATE_ALT,
++#endif
++#ifdef IDS_REWARDS_BAT_UTILITY_TITLE
++IDS_REWARDS_BAT_UTILITY_TITLE,
++#endif
++#ifdef IDS_REWARDS_CONNECT_TEXT
++IDS_REWARDS_CONNECT_TEXT,
++#endif
++#ifdef IDS_REWARDS_ONBOARDING_TERMS_TEXT
++IDS_REWARDS_ONBOARDING_TERMS_TEXT,
++#endif
++#ifdef IDS_REWARDS_PAGE_TITLE
++IDS_REWARDS_PAGE_TITLE,
++#endif
++#ifdef IDS_REWARDS_PANEL_VERIFIED_CREATOR
++IDS_REWARDS_PANEL_VERIFIED_CREATOR,
++#endif
++#ifdef IDS_REWARDS_SELF_CUSTODY_INVITE_TEXT
++IDS_REWARDS_SELF_CUSTODY_INVITE_TEXT,
++#endif
++#ifdef IDS_REWARDS_TIP_VERIFIED_TOOLTIP_TITLE
++IDS_REWARDS_TIP_VERIFIED_TOOLTIP_TITLE,
++#endif
++#ifdef IDS_REWARDS_WALLET_MANAGE_ADS
++IDS_REWARDS_WALLET_MANAGE_ADS,
++#endif
++#ifdef IDS_REWARDS_WALLET_REWARDS_FROM_ADS
++IDS_REWARDS_WALLET_REWARDS_FROM_ADS,
++#endif
++#ifdef IDS_REWARDS_WIDGET_BRAVE_REWARDS
++IDS_REWARDS_WIDGET_BRAVE_REWARDS,
++#endif
++#ifdef IDS_REWARDS_WIDGET_START_USING_REWARDS
++IDS_REWARDS_WIDGET_START_USING_REWARDS,
++#endif
++#ifdef IDS_SAVE_TO_DRIVE_DIALOG_OPEN_IN_DRIVE_BUTTON_LABEL
++IDS_SAVE_TO_DRIVE_DIALOG_OPEN_IN_DRIVE_BUTTON_LABEL,
++#endif
++#ifdef IDS_SAVE_TO_DRIVE_DIALOG_STORAGE_FULL_ERROR_MESSAGE
++IDS_SAVE_TO_DRIVE_DIALOG_STORAGE_FULL_ERROR_MESSAGE,
++#endif
++#ifdef IDS_SAVE_TO_DRIVE_DIALOG_UPLOADING_TITLE
++IDS_SAVE_TO_DRIVE_DIALOG_UPLOADING_TITLE,
++#endif
++#ifdef IDS_SECURE_PAYMENT_CONFIRMATION_STORE_LABEL
++IDS_SECURE_PAYMENT_CONFIRMATION_STORE_LABEL,
++#endif
++#ifdef IDS_SEND_TAB_TO_SELF_NO_TARGET_DEVICE_BODY_QR
++IDS_SEND_TAB_TO_SELF_NO_TARGET_DEVICE_BODY_QR,
++#endif
++#ifdef IDS_SETTINGS_ABOUT_OS
++IDS_SETTINGS_ABOUT_OS,
++#endif
++#ifdef IDS_SETTINGS_ABOUT_PAGE_SEND_FEEDBACK
++IDS_SETTINGS_ABOUT_PAGE_SEND_FEEDBACK,
++#endif
++#ifdef IDS_SETTINGS_ACCESSIBILITY_WEB_STORE
++IDS_SETTINGS_ACCESSIBILITY_WEB_STORE,
++#endif
++#ifdef IDS_SETTINGS_AD_BLOCK_ONLY_MODE_ALERT_TITLE
++IDS_SETTINGS_AD_BLOCK_ONLY_MODE_ALERT_TITLE,
++#endif
++#ifdef IDS_SETTINGS_AI_SUBPAGE_SUBLABEL_LOGGING_MANAGED_DISABLED
++IDS_SETTINGS_AI_SUBPAGE_SUBLABEL_LOGGING_MANAGED_DISABLED,
++#endif
++#ifdef IDS_SETTINGS_ALWAYS_MOVE_OFFICE_TO_DRIVE_PREFERENCE_LABEL
++IDS_SETTINGS_ALWAYS_MOVE_OFFICE_TO_DRIVE_PREFERENCE_LABEL,
++#endif
++#ifdef IDS_SETTINGS_ANDROID_APPS_TITLE
++IDS_SETTINGS_ANDROID_APPS_TITLE,
++#endif
++#ifdef IDS_SETTINGS_APPEARANCE_SETTINGS_OPEN_WEB_STORE
++IDS_SETTINGS_APPEARANCE_SETTINGS_OPEN_WEB_STORE,
++#endif
++#ifdef IDS_SETTINGS_APPEARANCE_SETTINGS_USE_AUTOCOMPLETE_LEO
++IDS_SETTINGS_APPEARANCE_SETTINGS_USE_AUTOCOMPLETE_LEO,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_ORIGIN_ADS_SECTION_TITLE
++IDS_SETTINGS_BRAVE_ORIGIN_ADS_SECTION_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_ORIGIN_REWARDS_TOGGLE_TITLE
++IDS_SETTINGS_BRAVE_ORIGIN_REWARDS_TOGGLE_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_ORIGIN_TALK_TOGGLE_TITLE
++IDS_SETTINGS_BRAVE_ORIGIN_TALK_TOGGLE_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_REWARDS_DISABLED_SUB_LABEL
++IDS_SETTINGS_BRAVE_REWARDS_DISABLED_SUB_LABEL,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SHIELDS_DEFAULTS_DESCRIPTION_1
++IDS_SETTINGS_BRAVE_SHIELDS_DEFAULTS_DESCRIPTION_1,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SHIELDS_TITLE
++IDS_SETTINGS_BRAVE_SHIELDS_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SYNC_MANAGER_TITLE
++IDS_SETTINGS_BRAVE_SYNC_MANAGER_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SYNC_SETTINGS_TITLE
++IDS_SETTINGS_BRAVE_SYNC_SETTINGS_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SYNC_SETUP_TITLE
++IDS_SETTINGS_BRAVE_SYNC_SETUP_TITLE,
++#endif
++#ifdef IDS_SETTINGS_BRAVE_SYNC_TITLE
++IDS_SETTINGS_BRAVE_SYNC_TITLE,
++#endif
++#ifdef IDS_SETTINGS_CLEAR_NON_GOOGLE_SEARCH_HISTORY_NON_PREPOPULATED_DSE
++IDS_SETTINGS_CLEAR_NON_GOOGLE_SEARCH_HISTORY_NON_PREPOPULATED_DSE,
++#endif
++#ifdef IDS_SETTINGS_CREATE_SHORTCUT_SUBTITLE
++IDS_SETTINGS_CREATE_SHORTCUT_SUBTITLE,
++#endif
++#ifdef IDS_SETTINGS_DISCONNECT_GOOGLE_DRIVE
++IDS_SETTINGS_DISCONNECT_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_SETTINGS_EMAIL_ALIASES_LOGIN_EMAIL_ON_THE_WAY
++IDS_SETTINGS_EMAIL_ALIASES_LOGIN_EMAIL_ON_THE_WAY,
++#endif
++#ifdef IDS_SETTINGS_ENABLE_NFT_DISCOVERY_DESC
++IDS_SETTINGS_ENABLE_NFT_DISCOVERY_DESC,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_DRIVE
++IDS_SETTINGS_GOOGLE_DRIVE,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_DRIVE_RECONNECT_AS
++IDS_SETTINGS_GOOGLE_DRIVE_RECONNECT_AS,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_DRIVE_REMOVE_ACCESS_DIALOG_BODY
++IDS_SETTINGS_GOOGLE_DRIVE_REMOVE_ACCESS_DIALOG_BODY,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_DRIVE_REMOVE_ACCESS_DIALOG_TITLE
++IDS_SETTINGS_GOOGLE_DRIVE_REMOVE_ACCESS_DIALOG_TITLE,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_PAYMENTS
++IDS_SETTINGS_GOOGLE_PAYMENTS,
++#endif
++#ifdef IDS_SETTINGS_GOOGLE_WALLET
++IDS_SETTINGS_GOOGLE_WALLET,
++#endif
++#ifdef IDS_SETTINGS_INTERNET_GMSCORE_NOTIFICATIONS_TITLE
++IDS_SETTINGS_INTERNET_GMSCORE_NOTIFICATIONS_TITLE,
++#endif
++#ifdef IDS_SETTINGS_LANGUAGES_OPEN_CHROME_OS_SETTINGS_LABEL
++IDS_SETTINGS_LANGUAGES_OPEN_CHROME_OS_SETTINGS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_LEO_ASSISTANT_PRIVATE_IP_NOT_ALLOWED_INSTRUCTIONS
++IDS_SETTINGS_LEO_ASSISTANT_PRIVATE_IP_NOT_ALLOWED_INSTRUCTIONS,
++#endif
++#ifdef IDS_SETTINGS_LEO_ASSISTANT_YOUR_MODELS_DESC_1
++IDS_SETTINGS_LEO_ASSISTANT_YOUR_MODELS_DESC_1,
++#endif
++#ifdef IDS_SETTINGS_MANAGE_OTHER_DATA_LABEL
++IDS_SETTINGS_MANAGE_OTHER_DATA_LABEL,
++#endif
++#ifdef IDS_SETTINGS_ON_STARTUP
++IDS_SETTINGS_ON_STARTUP,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_LOYALTY_CARDS_AND_PAYMENT_METHODS
++IDS_SETTINGS_PAYMENTS_MANAGE_LOYALTY_CARDS_AND_PAYMENT_METHODS,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_LOYALTY_CARDS_AND_PAYMENT_METHODS_WITH_OFFERS
++IDS_SETTINGS_PAYMENTS_MANAGE_LOYALTY_CARDS_AND_PAYMENT_METHODS_WITH_OFFERS,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_PAYMENT_METHODS_AND_PASSES
++IDS_SETTINGS_PAYMENTS_MANAGE_PAYMENT_METHODS_AND_PASSES,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA
++IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA_AND_PASSES
++IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA_AND_PASSES,
++#endif
++#ifdef IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA_WITH_OFFERS
++IDS_SETTINGS_PAYMENTS_MANAGE_WALLET_DATA_WITH_OFFERS,
++#endif
++#ifdef IDS_SETTINGS_PERSONALIZE_GOOGLE_SERVICES_TITLE
++IDS_SETTINGS_PERSONALIZE_GOOGLE_SERVICES_TITLE,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_BACK_TO_SETTINGS_ARIA_ROLE_DESC
++IDS_SETTINGS_PRIVACY_GUIDE_BACK_TO_SETTINGS_ARIA_ROLE_DESC,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_ENHANCED_PROTECTION_PRIVACY_DESCRIPTION1
++IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_ENHANCED_PROTECTION_PRIVACY_DESCRIPTION1,
++#endif
++#ifdef IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_HEADER
++IDS_SETTINGS_PRIVACY_GUIDE_SAFE_BROWSING_CARD_HEADER,
++#endif
++#ifdef IDS_SETTINGS_REMOTE_PAYMENT_METHODS_LINK_LABEL
++IDS_SETTINGS_REMOTE_PAYMENT_METHODS_LINK_LABEL,
++#endif
++#ifdef IDS_SETTINGS_REMOTE_PAYMENT_METHODS_WALLET_LINK_LABEL
++IDS_SETTINGS_REMOTE_PAYMENT_METHODS_WALLET_LINK_LABEL,
++#endif
++#ifdef IDS_SETTINGS_REMOTE_WALLET_PASSES_LINK_LABEL
++IDS_SETTINGS_REMOTE_WALLET_PASSES_LINK_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_DISABLE_DIALOG_DESC
++IDS_SETTINGS_SAFEBROWSING_DISABLE_DIALOG_DESC,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_DISABLE_DIALOG_TITLE
++IDS_SETTINGS_SAFEBROWSING_DISABLE_DIALOG_TITLE,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_ENABLEPROTECTION_DESC
++IDS_SETTINGS_SAFEBROWSING_ENABLEPROTECTION_DESC,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_ENHANCED_THINGS_TO_CONSIDER_BULLET_ONE
++IDS_SETTINGS_SAFEBROWSING_ENHANCED_THINGS_TO_CONSIDER_BULLET_ONE,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_SECTION_LABEL
++IDS_SETTINGS_SAFEBROWSING_SECTION_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFEBROWSING_STANDARD_DESC
++IDS_SETTINGS_SAFEBROWSING_STANDARD_DESC,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SAFE_BROWSING_MENU_NOTIFICATION
++IDS_SETTINGS_SAFETY_HUB_SAFE_BROWSING_MENU_NOTIFICATION,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SAFE_BROWSING_MODULE_NAME
++IDS_SETTINGS_SAFETY_HUB_SAFE_BROWSING_MODULE_NAME,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_NAVIGATION_ARIA_LABEL
++IDS_SETTINGS_SAFETY_HUB_SB_NAVIGATION_ARIA_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_OFF_EXTENSION_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_SB_OFF_EXTENSION_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_OFF_HEADER
++IDS_SETTINGS_SAFETY_HUB_SB_OFF_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_OFF_MANAGED_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_SB_OFF_MANAGED_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_OFF_USER_SUBHEADER
++IDS_SETTINGS_SAFETY_HUB_SB_OFF_USER_SUBHEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_SB_ON_STANDARD_HEADER
++IDS_SETTINGS_SAFETY_HUB_SB_ON_STANDARD_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_HEADER
++IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_HEADER,
++#endif
++#ifdef IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_SUBHEADER_RESTART
++IDS_SETTINGS_SAFETY_HUB_VERSION_CARD_SUBHEADER_RESTART,
++#endif
++#ifdef IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_ACTIVE_SHORTCUTS
++IDS_SETTINGS_SEARCH_EXTENSION_ENGINES_ACTIVE_SHORTCUTS,
++#endif
++#ifdef IDS_SETTINGS_SEARCH_GEMINI_PASSWORDS_OTHER_DATA_SUB_LABEL
++IDS_SETTINGS_SEARCH_GEMINI_PASSWORDS_OTHER_DATA_SUB_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SECURE_DNS_OPEN_CHROME_OS_SETTINGS_LABEL
++IDS_SETTINGS_SECURE_DNS_OPEN_CHROME_OS_SETTINGS_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SECURITY_DESCRIPTION
++IDS_SETTINGS_SECURITY_DESCRIPTION,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_ALLOWLISTED
++IDS_SETTINGS_SITE_SETTINGS_ALLOWLISTED,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED_UNFAMILIAR_SITES_SAFE_BROWSING_OFF_SUB_LABEL
++IDS_SETTINGS_SITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED_UNFAMILIAR_SITES_SAFE_BROWSING_OFF_SUB_LABEL,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_PROTOCOL_HANDLERS_DESCRIPTION
++IDS_SETTINGS_SITE_SETTINGS_PROTOCOL_HANDLERS_DESCRIPTION,
++#endif
++#ifdef IDS_SETTINGS_SITE_SETTINGS_SHIELDS_DESCRIPTION
++IDS_SETTINGS_SITE_SETTINGS_SHIELDS_DESCRIPTION,
++#endif
++#ifdef IDS_SETTINGS_TAG_MANAGE_GOOGLE_ACCOUNT
++IDS_SETTINGS_TAG_MANAGE_GOOGLE_ACCOUNT,
++#endif
++#ifdef IDS_SETTINGS_TRACKING_PROTECTION_SITES_ALLOWED_COOKIES_DESCRIPTION
++IDS_SETTINGS_TRACKING_PROTECTION_SITES_ALLOWED_COOKIES_DESCRIPTION,
++#endif
++#ifdef IDS_SETTINGS_WALLETABLE_PASS_DETECTION_TOGGLE_LABEL
++IDS_SETTINGS_WALLETABLE_PASS_DETECTION_TOGGLE_LABEL,
++#endif
++#ifdef IDS_SETTINGS_WALLETABLE_PASS_DETECTION_TO_CONSIDER_DATA_STORAGE
++IDS_SETTINGS_WALLETABLE_PASS_DETECTION_TO_CONSIDER_DATA_STORAGE,
++#endif
++#ifdef IDS_SETTINGS_WALLETABLE_PASS_DETECTION_WHEN_ON_NOTIFICATIONS
++IDS_SETTINGS_WALLETABLE_PASS_DETECTION_WHEN_ON_NOTIFICATIONS,
++#endif
++#ifdef IDS_SETTINGS_WALLETABLE_PASS_DETECTION_WHEN_ON_SAVED_INFO
++IDS_SETTINGS_WALLETABLE_PASS_DETECTION_WHEN_ON_SAVED_INFO,
++#endif
++#ifdef IDS_SHORT_PRODUCT_OS_NAME
++IDS_SHORT_PRODUCT_OS_NAME,
++#endif
++#ifdef IDS_SHOW_BRAVE_SYNC
++IDS_SHOW_BRAVE_SYNC,
++#endif
++#ifdef IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH_HEADER
++IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH_HEADER,
++#endif
++#ifdef IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH_TEXT
++IDS_SIDE_PANEL_CONTEXTUAL_TASKS_PINNABLE_IPH_TEXT,
++#endif
++#ifdef IDS_SIGNIN_ERROR_SECONDARY_ACCOUNT_DISPLAY_SOURCE
++IDS_SIGNIN_ERROR_SECONDARY_ACCOUNT_DISPLAY_SOURCE,
++#endif
++#ifdef IDS_SLOW_DESCRIPTION
++IDS_SLOW_DESCRIPTION,
++#endif
++#ifdef IDS_SPLIT_TAB_SEND_FEEDBACK
++IDS_SPLIT_TAB_SEND_FEEDBACK,
++#endif
++#ifdef IDS_SUPPORT_TOOL_CHROMEOS_SHILL_LOGS
++IDS_SUPPORT_TOOL_CHROMEOS_SHILL_LOGS,
++#endif
++#ifdef IDS_SYNC_DATATYPE_PAYMENTS_AND_INFO
++IDS_SYNC_DATATYPE_PAYMENTS_AND_INFO,
++#endif
++#ifdef IDS_SYNC_ERROR_RECOVERABILITY_DEGRADED_FOR_PASSWORDS_USER_MENU_ERROR_DESCRIPTION
++IDS_SYNC_ERROR_RECOVERABILITY_DEGRADED_FOR_PASSWORDS_USER_MENU_ERROR_DESCRIPTION,
++#endif
++#ifdef IDS_SYNC_FULL_ACCOUNT_DATA_ENCRYPTION_BODY_CUSTOM
++IDS_SYNC_FULL_ACCOUNT_DATA_ENCRYPTION_BODY_CUSTOM,
++#endif
++#ifdef IDS_SYNC_FULL_ACCOUNT_DATA_ENCRYPTION_BODY_CUSTOM_WITH_DATE
++IDS_SYNC_FULL_ACCOUNT_DATA_ENCRYPTION_BODY_CUSTOM_WITH_DATE,
++#endif
++#ifdef IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE
++IDS_SYNC_OTHER_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE,
++#endif
++#ifdef IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE
++IDS_SYNC_SIGN_IN_ERROR_BUBBLE_VIEW_MESSAGE,
++#endif
++#ifdef IDS_SYNC_UNAVAILABLE_ERROR_BUBBLE_VIEW_MESSAGE
++IDS_SYNC_UNAVAILABLE_ERROR_BUBBLE_VIEW_MESSAGE,
++#endif
++#ifdef IDS_TAB_AX_LABEL_GOOGLE_SEARCH_SHARING
++IDS_TAB_AX_LABEL_GOOGLE_SEARCH_SHARING,
++#endif
++#ifdef IDS_TAB_CXMENU_GOOGLE_SEARCH_SHARE
++IDS_TAB_CXMENU_GOOGLE_SEARCH_SHARE,
++#endif
++#ifdef IDS_TAB_CXMENU_GOOGLE_SEARCH_START_NEW_THREAD
++IDS_TAB_CXMENU_GOOGLE_SEARCH_START_NEW_THREAD,
++#endif
++#ifdef IDS_TAB_CXMENU_GOOGLE_SEARCH_UNSHARE
++IDS_TAB_CXMENU_GOOGLE_SEARCH_UNSHARE,
++#endif
++#ifdef IDS_TAILORED_SECURITY_DISPLAY_SOURCE
++IDS_TAILORED_SECURITY_DISPLAY_SOURCE,
++#endif
++#ifdef IDS_TASK_MANAGER_WEBUI_TOOLBAR
++IDS_TASK_MANAGER_WEBUI_TOOLBAR,
++#endif
++#ifdef IDS_TIPS_NOTIFICATIONS_GOOGLE_LENS_TITLE
++IDS_TIPS_NOTIFICATIONS_GOOGLE_LENS_TITLE,
++#endif
++#ifdef IDS_TOOLTIP_TAB_ALERT_STATE_GOOGLE_SEARCH_SHARING
++IDS_TOOLTIP_TAB_ALERT_STATE_GOOGLE_SEARCH_SHARING,
++#endif
++#ifdef IDS_TRANSLATE_BUBBLE_OPTIONS_MENU_BUTTON
++IDS_TRANSLATE_BUBBLE_OPTIONS_MENU_BUTTON,
++#endif
++#ifdef IDS_TUTORIAL_LENS_OVERLAY_HOMEWORK_CLICK_LENS
++IDS_TUTORIAL_LENS_OVERLAY_HOMEWORK_CLICK_LENS,
++#endif
++#ifdef IDS_TUTORIAL_LENS_OVERLAY_HOMEWORK_INTRO_HEADER
++IDS_TUTORIAL_LENS_OVERLAY_HOMEWORK_INTRO_HEADER,
++#endif
++#ifdef IDS_TUTORIAL_PASSWORD_MANAGER_SUCCESS_BODY
++IDS_TUTORIAL_PASSWORD_MANAGER_SUCCESS_BODY,
++#endif
++#ifdef IDS_UTILITY_PROCESS_IMAGE_WRITER_NAME
++IDS_UTILITY_PROCESS_IMAGE_WRITER_NAME,
++#endif
++#ifdef IDS_UTILITY_PROCESS_REWARDS_NAME
++IDS_UTILITY_PROCESS_REWARDS_NAME,
++#endif
++#ifdef IDS_WALLET_FIL_SEND_TRANSACTION_FROM_INVALID
++IDS_WALLET_FIL_SEND_TRANSACTION_FROM_INVALID,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_CONSENT_DIALOG_LEARN_MORE
++IDS_WALLET_WALLETABLE_PASS_CONSENT_DIALOG_LEARN_MORE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_CONSENT_DIALOG_TITLE
++IDS_WALLET_WALLETABLE_PASS_CONSENT_DIALOG_TITLE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_GOOGLE_WALLET_TITLE
++IDS_WALLET_WALLETABLE_PASS_GOOGLE_WALLET_TITLE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_SAVE_BOARDING_PASS_DIALOG_TITLE
++IDS_WALLET_WALLETABLE_PASS_SAVE_BOARDING_PASS_DIALOG_TITLE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_SAVE_EVENT_TICKET_DIALOG_TITLE
++IDS_WALLET_WALLETABLE_PASS_SAVE_EVENT_TICKET_DIALOG_TITLE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_SAVE_LOYALTY_CARD_DIALOG_TITLE
++IDS_WALLET_WALLETABLE_PASS_SAVE_LOYALTY_CARD_DIALOG_TITLE,
++#endif
++#ifdef IDS_WALLET_WALLETABLE_PASS_SAVE_TRANSPORT_TICKET_DIALOG_TITLE
++IDS_WALLET_WALLETABLE_PASS_SAVE_TRANSPORT_TICKET_DIALOG_TITLE,
++#endif
++#ifdef IDS_WALLPAPER_MANAGER_INVALID_WALLPAPER
++IDS_WALLPAPER_MANAGER_INVALID_WALLPAPER,
++#endif
++#ifdef IDS_WEBAPP_UPDATE_REVIEW_ACCEPT_BUTTON_MIGRATION
++IDS_WEBAPP_UPDATE_REVIEW_ACCEPT_BUTTON_MIGRATION,
++#endif
++#ifdef IDS_WEBSTORE_NAME_STORE
++IDS_WEBSTORE_NAME_STORE,
++#endif
++#ifdef IDS_WELCOME_PAGE_PRODUCT_CRASH_REPORTS_DESCRIPTION
++IDS_WELCOME_PAGE_PRODUCT_CRASH_REPORTS_DESCRIPTION,
++#endif
++#ifdef IDS_WELCOME_PAGE_PRODUCT_REWARDS_TITLE
++IDS_WELCOME_PAGE_PRODUCT_REWARDS_TITLE,
++#endif
++#ifdef IDS_WELCOME_PAGE_START_BROWSING_BUTTON_LABEL
++IDS_WELCOME_PAGE_START_BROWSING_BUTTON_LABEL,
++#endif
++#ifdef IDS_WIDEVINE_PERMISSION_REQUEST_TEXT_FRAGMENT_INSTALL
++IDS_WIDEVINE_PERMISSION_REQUEST_TEXT_FRAGMENT_INSTALL,
++#endif
+diff --git a/app/web3_settings_texts.inc b/app/web3_settings_texts.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0f75893a6f634b926d455bef5478dc12948dadf
+--- /dev/null
++++ b/app/web3_settings_texts.inc
+@@ -0,0 +1,106 @@
++// Texts of the inherited Brave/Chromium settings pages. Included inside
++// ApplyWeb3FlavorName() (app/brave_main_delegate.cc), after the Protection
++// word list: `bundle` and `kProtectionWords` are in scope there.
++// Texts say what the control really does in ClearPath.
++
++// "Shields" is called Protection in ClearPath: the settings pages,
++// the site-settings list and the Delete browsing data dialog (its "Site and
++// Shields Settings" box is IDS_SETTINGS_SITE_AND_SHIELDS_SETTINGS). Same word
++// list as the Protection panel above, so placeholders stay as they are.
++static constexpr int kSettingsProtectionIds[] = {
++    IDS_SETTINGS_SITE_SETTINGS_SHIELDS,
++    IDS_SETTINGS_SITE_SETTINGS_SHIELDS_STATUS,
++    IDS_SETTINGS_SITE_SETTINGS_SHIELDS_DESCRIPTION,
++    IDS_SETTINGS_SITE_SETTINGS_SHIELDS_UP,
++    IDS_SETTINGS_SITE_SETTINGS_SHIELDS_DOWN,
++    IDS_SETTINGS_BRAVE_SHIELDS_DEFAULTS_DESCRIPTION_1,
++    IDS_SETTINGS_BRAVE_SHIELDS_DEFAULTS_DESCRIPTION_2,
++    IDS_SETTINGS_BRAVE_SHIELDS_SHOW_STATS_BLOCKED_BADGE_LABEL,
++    IDS_SETTINGS_AD_BLOCK_ONLY_MODE_ALERT_TITLE,
++    IDS_SETTINGS_SITE_AND_SHIELDS_SETTINGS,
++};
++for (const int id : kSettingsProtectionIds) {
++  std::u16string text = bundle.GetLocalizedString(id);
++  for (const auto& [from, to] : kProtectionWords) {
++    base::ReplaceSubstringsAfterOffset(&text, 0, from, to);
++  }
++  // "Protection Up" / "Protection Down" (the per-site lists' headings).
++  base::ReplaceSubstringsAfterOffset(&text, 0, u"Protection Up",
++                                     u"Protection on");
++  base::ReplaceSubstringsAfterOffset(&text, 0, u"Protection Down",
++                                     u"Protection off");
++  bundle.OverrideLocaleStringResource(id, text);
++}
++
++static constexpr struct {
++  int id;
++  const char16_t* text;
++} kSettingsTexts[] = {
++    // ClearPath has no Safe Browsing. The Safety Hub card, its
++    // "How the browser keeps you safe" item and the Security-page choices
++    // are hidden (br/safety_hub_page.ts, security_page mangler); the texts
++    // below are what any of them would say if one were ever shown.
++    {IDS_SETTINGS_SAFETY_HUB_SB_OFF_HEADER,
++     u"ClearPath has no Safe Browsing"},
++    {IDS_SETTINGS_SAFETY_HUB_SB_OFF_USER_SUBHEADER,
++     u"Nothing is asked of Google or anyone else about the sites you visit. "
++     u"ClearPath's own Protection lists block known threats"},
++    {IDS_SETTINGS_SAFETY_HUB_USER_EDU_SAFE_BROWSING_SUBHEADER,
++     u"ClearPath has no <a href=\"$1\" target=\"_blank\">Safe "
++     u"Browsing</a>. Its own Protection lists block known threats on Web3 "
++     u"sites"},
++    {IDS_SETTINGS_SAFEBROWSING_NONE, u"No Safe Browsing"},
++    {IDS_SETTINGS_BRAVE_SAFEBROWSING_NONE_DESC,
++     u"ClearPath has no Safe Browsing: it asks nothing about the sites, "
++     u"downloads and extensions you visit. ClearPath's own Protection "
++     u"blocks known threats."},
++    {IDS_SETTINGS_BRAVE_SAFEBROWSING_STANDARD_DESC,
++     u"ClearPath has no Safe Browsing: it asks nothing about the sites, "
++     u"downloads and extensions you visit."},
++    // The setting stays, on by default; the text says it
++    // is for ordinary internet connections only.
++    {IDS_SETTINGS_SECURE_DNS_DESCRIPTION,
++     u"Encrypts the ordinary internet lookups (DNS) ClearPath makes: for its "
++     u"update and threat-list servers, for the public servers it asks to "
++     u"resolve Web3 names and fetch Web3 content (blockchain nodes, IPFS and "
++     u"Arweave gateways), and for the ordinary web servers a Web3 page asks "
++     u"for resources. Web3 names themselves (.eth, .sns, .arns and the other "
++     u"endings ClearPath supports) are never looked up in DNS; ClearPath asks "
++     u"their own networks. \"OS default\" uses your computer's own DNS setting "
++     u"and encrypts when your DNS provider offers an encrypted version."},
++    {IDS_SETTINGS_MANAGE_CERTIFICATES_DESCRIPTION,
++     u"The certificate authorities trusted for ordinary https sites, and "
++     u"your own certificates. Web3 content is checked by its content hash, "
++     u"not by certificates."},
++    // Translation is not available (chromium_src translate_manager.cc); the
++    // settings section explains it (translate_page lit mangler). These
++    // texts say so (kBraveEnableAutoTranslate is off).
++    {IDS_SETTINGS_TRANSLATE_PAGE_TITLE, u"Translation"},
++    {IDS_SETTINGS_LANGUAGES_OFFER_TO_ENABLE_TRANSLATE_SUBLABEL,
++     u"Not available in ClearPath: Brave's translation service refuses it."},
++    {IDS_SETTINGS_LANGUAGES_OFFER_TO_ENABLE_TRANSLATE_SUBLABEL_WITH_PDF,
++     u"Not available in ClearPath: Brave's translation service refuses it."},
++    // New tab: "ClearPath Home" or "Blank page"
++    // (browser/web3/web3_shell.cc, new_tab_shows_options.cc).
++    {IDS_SETTINGS_NEW_TAB_NEW_TAB_PAGE_SHOWS_DASHBOARD, u"ClearPath Home"},
++    // Tab groups: there is no sync, so no group comes from another device.
++    {IDS_SETTINGS_AUTO_PIN_NEW_TAB_GROUPS,
++     u"Automatically pin new tab groups to the bookmarks bar"},
++    // De-AMP: works (it reads the page's own link to the original); what it
++    // is, in plain words. ClearPath's Help has no AMP topic, so the "Learn
++    // more" link is removed (brave_personalization_options.html).
++    {IDS_SETTINGS_DE_AMP_SUB_LABEL,
++     u"Some news sites have stripped-down \"AMP\" copies of their pages, "
++     u"often served from Google's servers. When you open one, go to the "
++     u"publisher's original "
++     u"page instead. Rarely matters in ClearPath: ordinary websites open in "
++     u"your normal browser."},
++    // Settings search with no result: the link already opens ClearPath's
++    // Help (chromium_src/chrome/common/url_constants.h).
++    {IDS_SETTINGS_SEARCH_NO_RESULTS_HELP,
++     u"Go to <a target=\"_blank\" href=\"$1\">ClearPath Help</a> if you "
++     u"can't find what you're looking for"},
++};
++for (const auto& entry : kSettingsTexts) {
++  bundle.OverrideLocaleStringResource(entry.id, entry.text);
++}
+diff --git a/app/web3_strings.grdp b/app/web3_strings.grdp
+new file mode 100644
+index 0000000000000000000000000000000000000000..669dc90395104aeb9e509d9700ea8978d792fdd3
+--- /dev/null
++++ b/app/web3_strings.grdp
+@@ -0,0 +1,75 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- ClearPath: the labels of the address-bar trust chip, in the
++     translation sources (translations: brave_generated_resources_*.xtb; English is the fallback). -->
++<grit-part>
++  <message name="IDS_WEB3_CHIP_WEB3_PLUS_WEB2" desc="Address-bar chip label (short) for a verified Web3 site whose page also runs code from ordinary Web2 servers. Web3 and Web2 are product terms.">
++    Web3 + Web2 code
++  </message>
++  <message name="IDS_WEB3_CHIP_WEB3" desc="Address-bar chip label (one or two words) for a verified Web3 site. Web3 is a product term, keep it untranslated.">
++    Web3
++  </message>
++  <message name="IDS_WEB3_CHIP_NOT_VERIFIED" desc="Address-bar chip label (one or two words) for a page of a Web3 name that is not verified site content.">
++    Not verified
++  </message>
++  <message name="IDS_WEB3_CHIP_OFFLINE_COPY" desc="Address-bar chip label (one or two words) for a Web3 site's page produced by its own offline code.">
++    Offline copy
++  </message>
++  <message name="IDS_WEB3_CHIP_OLDER_COPY" desc="Address-bar chip label (one or two words) for an older copy of a Web3 site.">
++    Older copy
++  </message>
++  <message name="IDS_WEB3_CHIP_NO_WEBSITE" desc="Address-bar chip label (one or two words) for a Web3 name with no website.">
++    No website
++  </message>
++  <message name="IDS_WEB3_CHIP_FORWARDS_TO_WEB2" desc="Address-bar chip label (one or two words) for a Web3 name that forwards to an ordinary (Web2) site. Web3 is a product term, keep it untranslated.">
++    Forwards to Web2
++  </message>
++  <message name="IDS_WEB3_CHIP_NOT_REGISTERED" desc="Address-bar chip label (one or two words) for a Web3 name that is not registered.">
++    Not registered
++  </message>
++  <message name="IDS_WEB3_CHIP_INVALID_NAME" desc="Address-bar chip label (one or two words) for an invalid Web3 name.">
++    Invalid name
++  </message>
++  <message name="IDS_WEB3_CHIP_UNSUPPORTED" desc="Address-bar chip label (one or two words) for a naming system the browser does not support.">
++    Unsupported
++  </message>
++  <message name="IDS_WEB3_CHIP_NOT_RESOLVED" desc="Address-bar chip label (one or two words) for a Web3 name that could not be looked up.">
++    Not resolved
++  </message>
++  <message name="IDS_WEB3_CHIP_QUESTION" desc="Address-bar chip label (one word) for a Web3 name the browser asks the person about before contacting a server outside the blockchain.">
++    Question
++  </message>
++  <message name="IDS_WEB3_CHIP_NOT_LOADED" desc="Address-bar chip label (one or two words) for a Web3 name whose record could not be loaded.">
++    Not loaded
++  </message>
++  <message name="IDS_WEB3_CHIP_CAUTION" desc="Address-bar chip label (one or two words) for a Web3 name that needs caution.">
++    Caution
++  </message>
++  <!-- Address bar and app menu. -->
++  <message name="IDS_WEB3_OMNIBOX_COPY_FULL_ADDRESS" desc="Address bar context menu item, shown for a Web3 site's start page where Copy copies only its Web3 name: copies the complete web address (https://name/).">
++    Copy full address
++  </message>
++  <message name="IDS_WEB3_MENU_HOME" desc="App menu item: opens ClearPath's start page.">
++    ClearPath home
++  </message>
++  <message name="IDS_WEB3_MENU_SEARCH" desc="App menu item: opens ClearPath's search of Web3 sites.">
++    Search
++  </message>
++  <message name="IDS_WEB3_MENU_DIRECTORY" desc="App menu item: opens ClearPath's directory of Web3 sites.">
++    Directory
++  </message>
++  <message name="IDS_WEB3_MENU_WELCOME" desc="App menu item: opens ClearPath's getting-started guide.">
++    Getting started
++  </message>
++  <message name="IDS_WEB3_MENU_SETTINGS" desc="App menu item: opens ClearPath's own settings page (which links to all browser settings).">
++    ClearPath settings
++  </message>
++  <message name="IDS_WEB3_MENU_BROWSER_SETTINGS" desc="Browser engine settings, distinct from ClearPath settings.">
++    Browser settings
++  </message>
++  <message name="IDS_WEB3_BUBBLE_QUESTION_TITLE" desc="Site-information bubble title: the browser asks the person before contacting a server outside the blockchain for this Web3 name.">
++    ClearPath is asking you first
++  </message>
++  <message name="IDS_WEB3_BUBBLE_QUESTION_DETAILS" desc="Site-information bubble details for the question page about a server outside the blockchain.">
++    This name is answered by a server outside the blockchain. ClearPath asks you before contacting it. This page is made by the browser itself: nothing from the name's site was loaded or verified, and no certificate applies.
++  </message>
++</grit-part>

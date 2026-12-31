@@ -1,0 +1,265 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 024/105] ClearPath: browser/skus
+
+---
+ browser/skus/skus_service_factory.cc          |  39 +++----------
+ browser/skus/skus_service_factory.h           |   3 +
+ browser/skus/skus_service_factory_unittest.cc |  55 ++++++++++++++++++
+ browser/skus/test/BUILD.gn                    |   2 +
+ browser/skus/test/js_skus_api_browsertest.cc  | Bin 7773 -> 5073 bytes
+ 5 files changed, 67 insertions(+), 32 deletions(-)
+ create mode 100644 browser/skus/skus_service_factory_unittest.cc
+
+diff --git a/browser/skus/skus_service_factory.cc b/browser/skus/skus_service_factory.cc
+index 50f61848ed5b6e9da9aac14d0355844e601d9673..d666c861dc5b6c143f4449aea9486921c572184a 100644
+--- a/browser/skus/skus_service_factory.cc
++++ b/browser/skus/skus_service_factory.cc
+@@ -8,18 +8,11 @@
+ #include <memory>
+ #include <utility>
+ 
+-#include "base/feature_list.h"
+ #include "base/no_destructor.h"
+-#include "brave/components/skus/browser/skus_service_impl.h"
+ #include "brave/components/skus/browser/skus_utils.h"
+-#include "brave/components/skus/common/features.h"
+-#include "chrome/browser/browser_process.h"
+-#include "chrome/browser/profiles/profile.h"
+ #include "components/keyed_service/content/browser_context_dependency_manager.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+-#include "components/user_prefs/user_prefs.h"
+ #include "content/public/browser/browser_context.h"
+-#include "content/public/browser/storage_partition.h"
+ 
+ namespace skus {
+ 
+@@ -29,25 +22,20 @@ SkusServiceFactory* SkusServiceFactory::GetInstance() {
+   return instance.get();
+ }
+ 
++// ClearPath: there is no Skus (subscription) service. The factory never
++// builds one, so no profile ever holds a service that could contact a payment
++// host.
+ // static
+ mojo::PendingRemote<mojom::SkusService> SkusServiceFactory::GetForContext(
+     content::BrowserContext* context) {
+-  auto* instance = GetInstance()->GetServiceForBrowserContext(context, true);
+-  if (!instance) {
+-    return mojo::PendingRemote<mojom::SkusService>();
+-  }
+-  return static_cast<skus::SkusServiceImpl*>(instance)->MakeRemote();
++  return mojo::PendingRemote<mojom::SkusService>();
+ }
+ 
+ // static
+ void SkusServiceFactory::BindForContext(
+     content::BrowserContext* context,
+     mojo::PendingReceiver<skus::mojom::SkusService> receiver) {
+-  auto* service = static_cast<skus::SkusServiceImpl*>(
+-      GetInstance()->GetServiceForBrowserContext(context, true));
+-  if (service) {
+-    service->Bind(std::move(receiver));
+-  }
++  // The receiver is dropped: the caller's pipe is closed and no service starts.
+ }
+ 
+ SkusServiceFactory::SkusServiceFactory()
+@@ -60,21 +48,8 @@ SkusServiceFactory::~SkusServiceFactory() = default;
+ std::unique_ptr<KeyedService>
+ SkusServiceFactory::BuildServiceInstanceForBrowserContext(
+     content::BrowserContext* context) const {
+-  // Return null if feature is disabled
+-  if (!base::FeatureList::IsEnabled(skus::features::kSkusFeature)) {
+-    return nullptr;
+-  }
+-
+-  // Skus functionality not supported in private / Tor / guest windows
+-  if (!Profile::FromBrowserContext(context)->IsRegularProfile()) {
+-    return nullptr;
+-  }
+-  skus::MigrateSkusSettings(user_prefs::UserPrefs::Get(context),
+-                            g_browser_process->local_state());
+-  return std::make_unique<skus::SkusServiceImpl>(
+-      g_browser_process->local_state(),
+-      context->GetDefaultStoragePartition()
+-          ->GetURLLoaderFactoryForBrowserProcess());
++  // ClearPath: never built, for any profile type, whatever the feature state.
++  return nullptr;
+ }
+ 
+ void SkusServiceFactory::RegisterProfilePrefs(
+diff --git a/browser/skus/skus_service_factory.h b/browser/skus/skus_service_factory.h
+index 75a1a5c632445926c5b8c1e27fe8f00551614c4b..cafb311f1383ad892aedfc19d92058427b3a8c6b 100644
+--- a/browser/skus/skus_service_factory.h
++++ b/browser/skus/skus_service_factory.h
+@@ -33,6 +33,9 @@ class SkusServiceFactory : public BrowserContextKeyedServiceFactory {
+ 
+  private:
+   friend base::NoDestructor<SkusServiceFactory>;
++  // ClearPath: the unit test calls the protected
++  // GetServiceForBrowserContext() to prove the factory builds no service.
++  friend class SkusServiceFactoryTest;
+ 
+   SkusServiceFactory();
+   ~SkusServiceFactory() override;
+diff --git a/browser/skus/skus_service_factory_unittest.cc b/browser/skus/skus_service_factory_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..067d164f92c2018595ec138d2498b91ebe385877
+--- /dev/null
++++ b/browser/skus/skus_service_factory_unittest.cc
+@@ -0,0 +1,55 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/browser/skus/skus_service_factory.h"
++
++#include "base/run_loop.h"
++#include "base/test/scoped_feature_list.h"
++#include "brave/components/skus/common/features.h"
++#include "chrome/test/base/testing_profile.h"
++#include "components/keyed_service/core/keyed_service.h"
++#include "content/public/test/browser_task_environment.h"
++#include "mojo/public/cpp/bindings/remote.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++// ClearPath: no profile ever gets a Skus service (no SkusServiceImpl, the
++// payment.rewards SDK, on a GetForContext/Bind call).
++namespace skus {
++
++class SkusServiceFactoryTest : public testing::Test {
++ protected:
++  content::BrowserTaskEnvironment task_environment_;
++  // The feature is explicitly ON: the factory must still build nothing.
++  base::test::ScopedFeatureList feature_list_{skus::features::kSkusFeature};
++  TestingProfile profile_;
++
++  // Friend of the factory (see skus_service_factory.h).
++  KeyedService* CreateFor(content::BrowserContext* context) {
++    return SkusServiceFactory::GetInstance()->GetServiceForBrowserContext(
++        context, true);
++  }
++};
++
++TEST_F(SkusServiceFactoryTest, GetForContextGivesNoService) {
++  EXPECT_FALSE(SkusServiceFactory::GetForContext(&profile_).is_valid());
++}
++
++// The real keyed-service path: the factory instance builds nothing for a
++// regular profile, even when asked to create (this is what makes every caller
++// of GetForContext/BindForContext see an unavailable service).
++TEST_F(SkusServiceFactoryTest, FactoryInstanceBuildsNoService) {
++  EXPECT_EQ(nullptr, CreateFor(&profile_));
++}
++
++TEST_F(SkusServiceFactoryTest, BindForContextClosesThePipe) {
++  mojo::Remote<mojom::SkusService> remote;
++  SkusServiceFactory::BindForContext(&profile_,
++                                     remote.BindNewPipeAndPassReceiver());
++  base::RunLoop().RunUntilIdle();
++  remote.FlushForTesting();
++  EXPECT_FALSE(remote.is_connected());
++}
++
++}  // namespace skus
+diff --git a/browser/skus/test/BUILD.gn b/browser/skus/test/BUILD.gn
+index fe96f7385d3484813b469afcdb58cfc9ede5c6c4..b9997d91085081016d54d7ebe8703a6e96ea8b1e 100644
+--- a/browser/skus/test/BUILD.gn
++++ b/browser/skus/test/BUILD.gn
+@@ -12,6 +12,7 @@ source_set("browser_tests") {
+   deps = [
+     "//base/test:test_support",
+     "//brave/browser",
++    "//brave/browser/skus",
+     "//brave/components/skus/browser",
+     "//brave/components/skus/common",
+     "//chrome/browser:browser_process",
+@@ -20,6 +21,7 @@ source_set("browser_tests") {
+     "//components/prefs",
+     "//content/public/common",
+     "//content/test:test_support",
++    "//mojo/public/cpp/bindings",
+     "//net:test_support",
+     "//services/network/public/cpp",
+   ]
+diff --git a/browser/skus/test/js_skus_api_browsertest.cc b/browser/skus/test/js_skus_api_browsertest.cc
+index 90729934c2003d4cd2cf0836daca2c990f5ec237..b48d9df8448ec41deb5a5ff2292494630d96d7de 100644
+GIT binary patch
+delta 1201
+zcmZWpL2naB6qXw#LZGq`RBA+;KBY+AZOm@CZj99=wNa%gGImh8x#QjEcwl#CnVGed
+zB9v24?V-|~D^8pMsS<}?+g^L(2k<wLdh46rHKgffHS^}1Z{GXf_x5f3&6mGjZ>%yS
+zGah$VzThHGiv*#aVJ6i{$6jiDv#bg+N~O$g)cDmtYb>woM}-dEXQWZhc#NY7iw)uJ
+zKMnKgSjjoX!(7P;Pf;%x_Q6LluPqMeI3C4P7!=0-u(WP3EdBX;CLhW$FUBd4!#K~w
+zF&7CJM><rLj6wVR($6=wNusDqx6Os=z|lzI;{vrIx<Z&ITTi#`^UL$oFof<5)d|$c
+zV5ZE_hQ(9Vv_bHuQkz>D%X3V8Fhl{a98|zHlw_C$a5%*k0Ai~%hpZr=kPa*oVB!QO
+zQk8^5QUtu5on$DO@k=%mC!qU$0^XQujH01o%INR7nR<0*!Cf@>2m78M<cy+z3pT>p
+z?Qp~Q;R#&@*xWo<<Tiz$+8?hR*k>Q#w0|`}S@t&CQ<J3~`+al$ayu;78~*l+{iC^l
+z#o)0iLlk-auDRK`c8(A3z}D**S6^Lps_mu7RG%`5J``2A*$E@iDKsv4Y67RQ04W@B
+zg|14)kGOzc#byXbkx--ui%Ttov5N*;PRyJs^hv^nK!C@bpe+zP($Of4k=K1FJCd|W
+z=fvGuH1lj9E5Qx8b_VwE8?Ds?=~^+YytyNi139QXVy~|KblR_c`4!X#g*&Cn0QEr>
+z^_0wZD;MuMj~*NEj9<0q-|A4$&LMn~8=(83-`zVL^>+4$UGGd5y=p+B=<X?+o>U9o
+zItM@CdNgAxPdvv%L~a<OXiz%8?KT;C=R;K;lEMvzd-F{A{WH5XJO6*CMQA%*TeH73
+zFP>HefkPhPyw7tasrpRoL9Kt83P9!CK_T|(A3!dp)qP=j`fZY;R~B6}_0mF5>Cr<P
+oC7Rpn>_39kK&myCTS8!L@O{BGuzSzjYMr0zAeAh!U$1}mFO06EaR2}S
+
+literal 7773
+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
+

@@ -1,0 +1,664 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 066/135] ClearPath: components/brave_shields
+
+---
+ .../brave_shields/content/browser/BUILD.gn    |   1 +
+ components/brave_shields/content/browser/DEPS |   1 +
+ .../ad_block_default_resource_provider.cc     |  18 +++
+ .../ad_block_default_resource_provider.h      |   7 +
+ .../core/browser/ad_block_engine_wrapper.cc   |  45 +++---
+ .../ad_block_filters_provider_manager.cc      |  14 ++
+ .../ad_block_filters_provider_manager.h       |   3 +
+ .../core/browser/ad_block_service.cc          | 140 +++++++++++++++---
+ .../core/browser/ad_block_service.h           |  18 ++-
+ .../core/common/brave_shield_constants.h      |   4 +-
+ .../brave_shields/core/common/features.cc     |  10 +-
+ .../resources/domain_block_interstitial.css   |  22 ++-
+ 12 files changed, 219 insertions(+), 64 deletions(-)
+
+diff --git a/components/brave_shields/content/browser/BUILD.gn b/components/brave_shields/content/browser/BUILD.gn
+index 9a0624df31f7b18ccae0f68f49ecc71ed62693b4..3813cb9ae54e47c5b18f5b0a3c71bdabdab0774b 100644
+--- a/components/brave_shields/content/browser/BUILD.gn
++++ b/components/brave_shields/content/browser/BUILD.gn
+@@ -39,6 +39,7 @@ static_library("browser") {
+     "//brave/components/ephemeral_storage",
+     "//brave/components/https_upgrade_exceptions/browser",
+     "//brave/components/p3a",
++    "//brave/components/web3_protection:browser",
+     "//brave/components/p3a_utils",
+     "//brave/components/resources:static_resources_grit",
+     "//components/component_updater",
+diff --git a/components/brave_shields/content/browser/DEPS b/components/brave_shields/content/browser/DEPS
+index 4353303a2c8c742f2894fc0e69cb5950025e7569..85b5e588f9e18b08ee56224cfa284c6af7634c77 100644
+--- a/components/brave_shields/content/browser/DEPS
++++ b/components/brave_shields/content/browser/DEPS
+@@ -1,5 +1,6 @@
+ include_rules = [
+   "+brave/components/constants",
++  "+brave/components/web3_protection",
+   "+brave/content/public/browser/devtools",
+   "+components/component_updater",
+   "+components/content_settings/core",
+diff --git a/components/brave_shields/core/browser/ad_block_default_resource_provider.cc b/components/brave_shields/core/browser/ad_block_default_resource_provider.cc
+index e0f1eed5768a4eb653d0854caf32a502f91a77b2..3e1d12d27cf0390a74a7ff7ea2742e1aad995a09 100644
+--- a/components/brave_shields/core/browser/ad_block_default_resource_provider.cc
++++ b/components/brave_shields/core/browser/ad_block_default_resource_provider.cc
+@@ -72,10 +72,28 @@ void AdBlockDefaultResourceProvider::OnComponentReady(
+           weak_factory_.GetWeakPtr()));
+ }
+ 
++namespace {
++// ClearPath: see SetBuiltInResources().
++std::string_view g_built_in_resources;
++}  // namespace
++
++// static
++void AdBlockDefaultResourceProvider::SetBuiltInResources(
++    std::string_view resources_json) {
++  g_built_in_resources = resources_json;
++}
++
+ void AdBlockDefaultResourceProvider::LoadResources(
+     base::OnceCallback<void(AdblockResourceStorageBox)> cb) {
+   base::FilePath resources_path = GetResourcesPath();
+   if (resources_path.empty()) {
++    // ClearPath: no resources component; the stub resources built
++    // into the browser.
++    if (!g_built_in_resources.empty()) {
++      std::move(cb).Run(adblock::new_resource_storage(
++          std::string(g_built_in_resources)));
++      return;
++    }
+     // If the path is not ready yet, run the callback with empty resources to
+     // avoid blocking filter data loads.
+     auto empty_storage = adblock::new_empty_resource_storage();
+diff --git a/components/brave_shields/core/browser/ad_block_default_resource_provider.h b/components/brave_shields/core/browser/ad_block_default_resource_provider.h
+index 662ef3e0dba7ef6bf461402b7802c03424c47b3c..e61a99cb0e5b75c7483a88ac2b1c95e8f16e1c63 100644
+--- a/components/brave_shields/core/browser/ad_block_default_resource_provider.h
++++ b/components/brave_shields/core/browser/ad_block_default_resource_provider.h
+@@ -6,6 +6,8 @@
+ #ifndef BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_BROWSER_AD_BLOCK_DEFAULT_RESOURCE_PROVIDER_H_
+ #define BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_BROWSER_AD_BLOCK_DEFAULT_RESOURCE_PROVIDER_H_
+ 
++#include <string_view>
++
+ #include "base/functional/callback.h"
+ #include "brave/components/brave_shields/core/browser/ad_block_resource_provider.h"
+ 
+@@ -37,6 +39,11 @@ class AdBlockDefaultResourceProvider : public AdBlockResourceProvider {
+   void LoadResources(
+       base::OnceCallback<void(AdblockResourceStorageBox)>) override;
+ 
++  // ClearPath: the resources used while there is no resources
++  // component (ClearPath fetches no components): the stub resources built
++  // into the browser (web3_protection/stub_resources.h). Set once at start.
++  static void SetBuiltInResources(std::string_view resources_json);
++
+  private:
+   friend class ::AdBlockServiceTest;
+ 
+diff --git a/components/brave_shields/core/browser/ad_block_engine_wrapper.cc b/components/brave_shields/core/browser/ad_block_engine_wrapper.cc
+index 1052d98c942ee9618b1bcc19056d7c97bc43612b..0e2d685e1b48f4df53a717e76010ad813e12092d 100644
+--- a/components/brave_shields/core/browser/ad_block_engine_wrapper.cc
++++ b/components/brave_shields/core/browser/ad_block_engine_wrapper.cc
+@@ -67,8 +67,11 @@ adblock::BlockerResult AdBlockEngineWrapper::ShouldStartRequest(
+       url, request_type, request_initiator, method, previously_matched_rule,
+       previously_matched_exception, previously_matched_important);
+ 
+-  // removeparam results from the default engine are always ignored
+-  fp_result.rewritten_url.has_value = false;
++  // ClearPath: Brave ignores $removeparam results of its default
++  // engine (its regional lists). In ClearPath the default engine holds only
++  // ClearPath's signed, reviewed rules (core/rules keeps "$removeparam" on
++  // purpose), so their removeparam results are used: a tracking parameter
++  // the rules name is taken off a request before it is sent.
+ 
+   if (aggressive_blocking ||
+       base::FeatureList::IsEnabled(
+@@ -133,7 +136,9 @@ bool AdBlockEngineWrapper::Load(
+ bool AdBlockEngineWrapper::LoadDAT(bool is_default_engine,
+                                    DATFileDataBuffer dat,
+                                    AdblockResourceStorageBox storage) {
+-  CHECK(base::FeatureList::IsEnabled(features::kAdblockDATCache));
++  // Web3 browser: ClearPath's signed cache of the default engine.
++  CHECK(base::FeatureList::IsEnabled(features::kAdblockDATCache) ||
++        is_default_engine);
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   auto* engine = is_default_engine ? default_engine_.get()
+                                    : additional_filters_engine_.get();
+@@ -146,7 +151,9 @@ bool AdBlockEngineWrapper::LoadDAT(bool is_default_engine,
+ }
+ 
+ DATFileDataBuffer AdBlockEngineWrapper::Serialize(bool is_default_engine) {
+-  CHECK(base::FeatureList::IsEnabled(features::kAdblockDATCache));
++  // Web3 browser: ClearPath's signed cache of the default engine.
++  CHECK(base::FeatureList::IsEnabled(features::kAdblockDATCache) ||
++        is_default_engine);
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   auto* engine = is_default_engine ? default_engine_.get()
+                                    : additional_filters_engine_.get();
+@@ -206,27 +213,15 @@ base::DictValue AdBlockEngineWrapper::UrlCosmeticResources(
+ 
+   base::DictValue resources = default_engine_->UrlCosmeticResources(url);
+ 
+-  if (!aggressive_blocking) {
+-    // `:has` procedural selectors from the default engine should not be hidden
+-    // in standard blocking mode.
+-    base::ListValue* default_hide_selectors =
+-        resources.FindList("hide_selectors");
+-    if (default_hide_selectors) {
+-      base::ListValue::iterator it = default_hide_selectors->begin();
+-      while (it < default_hide_selectors->end()) {
+-        DCHECK(it->is_string());
+-        if (it->GetString().find(":has(") != std::string::npos) {
+-          it = default_hide_selectors->erase(it);
+-        } else {
+-          it++;
+-        }
+-      }
+-    }
+-
+-    // In standard blocking mode, drop procedural filters but otherwise keep
+-    // action filters.
+-    StripProceduralFilters(resources);
+-  }
++  // ClearPath: Brave drops `:has()` selectors and procedural filters
++  // (`:has-text()`, `:upward()`, ...) of its default engine in standard mode.
++  // In ClearPath the default engine holds only ClearPath's signed, reviewed
++  // rules, whose `:has()` / procedural rules are all site-specific (the
++  // engine refuses generic procedural rules; core/rules counts them), so
++  // they are applied in every mode.
++  // (Brave's standard-mode stripping was here; aggressive_blocking is no
++  // longer used for the default engine's cosmetic resources.)
++  (void)aggressive_blocking;
+ 
+   base::DictValue additional_resources =
+       additional_filters_engine_->UrlCosmeticResources(url);
+diff --git a/components/brave_shields/core/browser/ad_block_filters_provider_manager.cc b/components/brave_shields/core/browser/ad_block_filters_provider_manager.cc
+index 9081f9300436a11869d8374f2710cd639938fe66..8f36bda6b9845e172dc964ed74575e18764b49a7 100644
+--- a/components/brave_shields/core/browser/ad_block_filters_provider_manager.cc
++++ b/components/brave_shields/core/browser/ad_block_filters_provider_manager.cc
+@@ -148,6 +148,20 @@ void AdBlockFiltersProviderManager::LoadFilterSet(
+   NOTREACHED();
+ }
+ 
++std::string AdBlockFiltersProviderManager::GetProviderNamesForEngine(
++    bool is_for_default_engine) const {
++  const auto& filters_providers = is_for_default_engine
++                                      ? default_engine_filters_providers_
++                                      : additional_engine_filters_providers_;
++  std::string names;
++  // (Brave holds raw_ptr<> here.)
++  for (const auto& provider : filters_providers) {
++    names += provider->GetNameForDebugging();
++    names += ";";
++  }
++  return names;
++}
++
+ void AdBlockFiltersProviderManager::LoadFilterSetForEngine(
+     bool is_for_default_engine,
+     base::OnceCallback<
+diff --git a/components/brave_shields/core/browser/ad_block_filters_provider_manager.h b/components/brave_shields/core/browser/ad_block_filters_provider_manager.h
+index 06340926fbfe65bf4a381528f56971ac0cbc1d72..e4c726c47d94cbe5edd88c21d07441a1d3788e99 100644
+--- a/components/brave_shields/core/browser/ad_block_filters_provider_manager.h
++++ b/components/brave_shields/core/browser/ad_block_filters_provider_manager.h
+@@ -45,6 +45,9 @@ class AdBlockFiltersProviderManager : public AdBlockFiltersProvider,
+       base::OnceCallback<void(
+           base::OnceCallback<void(rust::Box<adblock::FilterSet>*)>)>) override;
+ 
++  // Web3 browser: the names of the sources of an engine, in order
++  // (part of the key of ClearPath's signed engine cache).
++  std::string GetProviderNamesForEngine(bool is_for_default_engine) const;
+   void LoadFilterSetForEngine(
+       bool is_for_default_engine,
+       base::OnceCallback<
+diff --git a/components/brave_shields/core/browser/ad_block_service.cc b/components/brave_shields/core/browser/ad_block_service.cc
+index 18de986f183974f90c5b3cf77a4b1d76828c62b7..7c7af8e1a664240862ff25655b8b5d2d9dcaee79 100644
+--- a/components/brave_shields/core/browser/ad_block_service.cc
++++ b/components/brave_shields/core/browser/ad_block_service.cc
+@@ -38,6 +38,8 @@
+ #include "brave/components/brave_shields/core/common/features.h"
+ #include "brave/components/brave_shields/core/common/pref_names.h"
+ #include "brave/components/constants/brave_switches.h"
++#include "brave/components/web3_protection/protection_service.h"
++#include "build/build_config.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+@@ -71,15 +73,44 @@ void AdBlockService::SourceProviderObserver::OnChanged(bool is_default_engine) {
+   if (engine_is_default_ != is_default_engine) {
+     return;
+   }
++  // Web3 browser: the default engine holds ClearPath's verified
++  // rules. If ClearPath's signed engine cache matches them, load that instead
++  // of building the engine from the rules text again.
++  if (engine_is_default_ &&
++      web3_protection::ProtectionService::Get()->ReadEngineCache(
++          filters_provider_manager_->GetProviderNamesForEngine(true),
++          base::BindOnce(&SourceProviderObserver::OnEngineCacheRead,
++                         weak_factory_.GetWeakPtr()))) {
++    return;
++  }
++  const uint32_t generation =
++      engine_is_default_
++          ? web3_protection::ProtectionService::Get()->current_generation()
++          : 0;
++  LoadFromProviders(generation);
++}
+ 
++void AdBlockService::SourceProviderObserver::OnEngineCacheRead(
++    uint32_t generation, std::optional<DATFileDataBuffer> dat) {
++  if (dat.has_value()) {
++    OnDATFileReadForGeneration(generation, std::move(*dat));
++    return;
++  }
++  LoadFromProviders(generation);
++}
++
++void AdBlockService::SourceProviderObserver::LoadFromProviders(
++    uint32_t generation) {
++  const bool is_default_engine = engine_is_default_;
+   auto on_loaded_cb =
+       base::BindOnce(&AdBlockService::SourceProviderObserver::OnFilterSetLoaded,
+-                     weak_factory_.GetWeakPtr());
++                     weak_factory_.GetWeakPtr(), generation);
+   filters_provider_manager_->LoadFilterSetForEngine(is_default_engine,
+                                                     std::move(on_loaded_cb));
+ }
+ 
+ void AdBlockService::SourceProviderObserver::OnFilterSetLoaded(
++    uint32_t generation,
+     base::OnceCallback<void(rust::Box<adblock::FilterSet>*)> cb) {
+   task_runner_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+@@ -94,45 +125,53 @@ void AdBlockService::SourceProviderObserver::OnFilterSetLoaded(
+           debug_mode_, std::move(cb)),
+       base::BindOnce(
+           &AdBlockService::SourceProviderObserver::OnFilterSetCreated,
+-          weak_factory_.GetWeakPtr()));
++          weak_factory_.GetWeakPtr(), generation));
+ }
+ 
+ void AdBlockService::SourceProviderObserver::LoadResources(
++    uint32_t generation,
+     std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set) {
+   // multiple AddObserver calls are ignored
+   resource_provider_->AddObserver(this);
+   resource_provider_->LoadResources(
+       base::BindOnce(&SourceProviderObserver::OnAllLoaded,
+-                     weak_factory_.GetWeakPtr(), std::move(filter_set)));
++                     weak_factory_.GetWeakPtr(), generation,
++                     std::move(filter_set)));
++}
++
++void AdBlockService::SourceProviderObserver::OnDATFileRead(DATFileDataBuffer dat) {
++  OnDATFileReadForGeneration(
++      engine_is_default_
++          ? web3_protection::ProtectionService::Get()->current_generation()
++          : 0,
++      std::move(dat));
+ }
+ 
+-void AdBlockService::SourceProviderObserver::OnDATFileRead(
+-    DATFileDataBuffer dat) {
+-  // Load the cached DAT immediately with empty resources so filter rules are
+-  // available for network blocking without waiting for the resource component.
+-  on_resources_loaded_.Run(engine_is_default_, std::move(dat), nullptr,
++void AdBlockService::SourceProviderObserver::OnDATFileReadForGeneration(
++    uint32_t generation, DATFileDataBuffer dat) {
++  on_resources_loaded_.Run(engine_is_default_, generation, std::move(dat), nullptr,
+                            adblock::new_empty_resource_storage());
+-  // Kick off resource loading separately — when resources arrive,
+-  // OnAllLoaded will call UseResources to update them.
+-  LoadResources(nullptr);
++  LoadResources(generation, nullptr);
+ }
+ 
+ void AdBlockService::SourceProviderObserver::OnFilterSetCreated(
++    uint32_t generation,
+     std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set) {
+   TRACE_EVENT("brave.adblock", "OnFilterSetCreated");
+-  LoadResources(std::move(filter_set));
++  LoadResources(generation, std::move(filter_set));
+ }
+ 
+ void AdBlockService::SourceProviderObserver::OnResourcesLoaded(
+     AdblockResourceStorageBox storage) {
+-  on_resources_loaded_.Run(engine_is_default_, std::nullopt, nullptr,
++  on_resources_loaded_.Run(engine_is_default_, 0, std::nullopt, nullptr,
+                            std::move(storage));
+ }
+ 
+ void AdBlockService::SourceProviderObserver::OnAllLoaded(
++    uint32_t generation,
+     std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set,
+     AdblockResourceStorageBox storage) {
+-  on_resources_loaded_.Run(engine_is_default_, std::nullopt,
++  on_resources_loaded_.Run(engine_is_default_, generation, std::nullopt,
+                            std::move(filter_set), std::move(storage));
+ }
+ 
+@@ -249,6 +288,10 @@ AdBlockService::AdBlockService(
+           &list_p3a_);
+   custom_filters_provider_ = std::make_unique<AdBlockCustomFiltersProvider>(
+       local_state_, filters_provider_manager_.get());
++  // Web3 browser: the signed, local rules (Protection / Safe Rules).
++  web3_protection_filters_provider_ =
++      web3_protection::ProtectionService::Get()->CreateFiltersProvider(
++          filters_provider_manager_.get(), profile_dir_);
+ 
+   if (base::FeatureList::IsEnabled(
+           network::features::kLocalNetworkAccessChecks) &&
+@@ -277,13 +320,21 @@ AdBlockService::~AdBlockService() = default;
+ 
+ void AdBlockService::OnResourcesLoaded(
+     bool is_default_engine,
++    uint32_t generation,
+     std::optional<DATFileDataBuffer> dat,
+     std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set,
+     AdblockResourceStorageBox storage) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  // Resource-only refreshes do not replace rules; old rule snapshots must not
++  // overwrite a newer default engine after delayed resource collection.
++  if (is_default_engine && (dat.has_value() || filter_set) &&
++      generation !=
++          web3_protection::ProtectionService::Get()->current_generation()) {
++    return;
++  }
+ 
+   if (dat.has_value()) {
+-    CHECK(base::FeatureList::IsEnabled(features::kAdblockDATCache));
++    CHECK(use_dat_cache_ || is_default_engine);
+     AsyncCallAndReplyWithResult(
+         base::BindOnce(
+             [](bool is_default, std::optional<DATFileDataBuffer> dat,
+@@ -294,9 +345,15 @@ void AdBlockService::OnResourcesLoaded(
+             },
+             is_default_engine, std::move(*dat), std::move(storage)),
+         base::BindOnce(&AdBlockService::OnDATLoaded, weak_factory_.GetWeakPtr(),
+-                       is_default_engine));
++                       is_default_engine, generation));
+   } else {
+-    bool should_cache = use_dat_cache_;
++    // Web3 browser: ClearPath's signed engine cache keeps the
++    // default engine (Brave's own unsigned cache stays off; Brave v1.99 reads
++    // its switch once into use_dat_cache_).
++    bool should_cache =
++        use_dat_cache_ ||
++        (is_default_engine &&
++         web3_protection::ProtectionService::Get()->WantsEngineCache(generation));
+     AsyncCallAndReplyWithResult(
+         base::BindOnce(
+             [](bool is_default, bool cache,
+@@ -320,12 +377,20 @@ void AdBlockService::OnResourcesLoaded(
+             is_default_engine, should_cache, std::move(filter_set),
+             std::move(storage)),
+         base::BindOnce(&AdBlockService::OnEngineLoaded,
+-                       weak_factory_.GetWeakPtr(), is_default_engine));
++                       weak_factory_.GetWeakPtr(), is_default_engine, generation));
+   }
+ }
+ 
+-void AdBlockService::OnDATLoaded(bool is_default_engine, bool success) {
++void AdBlockService::OnDATLoaded(bool is_default_engine,
++                                 uint32_t generation,
++                                 bool success) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  if (is_default_engine) {
++    // Web3 browser: ClearPath's signed engine cache (a failure
++    // falls back to building from the verified rules, below).
++    web3_protection::ProtectionService::Get()->NoteEngineLoadedFromCache(
++        generation, success);
++  }
+   if (is_default_engine) {
+     default_dat_loaded_for_testing_ = true;
+   } else {
+@@ -346,12 +411,15 @@ void AdBlockService::OnDATLoaded(bool is_default_engine, bool success) {
+ 
+ void AdBlockService::OnEngineLoaded(
+     bool is_default_engine,
++    uint32_t generation,
+     std::pair<FilterListLoadResult, std::optional<DATFileDataBuffer>> result) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   auto [load_result, serialized_dat] = std::move(result);
+ 
+   if (load_result != FilterListLoadResult::kResourcesOnly) {
+     if (is_default_engine) {
++      web3_protection::ProtectionService::Get()->NoteEngineLoaded(
++          generation, load_result == FilterListLoadResult::kLoaded);
+       default_filter_list_loaded_for_testing_ = true;
+     } else {
+       additional_filter_list_loaded_for_testing_ = true;
+@@ -361,8 +429,13 @@ void AdBlockService::OnEngineLoaded(
+   }
+ 
+   if (serialized_dat.has_value() && !serialized_dat->empty()) {
+-    dat_cache_manager_->WriteDATFile(is_default_engine,
+-                                     std::move(*serialized_dat));
++    if (is_default_engine && !use_dat_cache_) {
++      web3_protection::ProtectionService::Get()->WriteEngineCache(
++          generation, std::move(*serialized_dat));
++    } else {
++      dat_cache_manager_->WriteDATFile(is_default_engine,
++                                       std::move(*serialized_dat));
++    }
+   }
+ }
+ 
+@@ -376,14 +449,15 @@ void AdBlockService::OnReadCachedDATFiles(
+   if (default_dat) {
+     default_service_observer_->OnDATFileRead(std::move(*default_dat));
+   } else {
+-    OnDATLoaded(true, false);
++    // No snapshot was loaded; do not cancel a newer signed-cache load.
++    OnDATLoaded(true, 0, false);
+   }
+ 
+   if (additional_dat) {
+     additional_filters_service_observer_->OnDATFileRead(
+         std::move(*additional_dat));
+   } else {
+-    OnDATLoaded(false, false);
++    OnDATLoaded(false, 0, false);
+   }
+ }
+ 
+@@ -463,9 +537,20 @@ void RegisterPrefsForAdBlockService(PrefRegistrySimple* registry) {
+   registry->RegisterBooleanPref(prefs::kAdBlockOnlyModeEnabled, false);
+   registry->RegisterBooleanPref(
+       prefs::kAdBlockOnlyModeWasEnabledForSupportedLocale, false);
++#if BUILDFLAG(IS_ANDROID)
++  // ClearPath: the "Social Media Blocking" section is gone
++  // from Android Settings and these three are fixed to false = Facebook, Twitter
++  // and LinkedIn embeds/logins stay BLOCKED. (true means "allow", it enables the
++  // embed exception list in AdBlockComponentServiceManager.) The old defaults were
++  // true / true / false. MigrateObsoletePrefsForAdBlockService clears any stored value.
++  registry->RegisterBooleanPref(prefs::kFBEmbedControlType, false);
++  registry->RegisterBooleanPref(prefs::kTwitterEmbedControlType, false);
++  registry->RegisterBooleanPref(prefs::kLinkedInEmbedControlType, false);
++#else
+   registry->RegisterBooleanPref(prefs::kFBEmbedControlType, true);
+   registry->RegisterBooleanPref(prefs::kTwitterEmbedControlType, true);
+   registry->RegisterBooleanPref(prefs::kLinkedInEmbedControlType, false);
++#endif
+   registry->RegisterBooleanPref(prefs::kAdBlockDebugMode, false);
+ }
+ 
+@@ -479,6 +564,15 @@ void RegisterPrefsForAdBlockServiceForMigration(PrefRegistrySimple* registry) {
+ void MigrateObsoletePrefsForAdBlockService(PrefService* local_state) {
+   // Added 2025-07-11
+   local_state->ClearPref(prefs::kAdBlockCookieListOptInShown);
++
++#if BUILDFLAG(IS_ANDROID)
++  // ClearPath: no Settings row can change these any more,
++  // so drop any value stored by an earlier build; the registered default (false,
++  // blocked) applies.
++  local_state->ClearPref(prefs::kFBEmbedControlType);
++  local_state->ClearPref(prefs::kTwitterEmbedControlType);
++  local_state->ClearPref(prefs::kLinkedInEmbedControlType);
++#endif
+ }
+ 
+ AdBlockDefaultResourceProvider* AdBlockService::default_resource_provider() {
+diff --git a/components/brave_shields/core/browser/ad_block_service.h b/components/brave_shields/core/browser/ad_block_service.h
+index 8bcf2cac7cd284bc2778429f49761003fe1ff7b0..a6d84120bfec8de7bafbc23ea84f2053531e36b8 100644
+--- a/components/brave_shields/core/browser/ad_block_service.h
++++ b/components/brave_shields/core/browser/ad_block_service.h
+@@ -85,6 +85,7 @@ class AdBlockService {
+     // If filter_set is non-null, calls Load; otherwise calls UseResources.
+     using OnResourcesLoadedCallback = base::RepeatingCallback<void(
+         bool,
++        uint32_t,
+         std::optional<DATFileDataBuffer>,
+         std::unique_ptr<rust::Box<adblock::FilterSet>>,
+         AdblockResourceStorageBox)>;
+@@ -105,19 +106,28 @@ class AdBlockService {
+     void OnChanged(bool is_default_engine) override;
+ 
+     void OnDATFileRead(DATFileDataBuffer dat);
++    // Web3 browser: ClearPath's signed engine cache was read.
++    void OnEngineCacheRead(uint32_t generation,
++                           std::optional<DATFileDataBuffer> dat);
+ 
+    private:
++    void LoadFromProviders(uint32_t generation);
++    void OnDATFileReadForGeneration(uint32_t generation, DATFileDataBuffer dat);
+     void LoadResources(
++        uint32_t generation,
+         std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set);
+     void OnFilterSetLoaded(
++        uint32_t generation,
+         base::OnceCallback<void(rust::Box<adblock::FilterSet>*)> cb);
+     void OnFilterSetCreated(
++        uint32_t generation,
+         std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set);
+ 
+     // AdBlockResourceProvider::Observer
+     void OnResourcesLoaded(AdblockResourceStorageBox storage) override;
+ 
+-    void OnAllLoaded(std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set,
++    void OnAllLoaded(uint32_t generation,
++                     std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set,
+                      AdblockResourceStorageBox storage);
+ 
+     OnResourcesLoadedCallback on_resources_loaded_;
+@@ -209,13 +219,15 @@ class AdBlockService {
+ 
+   void OnResourcesLoaded(
+       bool is_default_engine,
++      uint32_t generation,
+       std::optional<DATFileDataBuffer> dat,
+       std::unique_ptr<rust::Box<adblock::FilterSet>> filter_set,
+       AdblockResourceStorageBox storage);
+ 
+-  void OnDATLoaded(bool is_default_engine, bool success);
++  void OnDATLoaded(bool is_default_engine, uint32_t generation, bool success);
+   void OnEngineLoaded(
+       bool is_default_engine,
++      uint32_t generation,
+       std::pair<FilterListLoadResult, std::optional<DATFileDataBuffer>> result);
+   void OnReadCachedDATFiles(std::optional<DATFileDataBuffer> default_dat,
+                             std::optional<DATFileDataBuffer> additional_dat);
+@@ -267,6 +279,8 @@ class AdBlockService {
+       GUARDED_BY_CONTEXT(sequence_checker_);
+   std::unique_ptr<AdBlockLocalhostFiltersProvider> localhost_filters_provider_
+       GUARDED_BY_CONTEXT(sequence_checker_);
++  std::unique_ptr<AdBlockFiltersProvider> web3_protection_filters_provider_
++      GUARDED_BY_CONTEXT(sequence_checker_);
+   std::unique_ptr<AdBlockComponentFiltersProvider> default_filters_provider_
+       GUARDED_BY_CONTEXT(sequence_checker_);
+   std::unique_ptr<AdBlockComponentFiltersProvider>
+diff --git a/components/brave_shields/core/common/brave_shield_constants.h b/components/brave_shields/core/common/brave_shield_constants.h
+index d569e2a7513b1c7e63422950ad9b2c5cc103035a..da67b7e79d1a83cece3ec26cebd57dae7510553b 100644
+--- a/components/brave_shields/core/common/brave_shield_constants.h
++++ b/components/brave_shields/core/common/brave_shield_constants.h
+@@ -124,7 +124,7 @@ inline constexpr char kAdblockOnlySupplementalListUuid[] =
+     "61C6046C-B040-4CE4-8C8E-F3E8F316AA72";
+ 
+ inline constexpr char kAdBlockResourceComponentName[] =
+-    "Brave Ad Block Resources Library";
++    "Ad Block Resources Library";
+ inline constexpr uint8_t kAdBlockResourceComponentPublicKeySHA256[32] = {
+     0xc5, 0x33, 0x81, 0xc1, 0xbc, 0x12, 0x2f, 0x03, 0x5d, 0x36, 0x0a,
+     0x8e, 0xfc, 0xc7, 0x41, 0xef, 0xc6, 0x97, 0x1a, 0x07, 0x29, 0x1c,
+@@ -133,7 +133,7 @@ static_assert(std::size(kAdBlockResourceComponentPublicKeySHA256) ==
+               crypto::kSHA256Length);
+ 
+ inline constexpr char kAdBlockFilterListCatalogComponentName[] =
+-    "Brave Ad Block List Catalog";
++    "Ad Block List Catalog";
+ inline constexpr uint8_t kAdBlockFilterListCatalogComponentPublicKeySHA256[32] =
+     {0x6a, 0x1e, 0x0e, 0xbf, 0xef, 0xab, 0x76, 0xfb, 0x70, 0x08, 0x1e,
+      0x89, 0xda, 0xbe, 0x6c, 0x12, 0xd2, 0x32, 0x31, 0x85, 0xec, 0x24,
+diff --git a/components/brave_shields/core/common/features.cc b/components/brave_shields/core/common/features.cc
+index 50b14f5aec2f56454f1b395916544558629e6cc9..587c071eac122d7384095409796d4fbaf16ca30d 100644
+--- a/components/brave_shields/core/common/features.cc
++++ b/components/brave_shields/core/common/features.cc
+@@ -158,11 +158,9 @@ BASE_FEATURE(kShowUpdatedShieldsPanel, base::FEATURE_ENABLED_BY_DEFAULT);
+ // When enabled, adblock engines are serialized to DAT files on disk after
+ // filter set loading. On subsequent startups, the cached DAT is loaded
+ // instead of reprocessing filter lists, improving startup time.
+-BASE_FEATURE(kAdblockDATCache,
+-#if BUILDFLAG(IS_IOS)
+-             base::FEATURE_DISABLED_BY_DEFAULT);
+-#else
+-             base::FEATURE_ENABLED_BY_DEFAULT);
+-#endif
++// Web3 browser: off. The engine is built from the signed, verified rules at
++// every start; an unsigned cache of it on disk would bypass that check, and
++// the cache's start-up gate waits for a catalog Brave's server never sends.
++BASE_FEATURE(kAdblockDATCache, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ }  // namespace brave_shields::features
+diff --git a/components/brave_shields/resources/domain_block_interstitial.css b/components/brave_shields/resources/domain_block_interstitial.css
+index 9dfc12d22252982b63f98af3e2494200d02ac7a0..fc1b09240301f57f69c1079f5c47ef8b881e948d 100644
+--- a/components/brave_shields/resources/domain_block_interstitial.css
++++ b/components/brave_shields/resources/domain_block_interstitial.css
+@@ -1,7 +1,15 @@
++/* ClearPath palette: violet instead of the upstream
++   orange and Google blue; dark graphite follows the system. */
+ .domainblock #main-content a {
+-  color: var(--google-blue-700);
++  color: #4e3fb0;
+   text-decoration: none;
+ }
++@media (prefers-color-scheme: dark) {
++  body.domainblock { background-color: #1c1e25; color: #e9e7ef; }
++  .domainblock #main-content a { color: #b8aef2; }
++  .domainblock #domain { background-color: #23262f !important;
++    color: #dcd6fb !important; }
++}
+ 
+ .domainblock .icon {
+   background-image: -webkit-image-set(
+@@ -13,8 +21,10 @@
+ }
+ 
+ .domainblock #domain {
+-  background-color: white;
+-  color: #fb542b;
++  background-color: #e9e6f7;
++  color: #3d2f99;
++  border-radius: 6px;
++  padding: 2px 8px;
+ }
+ 
+ .domainblock #dont-warn-again {
+@@ -29,11 +39,11 @@
+   font-size: 110%;
+ }
+ .domainblock button#primary-button {
+-  background-color: #fb524b;
+-  border-color: #fb524b;
++  background-color: #5b4bc4;
++  border-color: #5b4bc4;
+   color: white;
+ }
+ 
+ .domainblock button {
+-  border-radius: 28px;
++  border-radius: 7px;
+ }

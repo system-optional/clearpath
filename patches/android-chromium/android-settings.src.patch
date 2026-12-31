@@ -1,18 +1,5 @@
-diff --git a/chrome/android/java/res_chromium_base/values/channel_constants.xml b/chrome/android/java/res_chromium_base/values/channel_constants.xml
-index 6c19ba4a5398ca9f573b6cad781efea34808f7ce..4759d6a86c02df3baa1e6f5f0f4a5ae6676708d2 100644
---- a/chrome/android/java/res_chromium_base/values/channel_constants.xml
-+++ b/chrome/android/java/res_chromium_base/values/channel_constants.xml
-@@ -5,7 +5,7 @@
- 
- <resources xmlns:android="http://schemas.android.com/apk/res/android">
-     <!-- The application name displayed to the user. -->
--    <string name="app_name" translatable="false">Brave - Debug</string>
-+    <string name="app_name" translatable="false">Brave</string>
-     <string name="bookmark_widget_title" translatable="false">Brave bookmarks</string>
-     <string name="search_widget_title" translatable="false">Brave search</string>
-     <string name="quick_action_search_widget_title" translatable="false">Brave quick action search</string>
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
-index c82ed371a04e9e7529b5ed7129953f2c5f3232a5..7b1990da0e3772459c75ab86761c0c0fd52255cf 100644
+index 62da90300bb8a68c185ec9542d81fece2e6d4a03..bf9dfa90e8968cafff7253259625a2ae59439445 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 @@ -108,7 +108,6 @@ import org.chromium.chrome.browser.app.tabmodel.ChromeNextTabPolicySupplier;
@@ -23,7 +10,7 @@ index c82ed371a04e9e7529b5ed7129953f2c5f3232a5..7b1990da0e3772459c75ab86761c0c0f
  import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchController;
  import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchController.AuxiliarySearchHostType;
  import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchControllerFactory;
-@@ -4577,12 +4576,12 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+@@ -4641,12 +4640,12 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
              RecordUserAction.record("MobileMenuGooglePasswordManager");
              return true;
          } else if (id == R.id.payment_methods_menu_id) {
@@ -41,7 +28,7 @@ index c82ed371a04e9e7529b5ed7129953f2c5f3232a5..7b1990da0e3772459c75ab86761c0c0f
          } else if (id == R.id.copy_link_menu_id) {
              assert currentTab != null;
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
-index 1b5c36d2daf6c51c8c5d29cfbb62ac1440e3c447..657c9bd416bb89e55337062205225f082cc781d9 100644
+index 375b12993414cdf24c66f1f5d19bc6b27a9a6121..de1566d97e460ed6accbc69cc193cdd25da200cb 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java
 @@ -14,6 +14,7 @@ import android.text.format.DateUtils;
@@ -71,10 +58,10 @@ index 1b5c36d2daf6c51c8c5d29cfbb62ac1440e3c447..657c9bd416bb89e55337062205225f08
      private final SettableMonotonicObservableSupplier<String> mPageTitle =
              ObservableSuppliers.createMonotonic();
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
-index 5c68537753940831c970a108983ab67b91948245..f0cbee1257aba4e5a18c9eb925472327a7fa92dc 100644
+index 48fb45178acca1771c4b04849d6c404406f6570d..770bd2a29a07192b0a6de0ae2d52c5b5af2a3192 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment.java
-@@ -252,8 +252,33 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
+@@ -254,8 +254,33 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
                                      /* addToBackStack= */ true);
                      return true;
                  });
@@ -108,7 +95,7 @@ index 5c68537753940831c970a108983ab67b91948245..f0cbee1257aba4e5a18c9eb925472327
      @Initializer
      public void setDependencies(
              MonotonicObservableSupplier<ModalDialogManager> modalDialogManagerSupplier,
-@@ -424,6 +449,13 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
+@@ -426,6 +451,13 @@ public class AutofillAndPasswordsFragment extends ChromeBaseSettingsFragment {
                      if (!AutofillPersonalContextFragment.shouldShowPersonalContext(profile)) {
                          indexData.removeEntry(getUniqueId(PREF_AUTOFILL_PERSONAL_CONTEXT));
                      }
@@ -123,19 +110,22 @@ index 5c68537753940831c970a108983ab67b91948245..f0cbee1257aba4e5a18c9eb925472327
              };
  }
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
-index c99153f4d06f152603bd969788ae04efc5ade833..7b303dcbe023b364dff0dcadd73e551660db9a49 100644
+index 6f8068716c5555ac6620090739acd1d4f9be6c73..a3b471b222a4571692ab978e0dcbe5ab7cf45a70 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderMediator.java
-@@ -58,6 +58,8 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+@@ -59,6 +59,11 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
                      res.getDimensionPixelSize(R.dimen.context_menu_header_image_max_size);
              nativeDelegate.retrieveImageForContextMenu(
                      imageMaxSize, imageMaxSize, this::onImageThumbnailRetrieved);
-+        } else if (!params.isImage() && !params.isVideo() && setClearPathMark(mPlainUrl)) {
++        } else if (!params.isImage()
++                && !params.isCanvas()
++                && !params.isVideo()
++                && setClearPathMark(mPlainUrl)) {
 +            // ClearPath's own page: its mark is set, no favicon lookup.
-         } else if (!params.isImage() && !params.isVideo()) {
-             LargeIconBridge iconBridge = new LargeIconBridge(profile);
-             iconBridge.getLargeIconForUrl(
-@@ -80,6 +82,36 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
+         } else if (!params.isImage() && !params.isCanvas() && !params.isVideo()) {
+             mIconBridge = new LargeIconBridge(profile);
+             boolean willCall =
+@@ -94,6 +99,36 @@ class ContextMenuHeaderMediator implements View.OnClickListener {
          // TODO(sinansahin): Handle the case where the retrieval of the thumbnail fails.
      }
  
@@ -173,10 +163,10 @@ index c99153f4d06f152603bd969788ae04efc5ade833..7b303dcbe023b364dff0dcadd73e5516
      private void onFaviconAvailable(
              @Nullable Bitmap icon,
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
-index b63756ead3cb0dbaf880f4d26ef0b6ca008cc032..b098552055f086501a87a50896a3ef9534b62f4c 100644
+index 3820b0a90aba84f5872654df628292b4c80b7468..0529309d29794ca05a7c2898456175e0299d457b 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/settings/SettingsActivity.java
-@@ -202,6 +202,15 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+@@ -203,6 +203,15 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
      @SuppressLint("InlinedApi")
      @Override
      protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -192,7 +182,7 @@ index b63756ead3cb0dbaf880f4d26ef0b6ca008cc032..b098552055f086501a87a50896a3ef95
          mStandalone = getIntent().getBooleanExtra(EXTRA_SHOW_FRAGMENT_STANDALONE, false);
  
          setTitle(R.string.settings);
-@@ -239,6 +248,22 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+@@ -240,6 +249,22 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
          // Register fragment lifecycle callbacks before calling super.onCreate() because it may
          // create fragments if there is a saved instance state.
          FragmentManager fragmentManager = getSupportFragmentManager();
@@ -215,7 +205,7 @@ index b63756ead3cb0dbaf880f4d26ef0b6ca008cc032..b098552055f086501a87a50896a3ef95
          fragmentManager.registerFragmentLifecycleCallbacks(
                  new FragmentDependencyProvider(
                          this,
-@@ -508,6 +533,12 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
+@@ -509,6 +534,12 @@ public class SettingsActivity extends ChromeBaseAppCompatActivity
      public void onNewIntent(Intent intent) {
          super.onNewIntent(intent);
  
@@ -228,31 +218,8 @@ index b63756ead3cb0dbaf880f4d26ef0b6ca008cc032..b098552055f086501a87a50896a3ef95
          if (mStandalone) {
              // A standalone activity attempted to launch a non-standalone activity, but the intent
              // was delivered to the standalone activity itself because of FLAG_ACTIVITY_SINGLE_TOP.
-diff --git a/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
-index b38b6a23c9f3800f5041eb76556365ac3646939e..33bd8c72b311011b40fa93900e332efae63f84cc 100644
---- a/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
-+++ b/chrome/android/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
-@@ -19,7 +19,6 @@ import org.chromium.base.supplier.ObservableSuppliers;
- import org.chromium.base.supplier.SettableNonNullObservableSupplier;
- import org.chromium.base.task.PostTask;
- import org.chromium.base.task.TaskTraits;
--import org.chromium.build.BuildConfig;
- import org.chromium.build.annotations.NullMarked;
- import org.chromium.build.annotations.Nullable;
- import org.chromium.chrome.browser.flags.ChromeFeatureList;
-@@ -183,7 +182,9 @@ public class TabArchiveSettings {
-             return false;
-         }
- 
--        boolean defaultValue = isArchiveDisabledByDefault() ? false : !BuildConfig.IS_FOR_TEST;
-+        // ClearPath: tabs are never moved to an "inactive" section unless
-+        // the person turns it on, so the Tabs row and the Inactive page both say "Never".
-+        boolean defaultValue = false;
- 
-         // Turn off the archive feature by default for tests since we can't control when tabs
-         // are created, and tabs disappearing from tests is very unexpected. For archive tests,
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java b/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
-index fc8ecbcf1ce8dccc34240dfbcaef1eef158eff41..5855d8dcd49a58da21b3fe9a11c5e73861dba88b 100644
+index fc8ecbcf1ce8dccc34240dfbcaef1eef158eff41..f0e326793f17ace3a38b9f2612d1809f78adc8bd 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/tracing/settings/DeveloperSettings.java
 @@ -7,6 +7,7 @@ package org.chromium.chrome.browser.tracing.settings;
@@ -279,10 +246,10 @@ index fc8ecbcf1ce8dccc34240dfbcaef1eef158eff41..5855d8dcd49a58da21b3fe9a11c5e738
          return ChromeSharedPreferences.getInstance()
                  .readBoolean(ChromePreferenceKeys.SETTINGS_DEVELOPER_ENABLED, false);
 diff --git a/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc b/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
-index 44347aed1cb5e2e4a0b512daceb2080093ef5758..01acab5d50d20221e532680f5c840929695c7319 100644
+index c0e3b11766697eb59b35c55f03b64d8ef7e9dd1d..baa33343d82e7a4ad928823d8fabcef2cf92e9bb 100644
 --- a/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
 +++ b/chrome/browser/content_settings/request_desktop_site_web_contents_observer_android.cc
-@@ -26,6 +26,8 @@
+@@ -18,6 +18,8 @@
  #include "content/public/common/content_features.h"
  #include "services/metrics/public/cpp/ukm_builders.h"
  #include "ui/display/screen.h"
@@ -291,7 +258,7 @@ index 44347aed1cb5e2e4a0b512daceb2080093ef5758..01acab5d50d20221e532680f5c840929
  
  namespace rds_web_contents_observer {
  // Keep in sync with UserAgentRequestType in tools/metrics/histograms/enums.xml.
-@@ -62,6 +64,19 @@ void RequestDesktopSiteWebContentsObserverAndroid::DidStartNavigation(
+@@ -52,6 +54,19 @@ void RequestDesktopSiteWebContentsObserverAndroid::DidStartNavigation(
      return;
    }
  
@@ -311,11 +278,34 @@ index 44347aed1cb5e2e4a0b512daceb2080093ef5758..01acab5d50d20221e532680f5c840929
    const GURL& url = navigation_handle->GetParentFrameOrOuterDocument()
                          ? navigation_handle->GetParentFrameOrOuterDocument()
                                ->GetOutermostMainFrame()
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
+index b38b6a23c9f3800f5041eb76556365ac3646939e..acad1cfd355c6ec3448ab271db71a6ac09bd0176 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java
+@@ -19,7 +19,6 @@ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.base.supplier.SettableNonNullObservableSupplier;
+ import org.chromium.base.task.PostTask;
+ import org.chromium.base.task.TaskTraits;
+-import org.chromium.build.BuildConfig;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+@@ -183,7 +182,9 @@ public class TabArchiveSettings {
+             return false;
+         }
+ 
+-        boolean defaultValue = isArchiveDisabledByDefault() ? false : !BuildConfig.IS_FOR_TEST;
++        // ClearPath: tabs are never moved to an "inactive" section unless
++        // the person turns it on, so the Tabs row and the Inactive page both say "Never".
++        boolean defaultValue = false;
+ 
+         // Turn off the archive feature by default for tests since we can't control when tabs
+         // are created, and tabs disappearing from tests is very unexpected. For archive tests,
 diff --git a/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java b/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
-index 028311d52e17e066b439a8989a92e718ec272138..2f77624f53e10d90003706cf1cc13cd48ffdd3eb 100644
+index c7ad0c94cafb2c017ad75682949082634daa7fbd..77e87b0e576337b70bb6d8373444c52632d05e2e 100644
 --- a/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
 +++ b/chrome/browser/ui/android/desktop_site/java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteUtils.java
-@@ -216,6 +216,15 @@ public class DesktopSiteUtils {
+@@ -208,6 +208,15 @@ public class DesktopSiteUtils {
       */
      public static boolean shouldOverrideDesktopSite(
              Profile profile, @Nullable GURL url, Context context) {
@@ -331,7 +321,7 @@ index 028311d52e17e066b439a8989a92e718ec272138..2f77624f53e10d90003706cf1cc13cd4
          // For --request-desktop-sites, always override the user agent.
          if (CommandLine.getInstance().hasSwitch(ChromeSwitches.REQUEST_DESKTOP_SITES)) {
              return true;
-@@ -236,6 +245,18 @@ public class DesktopSiteUtils {
+@@ -228,6 +237,18 @@ public class DesktopSiteUtils {
          return false;
      }
  
@@ -351,7 +341,7 @@ index 028311d52e17e066b439a8989a92e718ec272138..2f77624f53e10d90003706cf1cc13cd4
       * Check if Request Desktop Site Content Setting is enabled.
       *
 diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
-index 3449fbc26ce3cebc15a073220c8b99e157d66c81..78bbdaa186ba0a05ee9aef38e9555439f8c46803 100644
+index 3449fbc26ce3cebc15a073220c8b99e157d66c81..237faec993d8ee011025e90719dde3bf253ed9b6 100644
 --- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
 +++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettings.java
 @@ -118,7 +118,9 @@ public class SiteSettings extends BaseSiteSettingsFragment

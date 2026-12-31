@@ -1,0 +1,300 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 109/135] ClearPath: components/web3_assets
+
+---
+ components/web3_assets/android/BUILD.gn       | 70 ++++++++++++++++
+ components/web3_assets/android/assets.json    | 18 ++++
+ .../android/bundled_asset_pins.inc            |  5 ++
+ .../web3_assets/android/bundled_assets.cc     | 84 +++++++++++++++++++
+ .../web3_assets/android/bundled_assets.h      | 27 ++++++
+ .../android/bundled_assets_unittest.cc        | 40 +++++++++
+ 6 files changed, 244 insertions(+)
+ create mode 100644 components/web3_assets/android/BUILD.gn
+ create mode 100644 components/web3_assets/android/assets.json
+ create mode 100644 components/web3_assets/android/bundled_asset_pins.inc
+ create mode 100644 components/web3_assets/android/bundled_assets.cc
+ create mode 100644 components/web3_assets/android/bundled_assets.h
+ create mode 100644 components/web3_assets/android/bundled_assets_unittest.cc
+
+diff --git a/components/web3_assets/android/BUILD.gn b/components/web3_assets/android/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..a90270020363b4f2f300c5b59de47e75e4acc7ac
+--- /dev/null
++++ b/components/web3_assets/android/BUILD.gn
+@@ -0,0 +1,70 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++assert(is_android)
++import("//build/compiled_action.gni")
++import("//build/config/android/rules.gni")
++import("//brave/components/web3_flavor/flavor.gni")
++
++_release = web3_build_flavor == "release"
++
++if (_release) {
++  # The release bundles the PRODUCTION rules list (gn args
++  # web3_release_rules_file + web3_release_rules_sha256), checked by the
++  # browser's own verifier with the release key set; the checked bytes are
++  # copied into the out dir and pinned. The source tree is never written.
++  compiled_action("release_rules") {
++    tool = "//brave/components/web3_protection:cprs_release_check"
++    inputs = [
++      web3_release_rules_file,
++      "bundled_asset_pins.inc",
++    ]
++    outputs = [
++      "$target_gen_dir/release/clearpath-rules.cprs",
++      "$target_gen_dir/release_asset_pins.inc",
++    ]
++    # Absolute paths: base's file reading refuses paths with "..".
++    args = [
++      "--file=" + rebase_path(web3_release_rules_file),
++      "--sha256=" + web3_release_rules_sha256,
++      "--pins-in=" + rebase_path("bundled_asset_pins.inc"),
++      "--asset-out=" + rebase_path(outputs[0]),
++      "--pins-out=" + rebase_path(outputs[1]),
++    ]
++  }
++}
++
++source_set("native") {
++  sources = [
++    "bundled_asset_pins.inc",
++    "bundled_assets.cc",
++    "bundled_assets.h",
++  ]
++  public_deps = [ "//base" ]
++  deps = [
++    "//brave/components/web3_flavor:buildflags",
++    "//crypto",
++  ]
++  if (_release) {
++    sources += [ "$target_gen_dir/release_asset_pins.inc" ]
++    public_deps += [ ":release_rules" ]
++  }
++}
++
++android_assets("assets") {
++  if (_release) {
++    renaming_sources = [
++      "$target_gen_dir/release/clearpath-rules.cprs",
++      "assets/starter.cpix",
++    ]
++    deps = [ ":release_rules" ]
++  } else {
++    renaming_sources = [
++      "assets/clearpath-rules.cprs",
++      "assets/starter.cpix",
++    ]
++  }
++  renaming_destinations = [
++    "clearpath/clearpath-rules.cprs",
++    "clearpath/starter.cpix",
++  ]
++  disable_compression = true
++}
+diff --git a/components/web3_assets/android/assets.json b/components/web3_assets/android/assets.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..84dcfb7c2a108475efbb2b7d95d538617667d142
+--- /dev/null
++++ b/components/web3_assets/android/assets.json
+@@ -0,0 +1,18 @@
++{
++  "schema": 1,
++  "source": "Bundled with the source; no external download",
++  "assets": [
++    {
++      "kind": "rules",
++      "filename": "clearpath-rules.cprs",
++      "bytes": 24860523,
++      "sha256": "195b7267b04d8c06c10a499b64d485a711f44a7305ccc55d3091f5e87ceafbf0"
++    },
++    {
++      "kind": "starter",
++      "filename": "starter.cpix",
++      "bytes": 3937676,
++      "sha256": "8f6373d2a76a8a3b59b8ade7881bfbc90b4baf06e1a7cd046f292d70bd6780f1"
++    }
++  ]
++}
+diff --git a/components/web3_assets/android/bundled_asset_pins.inc b/components/web3_assets/android/bundled_asset_pins.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..eeada01b3750abbc1ccee11dd13da0d4c11911ba
+--- /dev/null
++++ b/components/web3_assets/android/bundled_asset_pins.inc
+@@ -0,0 +1,5 @@
++// Generated from the bundled asset bytes. MPL-2.0.
++constexpr size_t kRulesBytes = 24860523;
++constexpr char kRulesSha256[] = "195B7267B04D8C06C10A499B64D485A711F44A7305CCC55D3091F5E87CEAFBF0";
++constexpr size_t kStarterBytes = 6298614;
++constexpr char kStarterSha256[] = "C0B7ED4A4FAC68311DB71A3116123CBB8F09214F49DA6384B2DA1F91DA511914";
+diff --git a/components/web3_assets/android/bundled_assets.cc b/components/web3_assets/android/bundled_assets.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..d277ddd8f49f4b408fa2129651edd9c2dc846748
+--- /dev/null
++++ b/components/web3_assets/android/bundled_assets.cc
+@@ -0,0 +1,84 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include "brave/components/web3_assets/android/bundled_assets.h"
++
++#include <utility>
++
++#include "base/android/apk_assets.h"
++#include "base/base_paths_android.h"
++#include "base/files/file.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/files/memory_mapped_file.h"
++#include "base/path_service.h"
++#include "base/strings/string_number_conversions.h"
++#include "brave/components/web3_flavor/buildflags.h"
++#include "crypto/hash.h"
++
++namespace clearpath::android {
++namespace {
++#if BUILDFLAG(WEB3_FLAVOR_RELEASE)
++// The production rules list checked and pinned at build time
++// (cprs_release_check, generated into the out dir).
++#include "brave/components/web3_assets/android/release_asset_pins.inc"
++#else
++#include "brave/components/web3_assets/android/bundled_asset_pins.inc"
++#endif
++
++const char* Name(BundledAsset asset) {
++  return asset == BundledAsset::kRules ? "clearpath-rules.cprs"
++                                       : "starter.cpix";
++}
++const char* Pin(BundledAsset asset) {
++  return asset == BundledAsset::kRules ? kRulesSha256 : kStarterSha256;
++}
++size_t Size(BundledAsset asset) {
++  return asset == BundledAsset::kRules ? kRulesBytes : kStarterBytes;
++}
++}  // namespace
++
++base::FilePath BundledAssetPath(BundledAsset asset) {
++  base::FilePath data;
++  if (!base::PathService::Get(base::DIR_ANDROID_APP_DATA, &data)) {
++    return {};
++  }
++  return data.AppendASCII("ClearPathBundled")
++      .AppendASCII(Pin(asset))
++      .AppendASCII(Name(asset));
++}
++
++bool CheckBundledAsset(BundledAsset asset, base::span<const uint8_t> bytes) {
++  return bytes.size() == Size(asset) &&
++         base::HexEncode(crypto::hash::Sha256(bytes)) == Pin(asset);
++}
++
++std::optional<std::string> ReadBundledAsset(BundledAsset asset) {
++  base::MemoryMappedFile::Region region;
++  base::File file(base::android::OpenApkAsset(
++      std::string("assets/clearpath/") + Name(asset), &region));
++  if (!file.IsValid() || region.size != Size(asset)) {
++    return std::nullopt;
++  }
++  base::MemoryMappedFile mapped;
++  if (!mapped.Initialize(std::move(file), region) ||
++      !CheckBundledAsset(asset, mapped.bytes())) {
++    return std::nullopt;
++  }
++  // These bytes are pinned before any shared parser receives them. Its
++  // existing signature and internal hash checks still run independently.
++  std::string bytes(reinterpret_cast<const char*>(mapped.data()),
++                    mapped.length());
++  const base::FilePath path = BundledAssetPath(asset);
++  if (path.empty()) {
++    return std::nullopt;
++  }
++  std::string cached;
++  if (!base::ReadFileToStringWithMaxSize(path, &cached, Size(asset)) ||
++      !CheckBundledAsset(asset, base::as_byte_span(cached))) {
++    if (!base::CreateDirectory(path.DirName()) ||
++        !base::ImportantFileWriter::WriteFileAtomically(path, bytes)) {
++      return std::nullopt;
++    }
++  }
++  return bytes;
++}
++}  // namespace clearpath::android
+diff --git a/components/web3_assets/android/bundled_assets.h b/components/web3_assets/android/bundled_assets.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..910b34074b00d3afc62bae7a58a740a4cf5e6a12
+--- /dev/null
++++ b/components/web3_assets/android/bundled_assets.h
+@@ -0,0 +1,27 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#ifndef BRAVE_COMPONENTS_WEB3_ASSETS_ANDROID_BUNDLED_ASSETS_H_
++#define BRAVE_COMPONENTS_WEB3_ASSETS_ANDROID_BUNDLED_ASSETS_H_
++
++#include <cstdint>
++#include <optional>
++#include <string>
++
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++
++namespace clearpath::android {
++enum class BundledAsset { kRules, kStarter };
++
++// The private copy is for recovery/inspection only. Trust always comes from
++// the actual APK's bytes, their compiled hash, and the shared signature
++// verifier.
++base::FilePath BundledAssetPath(BundledAsset asset);
++bool CheckBundledAsset(BundledAsset asset, base::span<const uint8_t> bytes);
++
++// Blocking. Reads the uncompressed APK asset, checks its exact size/hash,
++// keeps an atomic private copy, and returns those same verified APK bytes.
++// Never reads the private copy as trusted input and never performs network I/O.
++std::optional<std::string> ReadBundledAsset(BundledAsset asset);
++}  // namespace clearpath::android
++
++#endif
+diff --git a/components/web3_assets/android/bundled_assets_unittest.cc b/components/web3_assets/android/bundled_assets_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..29d95bc1ee8b1aa6ddb7c1c31309b9763715f1ea
+--- /dev/null
++++ b/components/web3_assets/android/bundled_assets_unittest.cc
+@@ -0,0 +1,40 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++#include "brave/components/web3_assets/android/bundled_assets.h"
++
++#include "base/files/file_util.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace clearpath::android {
++
++TEST(ClearPathBundledAssets, VerifiesShippedBytesAndRejectsTampering) {
++  for (const auto asset : {BundledAsset::kRules, BundledAsset::kStarter}) {
++    auto bytes = ReadBundledAsset(asset);
++    ASSERT_TRUE(bytes.has_value());
++    ASSERT_FALSE(bytes->empty());
++    EXPECT_TRUE(CheckBundledAsset(asset, base::as_byte_span(*bytes)));
++    EXPECT_FALSE(CheckBundledAsset(asset, {}));
++    // Broken bytes and a different asset role must each fail.
++    const auto other = asset == BundledAsset::kRules ? BundledAsset::kStarter
++                                                     : BundledAsset::kRules;
++    EXPECT_FALSE(CheckBundledAsset(other, base::as_byte_span(*bytes)));
++    (*bytes)[bytes->size() / 2] ^= 1;
++    EXPECT_FALSE(CheckBundledAsset(asset, base::as_byte_span(*bytes)));
++  }
++}
++
++TEST(ClearPathBundledAssets, PrivateCopyCannotReplaceTheApkTrustSource) {
++  for (const auto asset : {BundledAsset::kRules, BundledAsset::kStarter}) {
++    const auto expected = ReadBundledAsset(asset);
++    ASSERT_TRUE(expected.has_value());
++    const auto path = BundledAssetPath(asset);
++    ASSERT_FALSE(path.empty());
++    ASSERT_TRUE(base::WriteFile(path, "attacker-controlled private copy"));
++    const auto actual = ReadBundledAsset(asset);
++    ASSERT_TRUE(actual.has_value());
++    EXPECT_EQ(*expected, *actual);
++    std::string repaired;
++    ASSERT_TRUE(base::ReadFileToString(path, &repaired));
++    EXPECT_TRUE(CheckBundledAsset(asset, base::as_byte_span(repaired)));
++  }
++}
++}  // namespace clearpath::android

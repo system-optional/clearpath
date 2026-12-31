@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 078/135] ClearPath: components/cosmetic_filters
+
+---
+ .../cosmetic_filters/renderer/cosmetic_filters_js_handler.cc    | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/cosmetic_filters/renderer/cosmetic_filters_js_handler.cc b/components/cosmetic_filters/renderer/cosmetic_filters_js_handler.cc
+index 16c62e37fe5970f070029032d855adb3f8d78e28..02ea13b46330b165233578c0fd5058e6c2f233a0 100644
+--- a/components/cosmetic_filters/renderer/cosmetic_filters_js_handler.cc
++++ b/components/cosmetic_filters/renderer/cosmetic_filters_js_handler.cc
+@@ -114,7 +114,7 @@ constexpr char kHideSelectorsInjectScript[] =
+                 }
+                 nextIndex++;
+               } catch (e) {
+-                console.warn('Brave Shields ignored an invalid CSS injection: ' + rule)
++                console.warn('ClearPath Protection ignored an invalid CSS injection: ' + rule)
+               }
+             }
+           });

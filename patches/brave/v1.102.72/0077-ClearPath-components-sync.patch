@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 077/105] ClearPath: components/sync
+
+---
+ components/sync/service/brave_sync_auth_manager.cc        | 8 ++++++--
+ .../sync/service/brave_sync_auth_manager_unittest.cc      | 5 +++--
+ 2 files changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/components/sync/service/brave_sync_auth_manager.cc b/components/sync/service/brave_sync_auth_manager.cc
+index 607403b2f16864e5a0ff184dc3dfa917b3dd805f..1f15251a04be6909a27afa47399888eae707be73 100644
+--- a/components/sync/service/brave_sync_auth_manager.cc
++++ b/components/sync/service/brave_sync_auth_manager.cc
+@@ -84,9 +84,13 @@ SyncAccountInfo BraveSyncAuthManager::DetermineAccountToUse(
+     account_info.gaia = GaiaId(client_id);
+     // about:sync-internals needs space separator in order to confine table
+     // data within specific width. (ex. client_version and encrypted_types)
++    // ClearPath: no mail domain of the engine maker is appended (the fake
++    // account was "<client id> @<engine maker's domain>"); the display name
++    // is the spaced client id. Sync itself is switched off in ClearPath
++    // (syncer::kDisableSync, app/brave_main_delegate.cc), so no sync service
++    // and no account is made.
+     account_info.email =
+-        std::string(client_id).insert(client_id.length() / 2, 1, ' ') +
+-        " @brave.com";
++        std::string(client_id).insert(client_id.length() / 2, 1, ' ');
+     VLOG(1) << "brave client id=" << client_id;
+     return SyncAccountInfo(account_info, true);
+   } else {
+diff --git a/components/sync/service/brave_sync_auth_manager_unittest.cc b/components/sync/service/brave_sync_auth_manager_unittest.cc
+index e94869e15fa8d348ee85466a4534368c3cbf5e19..83a6615b254a17ada252dcde1a421c3d6c55e956 100644
+--- a/components/sync/service/brave_sync_auth_manager_unittest.cc
++++ b/components/sync/service/brave_sync_auth_manager_unittest.cc
+@@ -38,9 +38,10 @@ constexpr char kAccessToken[] =
+ constexpr char kAccountId[] =
+     "502042270C8145247ED70A18F87022A39886900AB36F2FFF655635DBE516765E";
+ 
++// ClearPath: the spaced client id only, no mail domain appended.
+ constexpr char kAccountEmail[] =
+     "502042270C8145247ED70A18F87022A3 "
+-    "9886900AB36F2FFF655635DBE516765E @brave.com";
++    "9886900AB36F2FFF655635DBE516765E";
+ 
+ class MockDelegate : public SyncAuthManager::Delegate {
+  public:
+@@ -148,7 +149,7 @@ TEST_F(BraveSyncAuthManagerTest, ManagedStatusResolvedForFakeAccount) {
+ 
+   auth_manager->DeriveSigningKeys(kSyncCode);
+ 
+-  // Brave's fake @brave.com account has no refresh token, so
++  // The fake sync account (client id, no mail domain) has no refresh token, so
+   // AccountManagedStatusFinder can never resolve it.
+   // StartDeterminingAccountType must therefore force a resolved (non-managed)
+   // consumer status; otherwise the status stays kPending and the

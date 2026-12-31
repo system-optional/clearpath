@@ -1,0 +1,775 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 115/135] ClearPath: components/web3_netrule
+
+---
+ components/web3_netrule/BUILD.gn              |  27 ++
+ components/web3_netrule/DEPS                  |   9 +
+ components/web3_netrule/address_rule.cc       | 260 ++++++++++++++++++
+ components/web3_netrule/address_rule.h        |  80 ++++++
+ components/web3_netrule/address_table.inc     |  66 +++++
+ .../web3_netrule/fuzz/address_rule_fuzzer.cc  |  28 ++
+ .../test/address_rule_unittest.cc             | 241 ++++++++++++++++
+ 7 files changed, 711 insertions(+)
+ create mode 100644 components/web3_netrule/BUILD.gn
+ create mode 100644 components/web3_netrule/DEPS
+ create mode 100644 components/web3_netrule/address_rule.cc
+ create mode 100644 components/web3_netrule/address_rule.h
+ create mode 100644 components/web3_netrule/address_table.inc
+ create mode 100644 components/web3_netrule/fuzz/address_rule_fuzzer.cc
+ create mode 100644 components/web3_netrule/test/address_rule_unittest.cc
+
+diff --git a/components/web3_netrule/BUILD.gn b/components/web3_netrule/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..c81c6d431ebaf44cca89d0a012c84ab25ec4e683
+--- /dev/null
++++ b/components/web3_netrule/BUILD.gn
+@@ -0,0 +1,27 @@
++# Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++# Public License, v. 2.0. If a copy of the MPL was not distributed with this
++# file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import("//testing/libfuzzer/fuzzer_test.gni")
++
++# The index network address rule: pure
++# logic over a pinned table. Depends on //base only, so that the browser
++# process, the sandboxed resolver process and the stand-alone Indexer share it.
++static_library("web3_netrule") {
++  sources = [
++    "address_rule.cc",
++    "address_rule.h",
++    "address_table.inc",
++  ]
++  public_deps = [ "//base" ]
++}
++
++fuzzer_test("web3_address_rule_fuzzer") {
++  sources = [ "fuzz/address_rule_fuzzer.cc" ]
++  deps = [
++    ":web3_netrule",
++    "//base",
++    "//base:i18n",
++    "//third_party/icu:icudata",
++  ]
++}
+diff --git a/components/web3_netrule/DEPS b/components/web3_netrule/DEPS
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9bca744a6242ceeef9de43dfef850abcdba5f18
+--- /dev/null
++++ b/components/web3_netrule/DEPS
+@@ -0,0 +1,9 @@
++include_rules = [
++  # Pure logic over a pinned table: nothing here may reach the network or the
++  # file system, and it must stay usable from the sandboxed resolver process
++  # and the stand-alone Indexer.
++  "-content",
++  "-chrome",
++  "-net",
++  "-services",
++]
+diff --git a/components/web3_netrule/address_rule.cc b/components/web3_netrule/address_rule.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..b95a5f77366d5e968cf4e733e04e9530eaf04017
+--- /dev/null
++++ b/components/web3_netrule/address_rule.cc
+@@ -0,0 +1,260 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_netrule/address_rule.h"
++
++#include <array>
++#include <optional>
++#include <vector>
++
++namespace web3_netrule {
++
++namespace {
++
++struct RegistryEntry {
++  int family;  // 4 or 6
++  uint8_t prefix[16];
++  int prefix_length;
++  bool deny;
++  const char* block;
++};
++
++struct ExclusionEntry {
++  int family;
++  uint8_t prefix[16];
++  int prefix_length;
++  const char* id;
++};
++
++#include "brave/components/web3_netrule/address_table.inc"
++
++bool InPrefix(base::span<const uint8_t> address,
++              base::span<const uint8_t> prefix,
++              int prefix_length) {
++  int remaining = prefix_length;
++  for (size_t i = 0; i < address.size() && remaining > 0; ++i) {
++    const int bits = remaining >= 8 ? 8 : remaining;
++    const uint8_t mask = static_cast<uint8_t>(0xff << (8 - bits));
++    if ((address[i] & mask) != (prefix[i] & mask)) {
++      return false;
++    }
++    remaining -= bits;
++  }
++  return remaining == 0;
++}
++
++std::optional<std::array<uint8_t, 4>> ParseIpv4(std::string_view text) {
++  std::array<uint8_t, 4> out{};
++  size_t part = 0;
++  size_t i = 0;
++  while (part < 4) {
++    const size_t start = i;
++    unsigned value = 0;
++    while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
++      value = value * 10 + static_cast<unsigned>(text[i] - '0');
++      ++i;
++      if (i - start > 3) {
++        return std::nullopt;
++      }
++    }
++    // No empty part, no leading zero ("01" could be read as octal elsewhere).
++    if (i == start || value > 255 || (i - start > 1 && text[start] == '0')) {
++      return std::nullopt;
++    }
++    out[part++] = static_cast<uint8_t>(value);
++    if (part < 4) {
++      if (i >= text.size() || text[i] != '.') {
++        return std::nullopt;
++      }
++      ++i;
++    }
++  }
++  if (i != text.size()) {
++    return std::nullopt;
++  }
++  return out;
++}
++
++int HexValue(char c) {
++  if (c >= '0' && c <= '9') {
++    return c - '0';
++  }
++  if (c >= 'a' && c <= 'f') {
++    return c - 'a' + 10;
++  }
++  if (c >= 'A' && c <= 'F') {
++    return c - 'A' + 10;
++  }
++  return -1;
++}
++
++// RFC 4291 section 2.2 text forms: eight groups, one "::" standing for one or
++// more zero groups, optionally ending in a dotted-quad IPv4 address.
++std::optional<std::array<uint8_t, 16>> ParseIpv6(std::string_view text) {
++  if (text.size() < 2 || text.size() > 45) {
++    return std::nullopt;
++  }
++  std::vector<uint16_t> head;
++  std::vector<uint16_t> tail;
++  bool seen_gap = false;
++  std::vector<uint16_t>* current = &head;
++  size_t i = 0;
++  if (text.starts_with("::")) {
++    seen_gap = true;
++    current = &tail;
++    i = 2;
++  } else if (text[0] == ':') {
++    return std::nullopt;
++  }
++  while (i < text.size()) {
++    // An embedded IPv4 address may only be the last thing.
++    const size_t next_colon = text.find(':', i);
++    const std::string_view piece = text.substr(
++        i, next_colon == std::string_view::npos ? std::string_view::npos
++                                                : next_colon - i);
++    if (piece.find('.') != std::string_view::npos) {
++      if (next_colon != std::string_view::npos) {
++        return std::nullopt;
++      }
++      const auto v4 = ParseIpv4(piece);
++      if (!v4) {
++        return std::nullopt;
++      }
++      current->push_back(static_cast<uint16_t>(((*v4)[0] << 8) | (*v4)[1]));
++      current->push_back(static_cast<uint16_t>(((*v4)[2] << 8) | (*v4)[3]));
++      i = text.size();
++      break;
++    }
++    if (piece.empty() || piece.size() > 4) {
++      return std::nullopt;
++    }
++    unsigned value = 0;
++    for (char c : piece) {
++      const int digit = HexValue(c);
++      if (digit < 0) {
++        return std::nullopt;
++      }
++      value = (value << 4) | static_cast<unsigned>(digit);
++    }
++    current->push_back(static_cast<uint16_t>(value));
++    i += piece.size();
++    if (i == text.size()) {
++      break;
++    }
++    // text[i] == ':'
++    if (i + 1 < text.size() && text[i + 1] == ':') {
++      if (seen_gap) {
++        return std::nullopt;
++      }
++      seen_gap = true;
++      current = &tail;
++      i += 2;
++    } else {
++      ++i;
++      if (i == text.size()) {
++        return std::nullopt;  // trailing single colon
++      }
++    }
++  }
++  const size_t groups = head.size() + tail.size();
++  if (seen_gap ? groups > 7 : groups != 8) {
++    return std::nullopt;
++  }
++  std::array<uint8_t, 16> out{};
++  for (size_t g = 0; g < head.size(); ++g) {
++    out[g * 2] = static_cast<uint8_t>(head[g] >> 8);
++    out[g * 2 + 1] = static_cast<uint8_t>(head[g] & 0xff);
++  }
++  const size_t tail_start = 8 - tail.size();
++  for (size_t g = 0; g < tail.size(); ++g) {
++    out[(tail_start + g) * 2] = static_cast<uint8_t>(tail[g] >> 8);
++    out[(tail_start + g) * 2 + 1] = static_cast<uint8_t>(tail[g] & 0xff);
++  }
++  return out;
++}
++
++}  // namespace
++
++std::string_view AddressTableVersion() {
++  return kAddressTableVersion;
++}
++
++AddressVerdict ClassifyAddressBytes(base::span<const uint8_t> bytes) {
++  AddressVerdict verdict;
++  if (bytes.size() != 4 && bytes.size() != 16) {
++    return verdict;  // unparsable
++  }
++  const int family = bytes.size() == 4 ? 4 : 6;
++
++  // Rule 1: the most specific registry entry.
++  const RegistryEntry* best = nullptr;
++  for (const RegistryEntry& entry : kRegistryEntries) {
++    if (entry.family == family &&
++        InPrefix(bytes, entry.prefix, entry.prefix_length) &&
++        (!best || entry.prefix_length > best->prefix_length)) {
++      best = &entry;
++    }
++  }
++  // Rule 2.
++  if (best && best->deny) {
++    verdict.reason = AddressReason::kRegistryAttributes;
++    verdict.entry = best->block;
++    return verdict;
++  }
++  // Rule 3, in this order: PX1 (IPv4 multicast, in the list), PX2
++  // (IPv6 outside 2000::/3), then the translation and transition prefixes.
++  if (family == 6 && !InPrefix(bytes, kIpv6GlobalUnicast.prefix,
++                               kIpv6GlobalUnicast.prefix_length)) {
++    verdict.reason = AddressReason::kProductExclusion;
++    verdict.entry = kIpv6GlobalUnicast.id;
++    return verdict;
++  }
++  for (const ExclusionEntry& entry : kProductExclusions) {
++    if (entry.family == family &&
++        InPrefix(bytes, entry.prefix, entry.prefix_length)) {
++      verdict.reason = AddressReason::kProductExclusion;
++      verdict.entry = entry.id;
++      return verdict;
++    }
++  }
++  // Rule 5.
++  verdict.allowed = true;
++  verdict.reason = AddressReason::kNone;
++  verdict.entry = best ? best->block : "";
++  return verdict;
++}
++
++AddressVerdict ClassifyAddressLiteral(std::string_view text) {
++  AddressVerdict verdict;
++  // Rule 4: a zone identifier is prohibited whatever the address is.
++  if (text.find('%') != std::string_view::npos) {
++    verdict.reason = AddressReason::kZoneIdentifier;
++    return verdict;
++  }
++  if (const auto v4 = ParseIpv4(text)) {
++    return ClassifyAddressBytes(*v4);
++  }
++  if (const auto v6 = ParseIpv6(text)) {
++    return ClassifyAddressBytes(*v6);
++  }
++  return verdict;  // unparsable
++}
++
++std::string_view AddressReasonToken(AddressReason reason) {
++  switch (reason) {
++    case AddressReason::kNone:
++      return "allowed";
++    case AddressReason::kRegistryAttributes:
++      return "registry";
++    case AddressReason::kProductExclusion:
++      return "exclusion";
++    case AddressReason::kZoneIdentifier:
++      return "zone";
++    case AddressReason::kUnparsable:
++      return "unparsable";
++  }
++  return "unparsable";
++}
++
++}  // namespace web3_netrule
+diff --git a/components/web3_netrule/address_rule.h b/components/web3_netrule/address_rule.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..01d1a51d7072e41e03556af8880e343ea294f67e
+--- /dev/null
++++ b/components/web3_netrule/address_rule.h
+@@ -0,0 +1,80 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_WEB3_NETRULE_ADDRESS_RULE_H_
++#define BRAVE_COMPONENTS_WEB3_NETRULE_ADDRESS_RULE_H_
++
++#include <cstdint>
++#include <string_view>
++
++#include "base/containers/span.h"
++
++namespace web3_netrule {
++
++// The address rule of the shared index network, defined on the IANA
++// special-purpose address registries:
++//
++//  1. find the most specific special-purpose registry entry that contains the
++//     address;
++//  2. the address is prohibited if that entry's attributes are not exactly
++//     Destination=True, Forwardable=True, Globally Reachable=True,
++//     Reserved-by-Protocol=False (unknown means deny);
++//  3. the address is prohibited if it lies in a product exclusion (IPv4
++//     multicast, every IPv6 address outside 2000::/3, the translation and
++//     transition prefixes), whatever its attributes;
++//  4. an address with a zone identifier, or one that cannot be parsed, is
++//     prohibited;
++//  5. otherwise it is allowed.
++//
++// The table is generated from the address registries
++// and is pinned: it is never fetched or
++// refreshed at run time. Pure logic: no network, no file, no dependency on
++// //net, so that the browser process, the sandboxed resolver process and the
++// stand-alone Indexer all use this one function.
++//
++// This rule applies to the three index request classes only (registry-scan,
++// site-verify, index-fetch). Navigation and the resolution of a name the user
++// asked to open are not governed by it.
++
++enum class AddressReason {
++  // Allowed.
++  kNone,
++  // Rule 2: the registry entry's attributes.
++  kRegistryAttributes,
++  // Rule 3.
++  kProductExclusion,
++  // Rule 4.
++  kZoneIdentifier,
++  kUnparsable,
++};
++
++struct AddressVerdict {
++  bool allowed = false;
++  AddressReason reason = AddressReason::kUnparsable;
++  // The registry block ("10.0.0.0/8") or exclusion id ("PX3") that decided, or
++  // the registry block that contains an allowed address; "" if none. Points
++  // into the table (static storage).
++  std::string_view entry;
++};
++
++// The table version this build carries ("SUT-2025-10-09b").
++std::string_view AddressTableVersion();
++
++// |bytes| is an IPv4 address (4 bytes) or an IPv6 address (16 bytes) in
++// network order. Any other length is unparsable.
++AddressVerdict ClassifyAddressBytes(base::span<const uint8_t> bytes);
++
++// |text| is an address literal: dotted-quad IPv4 (four decimal numbers
++// without leading zeros - no shortened, octal or hexadecimal spelling), or
++// IPv6 in RFC 4291 text form without brackets. A zone identifier ("%eth0")
++// makes it prohibited. Anything else is unparsable, hence prohibited.
++AddressVerdict ClassifyAddressLiteral(std::string_view text);
++
++// Stable token for records and tests: "allowed", "registry", "exclusion",
++// "zone", "unparsable".
++std::string_view AddressReasonToken(AddressReason reason);
++
++}  // namespace web3_netrule
++
++#endif  // BRAVE_COMPONENTS_WEB3_NETRULE_ADDRESS_RULE_H_
+diff --git a/components/web3_netrule/address_table.inc b/components/web3_netrule/address_table.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..fae7fe2bc46cc543ac0b2bbc8f3dce8d125f4e22
+--- /dev/null
++++ b/components/web3_netrule/address_table.inc
+@@ -0,0 +1,66 @@
++// GENERATED from the IANA special-purpose address registries. DO NOT EDIT.
++// Table version: SUT-2025-10-09b
++// {family, prefix bytes, prefix length, deny by rule 2, registry block as written}
++inline constexpr char kAddressTableVersion[] = "SUT-2025-10-09b";
++inline constexpr RegistryEntry kRegistryEntries[] = {
++    {4, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 8, true, "0.0.0.0/8"},  // "This network": False/False/False/True
++    {4, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "0.0.0.0/32"},  // "This host on this network": False/False/False/True
++    {4, {0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 8, true, "10.0.0.0/8"},  // Private-Use: True/True/False/False
++    {4, {0x64, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 10, true, "100.64.0.0/10"},  // Shared Address Space: True/True/False/False
++    {4, {0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 8, true, "127.0.0.0/8"},  // Loopback: False/False/False/True
++    {4, {0xa9, 0xfe, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, true, "169.254.0.0/16"},  // Link Local: True/False/False/True
++    {4, {0xac, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 12, true, "172.16.0.0/12"},  // Private-Use: True/True/False/False
++    {4, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, true, "192.0.0.0/24"},  // IETF Protocol Assignments: False/False/False/False
++    {4, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 29, true, "192.0.0.0/29"},  // IPv4 Service Continuity Prefix: True/True/False/False
++    {4, {0xc0, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "192.0.0.8/32"},  // IPv4 dummy address: False/False/False/False
++    {4, {0xc0, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, false, "192.0.0.9/32"},  // Port Control Protocol Anycast: True/True/True/False
++    {4, {0xc0, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, false, "192.0.0.10/32"},  // Traversal Using Relays around NAT Anycast: True/True/True/False
++    {4, {0xc0, 0x00, 0x00, 0xaa, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "192.0.0.170/32"},  // NAT64/DNS64 Discovery: False/False/False/True
++    {4, {0xc0, 0x00, 0x00, 0xab, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "192.0.0.171/32"},  // NAT64/DNS64 Discovery: False/False/False/True
++    {4, {0xc0, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, true, "192.0.2.0/24"},  // Documentation (TEST-NET-1): False/False/False/False
++    {4, {0xc0, 0x1f, 0xc4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, false, "192.31.196.0/24"},  // AS112-v4: True/True/True/False
++    {4, {0xc0, 0x34, 0xc1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, false, "192.52.193.0/24"},  // AMT: True/True/True/False
++    {4, {0xc0, 0x58, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, true, "192.88.99.0/24"},  // Deprecated (6to4 Relay Anycast): blank/blank/blank/blank
++    {4, {0xc0, 0x58, 0x63, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "192.88.99.2/32"},  // 6a44-relay anycast address: True/True/False/False
++    {4, {0xc0, 0xa8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, true, "192.168.0.0/16"},  // Private-Use: True/True/False/False
++    {4, {0xc0, 0xaf, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, false, "192.175.48.0/24"},  // Direct Delegation AS112 Service: True/True/True/False
++    {4, {0xc6, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 15, true, "198.18.0.0/15"},  // Benchmarking: True/True/False/False
++    {4, {0xc6, 0x33, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, true, "198.51.100.0/24"},  // Documentation (TEST-NET-2): False/False/False/False
++    {4, {0xcb, 0x00, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 24, true, "203.0.113.0/24"},  // Documentation (TEST-NET-3): False/False/False/False
++    {4, {0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 4, true, "240.0.0.0/4"},  // Reserved: False/False/False/True
++    {4, {0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "255.255.255.255/32"},  // Limited Broadcast: True/False/False/True
++    {6, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}, 128, true, "::1/128"},  // Loopback Address: False/False/False/True
++    {6, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 128, true, "::/128"},  // Unspecified Address: False/False/False/True
++    {6, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00}, 96, true, "::ffff:0:0/96"},  // IPv4-mapped Address: False/False/False/True
++    {6, {0x00, 0x64, 0xff, 0x9b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 96, false, "64:ff9b::/96"},  // IPv4-IPv6 Translation: True/True/True/False
++    {6, {0x00, 0x64, 0xff, 0x9b, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 48, true, "64:ff9b:1::/48"},  // IPv4-IPv6 Translation: True/True/False/False
++    {6, {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 64, true, "100::/64"},  // Discard-Only Address Block: True/True/False/False
++    {6, {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 64, true, "100:0:0:1::/64"},  // Dummy IPv6 Prefix: False/False/False/False
++    {6, {0x20, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 23, true, "2001::/23"},  // IETF Protocol Assignments: False/False/False/False
++    {6, {0x20, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "2001::/32"},  // TEREDO: True/True/N/A/False
++    {6, {0x20, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}, 128, false, "2001:1::1/128"},  // Port Control Protocol Anycast: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02}, 128, false, "2001:1::2/128"},  // Traversal Using Relays around NAT Anycast: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03}, 128, false, "2001:1::3/128"},  // DNS-SD Service Registration Protocol Anycast: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 48, true, "2001:2::/48"},  // Benchmarking: True/True/False/False
++    {6, {0x20, 0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, false, "2001:3::/32"},  // AMT: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x04, 0x01, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 48, false, "2001:4:112::/48"},  // AS112-v6: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 28, true, "2001:10::/28"},  // Deprecated (previously ORCHID): blank/blank/blank/blank
++    {6, {0x20, 0x01, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 28, false, "2001:20::/28"},  // ORCHIDv2: True/True/True/False
++    {6, {0x20, 0x01, 0x00, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 28, false, "2001:30::/28"},  // Drone Remote ID Protocol Entity Tags (DETs): True/True/True/False
++    {6, {0x20, 0x01, 0x0d, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, true, "2001:db8::/32"},  // Documentation: False/False/False/False
++    {6, {0x20, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, true, "2002::/16"},  // 6to4: True/True/N/A/False
++    {6, {0x26, 0x20, 0x00, 0x4f, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 48, false, "2620:4f:8000::/48"},  // Direct Delegation AS112 Service: True/True/True/False
++    {6, {0x3f, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 20, true, "3fff::/20"},  // Documentation: False/False/False/False
++    {6, {0x5f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, true, "5f00::/16"},  // Segment Routing (SRv6) SIDs: True/True/False/False
++    {6, {0xfc, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 7, true, "fc00::/7"},  // Unique-Local: True/True/False/False
++    {6, {0xfe, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 10, true, "fe80::/10"},  // Link-Local Unicast: True/False/False/True
++};
++// Product exclusions (rule 3). {family, prefix bytes, prefix length, id}
++inline constexpr ExclusionEntry kProductExclusions[] = {
++    {4, {0xe0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 4, "PX1"},  // 224.0.0.0/4
++    {6, {0x00, 0x64, 0xff, 0x9b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 96, "PX3"},  // 64:ff9b::/96
++    {6, {0x20, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 16, "PX4"},  // 2002::/16
++    {6, {0x20, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 32, "PX4"},  // 2001::/32
++};
++// PX2: every IPv6 address outside this block is prohibited.
++inline constexpr ExclusionEntry kIpv6GlobalUnicast = {6, {0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 3, "PX2"};  // 2000::/3
+diff --git a/components/web3_netrule/fuzz/address_rule_fuzzer.cc b/components/web3_netrule/fuzz/address_rule_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..093937d22061b8736ec9caf6c4649fb503d37895
+--- /dev/null
++++ b/components/web3_netrule/fuzz/address_rule_fuzzer.cc
+@@ -0,0 +1,28 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// The address classifier on arbitrary text and arbitrary bytes. A literal
++// that the classifier allows must classify the same way from its bytes.
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include "base/containers/span.h"
++#include "base/strings/string_view_util.h"
++#include "brave/components/web3_netrule/address_rule.h"
++#include "brave/components/web3_resolver/fuzz/fuzz_environment.h"
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  web3_fuzz::EnsureEnvironment();
++  // SAFETY: libFuzzer passes |size| readable bytes at |data|.
++  const auto bytes = UNSAFE_BUFFERS(base::span(data, size));
++  web3_netrule::ClassifyAddressLiteral(base::as_string_view(bytes));
++  const web3_netrule::AddressVerdict verdict =
++      web3_netrule::ClassifyAddressBytes(bytes);
++  // Only 4 or 16 bytes can be an address at all.
++  if (verdict.allowed && size != 4 && size != 16) {
++    __builtin_trap();
++  }
++  return 0;
++}
+diff --git a/components/web3_netrule/test/address_rule_unittest.cc b/components/web3_netrule/test/address_rule_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..07beefc70b4c91671efb2ad738514cfbc06a66f5
+--- /dev/null
++++ b/components/web3_netrule/test/address_rule_unittest.cc
+@@ -0,0 +1,241 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/web3_netrule/address_rule.h"
++
++#include <iostream>
++#include <cstdio>
++#include <cstdlib>
++#include <optional>
++#include <string>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/values.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace web3_netrule {
++
++namespace {
++
++bool Allowed(std::string_view literal) {
++  return ClassifyAddressLiteral(literal).allowed;
++}
++
++AddressReason Reason(std::string_view literal) {
++  return ClassifyAddressLiteral(literal).reason;
++}
++
++}  // namespace
++
++TEST(Web3NetRule, TableVersionIsTheContracts) {
++  EXPECT_EQ(AddressTableVersion(), "SUT-2025-10-09b");
++}
++
++// One address from every denied row of the table, written out by
++// hand so that a mistake in the generator and in its vectors would have to
++// be made twice.
++TEST(Web3NetRule, EveryDeniedRegistryRow) {
++  static constexpr const char* kDenied[] = {
++      "0.1.2.3",          // 0.0.0.0/8
++      "0.0.0.0",          // 0.0.0.0/32
++      "10.1.2.3",         // 10.0.0.0/8
++      "100.64.0.1",       // 100.64.0.0/10
++      "100.127.255.254",  // 100.64.0.0/10
++      "127.0.0.1",        // 127.0.0.0/8
++      "127.255.255.254",
++      "169.254.169.254",  // 169.254.0.0/16 (cloud metadata)
++      "172.16.0.1",       // 172.16.0.0/12
++      "172.31.255.254",
++      "192.0.0.1",        // 192.0.0.0/29
++      "192.0.0.8",        // dummy address
++      "192.0.0.11",       // 192.0.0.0/24, not one of the listed /32s
++      "192.0.0.170",      // NAT64/DNS64 discovery
++      "192.0.0.171",
++      "192.0.2.1",        // TEST-NET-1
++      "192.88.99.1",      // deprecated 6to4 relay (blank attributes)
++      "192.88.99.2",      // 6a44 relay
++      "192.168.1.1",      // 192.168.0.0/16
++      "198.18.0.1",       // benchmarking
++      "198.19.255.254",
++      "198.51.100.1",     // TEST-NET-2
++      "203.0.113.1",      // TEST-NET-3
++      "240.0.0.1",        // reserved
++      "255.255.255.255",  // limited broadcast
++      "::1",
++      "::",
++      "::ffff:8.8.8.8",   // IPv4-mapped, even of a public address
++      "::ffff:7f00:1",
++      "64:ff9b:1::1",     // 64:ff9b:1::/48
++      "100::1",           // discard-only
++      "100:0:0:1::1",     // dummy prefix
++      "2001:0:1::1",      // Teredo (2001::/32)
++      "2001:1::4",        // 2001::/23, not one of the listed /128s
++      "2001:2::1",        // benchmarking
++      "2001:10::1",       // deprecated ORCHID (blank attributes)
++      "2001:db8::1",      // documentation
++      "2002:808:808::1",  // 6to4
++      "3fff::1",          // documentation
++      "5f00::1",          // SRv6
++      "fc00::1",          // unique-local
++      "fd00:ec2::254",    // unique-local (cloud metadata)
++      "fe80::1",          // link-local
++  };
++  for (const char* address : kDenied) {
++    const AddressVerdict verdict = ClassifyAddressLiteral(address);
++    EXPECT_FALSE(verdict.allowed) << address;
++    EXPECT_EQ(verdict.reason, AddressReason::kRegistryAttributes) << address;
++    EXPECT_FALSE(verdict.entry.empty()) << address;
++  }
++}
++
++TEST(Web3NetRule, ProductExclusions) {
++  // PX1: IPv4 multicast.
++  EXPECT_EQ(Reason("224.0.0.1"), AddressReason::kProductExclusion);
++  EXPECT_EQ(Reason("239.255.255.250"), AddressReason::kProductExclusion);
++  EXPECT_EQ(ClassifyAddressLiteral("224.0.0.1").entry, "PX1");
++  // The translation prefix, whose registry attributes alone would allow. It
++  // is named by PX3 and also lies outside 2000::/3; the exclusions are tried
++  // in this order, so the one reported is PX2 (as the reference
++  // vectors have it).
++  EXPECT_FALSE(Allowed("64:ff9b::808:808"));
++  EXPECT_EQ(Reason("64:ff9b::808:808"), AddressReason::kProductExclusion);
++  EXPECT_EQ(ClassifyAddressLiteral("64:ff9b::808:808").entry, "PX2");
++  // PX2: everything outside 2000::/3.
++  for (const char* address :
++       {"ff02::1", "fec0::1", "4000::1", "::2", "1::1", "e000::1", "8000::"}) {
++    EXPECT_FALSE(Allowed(address)) << address;
++    EXPECT_EQ(Reason(address), AddressReason::kProductExclusion) << address;
++    EXPECT_EQ(ClassifyAddressLiteral(address).entry, "PX2") << address;
++  }
++}
++
++// The thirteen special entries whose attributes describe ordinary
++// reachable addresses are allowed, as the rule says.
++TEST(Web3NetRule, TheThirteenNotDeniedEntries) {
++  static constexpr const char* kNotDenied[] = {
++      "192.0.0.9",       "192.0.0.10",    "192.31.196.1",  "192.52.193.1",
++      "192.175.48.1",    "2001:1::1",     "2001:1::2",     "2001:1::3",
++      "2001:3::1",       "2001:4:112::1", "2001:20::1",    "2001:30::1",
++      "2620:4f:8000::1",
++  };
++  EXPECT_EQ(std::size(kNotDenied), 13u);
++  for (const char* address : kNotDenied) {
++    const AddressVerdict verdict = ClassifyAddressLiteral(address);
++    EXPECT_TRUE(verdict.allowed) << address;
++    EXPECT_EQ(verdict.reason, AddressReason::kNone) << address;
++    EXPECT_FALSE(verdict.entry.empty()) << address;
++  }
++  // The fourteenth "not denied" row is prohibited by PX3.
++  EXPECT_FALSE(Allowed("64:ff9b::1"));
++}
++
++TEST(Web3NetRule, OrdinaryPublicAddresses) {
++  for (const char* address :
++       {"8.8.8.8", "1.1.1.1", "104.16.0.1", "100.63.255.255", "100.128.0.0",
++        "172.15.255.255", "172.32.0.0", "192.0.1.1", "192.0.3.1",
++        "198.17.255.255", "198.20.0.0", "223.255.255.255",
++        "2606:4700:4700::1111", "2a00:1450:4001:81c::200e", "2000::1",
++        "3ffe::1", "2001:200::1"}) {
++    const AddressVerdict verdict = ClassifyAddressLiteral(address);
++    EXPECT_TRUE(verdict.allowed) << address;
++    EXPECT_EQ(verdict.reason, AddressReason::kNone) << address;
++  }
++}
++
++TEST(Web3NetRule, ZoneIdentifierIsProhibited) {
++  EXPECT_EQ(Reason("fe80::1%eth0"), AddressReason::kZoneIdentifier);
++  // Also for an address that would otherwise be allowed.
++  EXPECT_EQ(Reason("2606:4700:4700::1111%1"), AddressReason::kZoneIdentifier);
++  EXPECT_EQ(Reason("8.8.8.8%lo"), AddressReason::kZoneIdentifier);
++  EXPECT_FALSE(Allowed("2606:4700:4700::1111%25eth0"));
++}
++
++TEST(Web3NetRule, UnparsableIsProhibited) {
++  for (const char* text :
++       {"", " ", "example.com", "8.8.8", "8.8.8.8.8", "256.1.1.1", "08.8.8.8",
++        "8.8.8.08", "0x8.8.8.8", "134744072", "8.8.8.8 ", " 8.8.8.8",
++        "8.8.8.8/32", "[2606:4700::1]", "2606:4700", ":::", "1::2::3",
++        "2606:4700:4700:0:0:0:0:0:1111", "2606:4700:4700::1111:", ":2606::1",
++        "2606:4700:g::1", "12345::1", "::ffff:8.8.8", "::8.8.8.8:1",
++        "1:2:3:4:5:6:7::8", "1.2.3.4::", "2606:4700:4700::1111\n"}) {
++    const AddressVerdict verdict = ClassifyAddressLiteral(text);
++    EXPECT_FALSE(verdict.allowed) << "'" << text << "'";
++    EXPECT_EQ(verdict.reason, AddressReason::kUnparsable) << "'" << text << "'";
++  }
++  const uint8_t three[] = {8, 8, 8};
++  EXPECT_FALSE(ClassifyAddressBytes(three).allowed);
++  EXPECT_FALSE(ClassifyAddressBytes({}).allowed);
++}
++
++TEST(Web3NetRule, TextFormsOfTheSameAddressAgree) {
++  // Upper case, full form, compressed form, embedded IPv4.
++  EXPECT_TRUE(Allowed("2606:4700:4700:0:0:0:0:1111"));
++  EXPECT_TRUE(Allowed("2606:4700:4700:0000:0000:0000:0000:1111"));
++  EXPECT_TRUE(Allowed("2606:4700:4700::0:1111"));
++  EXPECT_TRUE(Allowed("2606:4700:4700::17.17.17.17"));
++  EXPECT_FALSE(Allowed("0:0:0:0:0:0:0:1"));
++  EXPECT_FALSE(Allowed("0:0:0:0:0:FFFF:808:808"));
++  EXPECT_FALSE(Allowed("::FFFF:8.8.8.8"));
++  EXPECT_FALSE(Allowed("FE80::1"));
++  // Bytes and text give the same verdict.
++  const uint8_t loopback[] = {127, 0, 0, 1};
++  EXPECT_FALSE(ClassifyAddressBytes(loopback).allowed);
++  const uint8_t google[] = {8, 8, 8, 8};
++  EXPECT_TRUE(ClassifyAddressBytes(google).allowed);
++  // An IPv4 address carried in 16 bytes is the IPv4-mapped form: prohibited.
++  const uint8_t mapped[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 8, 8, 8, 8};
++  EXPECT_FALSE(ClassifyAddressBytes(mapped).allowed);
++}
++
++// The vectors generated from the table by the reference rule
++// (first, middle and last address of every
++// registry block and exclusion, and the addresses on either side). Skips
++// itself without the file named by WEB3_NETRULE_VECTORS; the suite sets that
++// variable and fails unless the NETRULE_VECTORS line below is printed with no
++// mismatch.
++TEST(Web3NetRule, ContractVectors) {
++  const char* path = std::getenv("WEB3_NETRULE_VECTORS");
++  if (!path || !*path) {
++    GTEST_SKIP() << "WEB3_NETRULE_VECTORS is not set";
++  }
++  std::string json;
++  ASSERT_TRUE(base::ReadFileToString(base::FilePath::FromUTF8Unsafe(path), &json));
++  const std::optional<base::DictValue> root =
++      base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
++  ASSERT_TRUE(root);
++  const std::string* version = root->FindString("table_version");
++  ASSERT_TRUE(version);
++  EXPECT_EQ(*version, AddressTableVersion());
++  const base::ListValue* vectors = root->FindList("vectors");
++  ASSERT_TRUE(vectors);
++  int checked = 0;
++  int mismatches = 0;
++  int allowed = 0;
++  for (const base::Value& entry : *vectors) {
++    const base::DictValue& vector = entry.GetDict();
++    const std::string* address = vector.FindString("address");
++    const std::string* reason = vector.FindString("reason");
++    const std::string* decided_by = vector.FindString("entry");
++    const std::optional<bool> want = vector.FindBool("allowed");
++    ASSERT_TRUE(address && reason && decided_by && want);
++    const AddressVerdict got = ClassifyAddressLiteral(*address);
++    const std::string_view token =
++        got.allowed ? "none" : AddressReasonToken(got.reason);
++    ++checked;
++    allowed += got.allowed ? 1 : 0;
++    if (got.allowed != *want || token != *reason || got.entry != *decided_by) {
++      ++mismatches;
++      ADD_FAILURE() << *address << ": got allowed=" << got.allowed << " ("
++                    << token << ", " << got.entry << "), contract gives allowed="
++                    << *want << " (" << *reason << ", " << *decided_by << ")";
++    }
++  }
++  EXPECT_GE(checked, 250);
++  std::cout << "NETRULE_VECTORS version=" << *version << " checked=" << checked
++            << " allowed=" << allowed << " mismatches=" << mismatches << "\n";
++}
++
++}  // namespace web3_netrule

@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 015/135] ClearPath: browser/browser_lock
+
+---
+ .../layout/incognito_reauth_view.xml          | 29 ++++---------------
+ .../strings/android_browser_lock_strings.grd  |  2 +-
+ 2 files changed, 7 insertions(+), 24 deletions(-)
+
+diff --git a/browser/browser_lock/android/java/res_overlay/layout/incognito_reauth_view.xml b/browser/browser_lock/android/java/res_overlay/layout/incognito_reauth_view.xml
+index 1c9fd5d20ccc9b3336e079ea6bb0256ec8b9abb3..cf71b863f64769e91e7aaaa309fbed08d9c3a274 100644
+--- a/browser/browser_lock/android/java/res_overlay/layout/incognito_reauth_view.xml
++++ b/browser/browser_lock/android/java/res_overlay/layout/incognito_reauth_view.xml
+@@ -36,7 +36,7 @@
+ 
+     </FrameLayout>
+ 
+-    <!-- Centred content: Brave brand + status text. -->
++    <!-- Centred content: ClearPath mark + status text. -->
+     <LinearLayout
+         android:layout_width="match_parent"
+         android:layout_height="0dp"
+@@ -45,29 +45,12 @@
+         android:gravity="center"
+         android:paddingHorizontal="16dp">
+ 
+-        <!-- Full Brave brand: Nala release icon + wordmark converted from brave_wordmark.svg -->
+-        <LinearLayout
+-            android:layout_width="wrap_content"
++        <ImageView
++            android:layout_width="64dp"
+             android:layout_height="64dp"
+-            android:orientation="horizontal"
+-            android:gravity="center_vertical">
+-
+-            <ImageView
+-                android:layout_width="56dp"
+-                android:layout_height="64dp"
+-                android:scaleType="fitCenter"
+-                android:importantForAccessibility="no"
+-                app:srcCompat="@drawable/ic_brave_icon_release_color" />
+-
+-            <ImageView
+-                android:layout_width="138dp"
+-                android:layout_height="39dp"
+-                android:layout_marginStart="10dp"
+-                android:scaleType="fitCenter"
+-                android:importantForAccessibility="no"
+-                app:srcCompat="@drawable/ic_brave_wordmark" />
+-
+-        </LinearLayout>
++            android:scaleType="fitCenter"
++            android:importantForAccessibility="no"
++            app:srcCompat="@drawable/clearpath_toolbar_gradient" />
+ 
+         <Space
+             android:layout_width="0dp"
+diff --git a/browser/browser_lock/android/java/strings/android_browser_lock_strings.grd b/browser/browser_lock/android/java/strings/android_browser_lock_strings.grd
+index 5b422f35b6cd5758d393f328ab88059dc3f543f1..a78c326e52b9c951e8cca8d5319fbf1ee3617f27 100644
+--- a/browser/browser_lock/android/java/strings/android_browser_lock_strings.grd
++++ b/browser/browser_lock/android/java/strings/android_browser_lock_strings.grd
+@@ -23,7 +23,7 @@
+         Browser lock
+       </message>
+       <message name="IDS_BRAVE_BROWSER_LOCK_SETTINGS_SCREEN_DESCRIPTION" desc="Description at the top of the Browser Lock settings screen.">
+-        Lock private tabs or the entire Brave app with your device's screen lock
++        Lock private tabs or the entire app with your device's screen lock
+       </message>
+       <message name="IDS_BRAVE_BROWSER_LOCK_WHAT_TO_LOCK" desc="Section header on the Browser Lock settings screen.">
+         What to lock

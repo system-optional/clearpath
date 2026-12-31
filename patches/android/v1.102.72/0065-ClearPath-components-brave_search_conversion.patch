@@ -1,0 +1,311 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 065/135] ClearPath: components/brave_search_conversion
+
+---
+ .../brave_search_conversion_unittest.cc       | 188 +++++++-----------
+ .../brave_search_conversion/constants.h       |   4 +-
+ components/brave_search_conversion/utils.cc   |  21 +-
+ 3 files changed, 81 insertions(+), 132 deletions(-)
+
+diff --git a/components/brave_search_conversion/brave_search_conversion_unittest.cc b/components/brave_search_conversion/brave_search_conversion_unittest.cc
+index e428781d30463cdc2413bde78d741de01a015205..fd4130e1aa187c5eb889d958c459a2765eb0fa56 100644
+--- a/components/brave_search_conversion/brave_search_conversion_unittest.cc
++++ b/components/brave_search_conversion/brave_search_conversion_unittest.cc
+@@ -30,17 +30,32 @@ class BraveSearchConversionTest : public testing::Test {
+ 
+   void SetUp() override {
+     RegisterPrefs(pref_service_.registry());
+-    auto provider_data = TemplateURLDataFromPrepopulatedEngine(
+-        TemplateURLPrepopulateData::brave_search);
+-    brave_search_template_url_ = std::make_unique<TemplateURL>(*provider_data);
+-    provider_data = TemplateURLDataFromPrepopulatedEngine(
+-        TemplateURLPrepopulateData::brave_search_tor);
++    // ClearPath: Brave Search is not an engine definition;
++    // these stand in for it (the conversion code still names its ids).
++    TemplateURLData brave_data;
++    brave_data.SetShortName(u"Brave");
++    brave_data.SetKeyword(u":br");
++    brave_data.SetURL(
++        "https://search.brave.com/search?q={searchTerms}&source=desktop");
++    brave_data.prepopulate_id =
++        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE;
++    brave_search_template_url_ = std::make_unique<TemplateURL>(brave_data);
++    TemplateURLData brave_tor_data = brave_data;
++    brave_tor_data.SetKeyword(u":search.brave.onion");
++    brave_tor_data.SetURL("https://search.brave.onion/search?q={searchTerms}");
++    brave_tor_data.prepopulate_id =
++        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE_TOR;
+     brave_search_tor_template_url_ =
+-        std::make_unique<TemplateURL>(*provider_data);
+-    provider_data = TemplateURLDataFromPrepopulatedEngine(
+-        TemplateURLPrepopulateData::brave_bing);
+-    bing_template_url_ = std::make_unique<TemplateURL>(*provider_data);
+-    provider_data = TemplateURLDataFromPrepopulatedEngine(
++        std::make_unique<TemplateURL>(brave_tor_data);
++    // The Bing engine definition is gone too: a local test copy.
++    TemplateURLData bing_data;
++    bing_data.SetShortName(u"Bing");
++    bing_data.SetKeyword(u"bing.com");
++    bing_data.SetURL("https://www.bing.com/search?q={searchTerms}");
++    bing_data.prepopulate_id =
++        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING;
++    bing_template_url_ = std::make_unique<TemplateURL>(bing_data);
++    auto provider_data = TemplateURLDataFromPrepopulatedEngine(
+         TemplateURLPrepopulateData::duckduckgo);
+     ddg_template_url_ = std::make_unique<TemplateURL>(*provider_data);
+   }
+@@ -80,139 +95,70 @@ TEST_F(BraveSearchConversionTest, DefaultValueTest) {
+             GetConversionType(
+                 &pref_service_,
+                 search_engines_test_environment_.template_url_service()));
+-  EXPECT_EQ(GURL("https://search.brave.com/search?q=brave&action=makeDefault"),
+-            GetPromoURL(u"brave"));
++  // ClearPath: there is no promotion address, so the URL is empty
++  // and invalid for any search term.
++  EXPECT_TRUE(GetPromoURL(u"brave").is_empty());
++  EXPECT_FALSE(GetPromoURL(u"brave").is_valid());
++  EXPECT_FALSE(GetPromoURL(std::string("brave")).is_valid());
++  EXPECT_FALSE(GetPromoURL(std::string()).is_valid());
++  EXPECT_FALSE(IsBraveSearchConversionFeatureEnabled());
+ }
+ 
++// ClearPath: the conversion features are switched off in code. Turning
++// the griffin features on, whatever the default provider, must still give no
++// conversion type, no NTP promotion and no promotion address.
+ // In branded builds, GetConversionType unconditionally returns kNone.
+ #if !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+ TEST_F(BraveSearchConversionTest, ConversionTypeTest) {
+   base::test::ScopedFeatureList feature_list;
+-
+-  ConfigureBingAsDefaultProvider();
+-
+   feature_list.InitWithFeaturesAndParameters(
+       {{brave_search_conversion::features::kOmniboxBanner,
+-        {{brave_search_conversion::features::kBannerTypeParamName, "type_B"}}}},
+-      {brave_search_conversion::features::kOmniboxDDGBanner});
+-  EXPECT_EQ(ConversionType::kBannerTypeB,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
++        {{brave_search_conversion::features::kBannerTypeParamName, "type_B"}}},
++       {brave_search_conversion::features::kOmniboxDDGBanner, {}},
++       {brave_search_conversion::features::kNTP, {}}},
++      {});
++  // The feature switches really are on; the code ignores them.
++  ASSERT_TRUE(base::FeatureList::IsEnabled(features::kOmniboxBanner));
++  ASSERT_TRUE(base::FeatureList::IsEnabled(features::kOmniboxDDGBanner));
++  ASSERT_TRUE(base::FeatureList::IsEnabled(features::kNTP));
++  EXPECT_FALSE(IsBraveSearchConversionFeatureEnabled());
+ 
+-  // Check do not conversion when brave search(tor) is set as a default
+-  // provider.
+-  ConfigureBraveSearchAsDefaultProvider(false);
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-  ConfigureBraveSearchAsDefaultProvider(true);
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
++  auto* service = search_engines_test_environment_.template_url_service();
+ 
+   ConfigureBingAsDefaultProvider();
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  EXPECT_FALSE(IsNTPPromotionEnabled(&pref_service_, service));
+ 
+-  // Check conversion type is set again after 3days passed.
+-  SetMaybeLater(&pref_service_);
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  task_environment_.AdvanceClock(base::Days(2));
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  task_environment_.AdvanceClock(base::Days(1) + base::Milliseconds(1));
+-
+-  EXPECT_EQ(ConversionType::kBannerTypeB,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  // Set DDG as a default provider and check banner type is still Type B
+-  // because |kOmniboxDDGBanner| feature is disabled.
+   ConfigureDDGAsDefaultProvider();
+-  EXPECT_EQ(ConversionType::kBannerTypeB,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  feature_list.Reset();
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  EXPECT_FALSE(IsNTPPromotionEnabled(&pref_service_, service));
+ 
+-  feature_list.InitWithFeatures(
+-      {brave_search_conversion::features::kOmniboxDDGBanner},
+-      {brave_search_conversion::features::kOmniboxBanner});
++  ConfigureBraveSearchAsDefaultProvider(false);
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  EXPECT_FALSE(IsNTPPromotionEnabled(&pref_service_, service));
++  ConfigureBraveSearchAsDefaultProvider(true);
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  EXPECT_FALSE(IsNTPPromotionEnabled(&pref_service_, service));
+ 
++  // "Maybe later" and the 3 day wait do not matter: still no conversion
++  // before and after they pass.
+   ConfigureBingAsDefaultProvider();
++  SetMaybeLater(&pref_service_);
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  task_environment_.AdvanceClock(base::Days(3) + base::Milliseconds(1));
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
+ 
+-  // Check no banner as current provider is bing.
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  // Set DDG as a default provider and check banner type again.
+-  ConfigureDDGAsDefaultProvider();
+-  EXPECT_EQ(ConversionType::kDDGBannerTypeC,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  feature_list.Reset();
+-
+-  // Set two types of features together as we use different griffin study for
+-  // both.
+-  feature_list.InitWithFeaturesAndParameters(
+-      {{brave_search_conversion::features::kOmniboxBanner,
+-        {{brave_search_conversion::features::kBannerTypeParamName, "type_B"}}},
+-       {brave_search_conversion::features::kOmniboxDDGBanner, {}}},
+-      {});
+-
+-  // Set Brave and check no banner.
+-  ConfigureBraveSearchAsDefaultProvider(false);
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  // Set DDG and check ddg banner.
++  // The DDG banner type does not rotate either.
+   ConfigureDDGAsDefaultProvider();
+-  EXPECT_EQ(ConversionType::kDDGBannerTypeC,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+   task_environment_.AdvanceClock(base::Minutes(1));
+-  EXPECT_EQ(ConversionType::kDDGBannerTypeD,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
+   task_environment_.AdvanceClock(base::Minutes(1));
+-  EXPECT_EQ(ConversionType::kDDGBannerTypeC,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
+-
+-  // Set bing and check non-ddg banner.
+-  ConfigureBingAsDefaultProvider();
+-  EXPECT_EQ(ConversionType::kBannerTypeB,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
+ 
+-  // Set dismissed.
++  // Dismissing keeps it at none and the promotion off.
+   SetDismissed(&pref_service_);
+-  EXPECT_EQ(ConversionType::kNone,
+-            GetConversionType(
+-                &pref_service_,
+-                search_engines_test_environment_.template_url_service()));
++  EXPECT_EQ(ConversionType::kNone, GetConversionType(&pref_service_, service));
++  EXPECT_FALSE(IsNTPPromotionEnabled(&pref_service_, service));
+ }
+ #endif  // !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+ 
+diff --git a/components/brave_search_conversion/constants.h b/components/brave_search_conversion/constants.h
+index d2cf2884479418370ae46a6e94edfbf0989e4583..80a5f6805d8cd24fc38f22a07a1245e69edc8e98 100644
+--- a/components/brave_search_conversion/constants.h
++++ b/components/brave_search_conversion/constants.h
+@@ -8,8 +8,8 @@
+ 
+ namespace brave_search_conversion {
+ 
+-inline constexpr char kBraveSearchConversionPromotionURL[] =
+-    "https://search.brave.com/search?q={SearchTerms}&action=makeDefault";
++// ClearPath: the "make Brave Search the default" promotion address is
++// deleted; ClearPath offers no such engine, so nothing is promoted.
+ inline constexpr char kSearchTermsParameter[] = "{SearchTerms}";
+ 
+ }  // namespace brave_search_conversion
+diff --git a/components/brave_search_conversion/utils.cc b/components/brave_search_conversion/utils.cc
+index df72e0886d21a7d3ea23db0a131fc41bf724a415..37d792fd440e0d966510cb7c26cee64948d1b0ba 100644
+--- a/components/brave_search_conversion/utils.cc
++++ b/components/brave_search_conversion/utils.cc
+@@ -5,6 +5,8 @@
+ 
+ #include "brave/components/brave_search_conversion/utils.h"
+ 
++#include <string>
++
+ #include "base/check.h"
+ #include "base/feature_list.h"
+ #include "base/logging.h"
+@@ -135,7 +137,9 @@ bool IsNTPPromotionEnabled(PrefService* prefs, TemplateURLService* service) {
+     return false;
+   }
+ 
+-  return base::FeatureList::IsEnabled(features::kNTP);
++  // ClearPath: there is no engine to switch to, so the page never
++  // shows the search promotion (the feature switch kNTP is not read).
++  return false;
+ }
+ 
+ ConversionType GetConversionType(PrefService* prefs,
+@@ -188,8 +192,9 @@ void RegisterPrefs(PrefRegistrySimple* registry) {
+   registry->RegisterBooleanPref(prefs::kShowNTPSearchBox, true);
+   registry->RegisterBooleanPref(prefs::kShowNTPChatInput, true);
+   registry->RegisterBooleanPref(prefs::kMigratedNTPChatInputFromSearch, false);
+-  registry->RegisterStringPref(prefs::kLastUsedNTPSearchEngine,
+-                               "search.brave.com");
++  // ClearPath: no engine host is remembered until the user picks one
++  // (Brave Search is not an engine).
++  registry->RegisterStringPref(prefs::kLastUsedNTPSearchEngine, std::string());
+   registry->RegisterBooleanPref(prefs::kPromptEnableSuggestions, true);
+   registry->RegisterTimePref(prefs::kMaybeLaterClickedTime, base::Time());
+   registry->RegisterIntegerPref(prefs::kDDGBannerTypeIndex, 0);
+@@ -210,15 +215,13 @@ GURL GetPromoURL(const std::u16string& search_term) {
+ }
+ 
+ GURL GetPromoURL(const std::string& search_term) {
+-  std::string promo_url(kBraveSearchConversionPromotionURL);
+-  base::ReplaceSubstringsAfterOffset(&promo_url, 0, kSearchTermsParameter,
+-                                     search_term);
+-  return GURL(promo_url);
++  // ClearPath: there is no promotion address (empty URL).
++  return GURL();
+ }
+ 
+ bool IsBraveSearchConversionFeatureEnabled() {
+-  return base::FeatureList::IsEnabled(features::kOmniboxBanner) ||
+-         base::FeatureList::IsEnabled(features::kOmniboxDDGBanner);
++  // ClearPath: never on (the omnibox banner switches are not read).
++  return false;
+ }
+ 
+ }  // namespace brave_search_conversion

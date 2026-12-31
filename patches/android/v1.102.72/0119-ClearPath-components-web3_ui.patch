@@ -1,0 +1,185 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 119/135] ClearPath: components/web3_ui
+
+---
+ components/web3_ui/BUILD.gn                   | 11 +++
+ .../clearpath/ui/DialogInputPolicy.java       | 13 +++
+ .../clearpath/ui/ScrollableNativeDialog.java  | 88 +++++++++++++++++++
+ .../clearpath/ui/TrustedDialogInput.java      | 33 +++++++
+ 4 files changed, 145 insertions(+)
+ create mode 100644 components/web3_ui/BUILD.gn
+ create mode 100644 components/web3_ui/android/java/org/chromium/clearpath/ui/DialogInputPolicy.java
+ create mode 100644 components/web3_ui/android/java/org/chromium/clearpath/ui/ScrollableNativeDialog.java
+ create mode 100644 components/web3_ui/android/java/org/chromium/clearpath/ui/TrustedDialogInput.java
+
+diff --git a/components/web3_ui/BUILD.gn b/components/web3_ui/BUILD.gn
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f9098c0c88314d8a6ce359e9cfe4fe28fe6736c
+--- /dev/null
++++ b/components/web3_ui/BUILD.gn
+@@ -0,0 +1,11 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++assert(is_android)
++import("//build/config/android/rules.gni")
++
++android_library("java") {
++  sources = [
++    "android/java/org/chromium/clearpath/ui/DialogInputPolicy.java",
++    "android/java/org/chromium/clearpath/ui/TrustedDialogInput.java",
++    "android/java/org/chromium/clearpath/ui/ScrollableNativeDialog.java",
++  ]
++}
+diff --git a/components/web3_ui/android/java/org/chromium/clearpath/ui/DialogInputPolicy.java b/components/web3_ui/android/java/org/chromium/clearpath/ui/DialogInputPolicy.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d54c76599f85eb4c2113044cf11eb28bd027e69f
+--- /dev/null
++++ b/components/web3_ui/android/java/org/chromium/clearpath/ui/DialogInputPolicy.java
+@@ -0,0 +1,13 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.ui;
++
++import android.view.MotionEvent;
++
++/** Shared native-dialog input policy; unrelated event flags keep their meaning. */
++public final class DialogInputPolicy {
++    private DialogInputPolicy() {}
++    public static boolean accepts(int flags, boolean windowFocused) {
++        return windowFocused && (flags & (MotionEvent.FLAG_WINDOW_IS_OBSCURED
++                | MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) == 0;
++    }
++}
+diff --git a/components/web3_ui/android/java/org/chromium/clearpath/ui/ScrollableNativeDialog.java b/components/web3_ui/android/java/org/chromium/clearpath/ui/ScrollableNativeDialog.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4966389ac4199a56230fb5785f0959b0efd1e093
+--- /dev/null
++++ b/components/web3_ui/android/java/org/chromium/clearpath/ui/ScrollableNativeDialog.java
+@@ -0,0 +1,88 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.ui;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.DialogInterface;
++import android.content.res.Configuration;
++import android.view.View;
++import android.widget.Button;
++import android.widget.LinearLayout;
++import android.widget.ScrollView;
++import android.widget.TextView;
++
++/** Keeps native disclosure text and actions reachable with large fonts or short windows. */
++public final class ScrollableNativeDialog {
++    private final Activity mActivity;
++    private final LinearLayout mContent;
++    private final AlertDialog mDialog;
++
++    public ScrollableNativeDialog(Activity activity, int title, View body) {
++        mActivity = activity;
++        int padding = Math.round(20 * activity.getResources().getDisplayMetrics().density);
++        mContent = new LinearLayout(activity);
++        mContent.setOrientation(LinearLayout.VERTICAL);
++        mContent.setPadding(padding, padding, padding, padding);
++        TextView heading = new TextView(activity);
++        heading.setTextAppearance(android.R.style.TextAppearance_Material_Title);
++        heading.setText(title);
++        heading.setAccessibilityHeading(true);
++        heading.setPadding(0, 0, 0, padding);
++        mContent.addView(heading, new LinearLayout.LayoutParams(
++                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
++        mContent.addView(body, new LinearLayout.LayoutParams(
++                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
++        ScrollView scroll = new ScrollView(activity);
++        scroll.addView(mContent);
++        scroll.setAccessibilityPaneTitle(activity.getString(title));
++        mDialog = builder(activity).setView(scroll).create();
++        mDialog.getWindow().setTitle(activity.getString(title));
++    }
++
++    /** Framework dialogs need a complete framework theme, including their hidden button panel. */
++    public static AlertDialog.Builder builder(Activity activity) {
++        // BrowserUI's Material3 dialog theme requires
++        // MaterialButton's size overlays, which framework inflation does not apply, including
++        // for the dialog's hidden button panel. Select a complete matching framework theme.
++        boolean dark = (activity.getResources().getConfiguration().uiMode
++                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
++        int theme = dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
++                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
++        return new AlertDialog.Builder(activity, theme);
++    }
++
++    /** Actions stay inside the same scroll range as the disclosure; callers own dismissal. */
++    public Button addAction(int which, int label, View.OnClickListener action) {
++        // Browser themes supply a Material3 buttonBarButtonStyle. A framework Button does not
++        // apply MaterialButton's size overlay, leaving containerPaddingTop unresolved. Keep this
++        // framework dialog's actions on an explicit framework style instead of inheriting it.
++        Button button = new Button(mDialog.getContext(), null, 0,
++                android.R.style.Widget_Material_Button_Borderless);
++        switch (which) {
++            case DialogInterface.BUTTON_POSITIVE: button.setId(android.R.id.button1); break;
++            case DialogInterface.BUTTON_NEGATIVE: button.setId(android.R.id.button2); break;
++            case DialogInterface.BUTTON_NEUTRAL: button.setId(android.R.id.button3); break;
++            default: throw new IllegalArgumentException("Unknown dialog action");
++        }
++        button.setText(label);
++        button.setAllCaps(false);
++        button.setSingleLine(false);
++        button.setMaxLines(Integer.MAX_VALUE);
++        button.setEllipsize(null);
++        button.setMinHeight(Math.round(48 * mActivity.getResources().getDisplayMetrics().density));
++        TrustedDialogInput.protect(button);
++        button.setOnClickListener(action);
++        mContent.addView(button, new LinearLayout.LayoutParams(
++                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
++        return button;
++    }
++
++    /** Additional actions have unique IDs instead of reusing Android's three standard IDs. */
++    public Button addSecondaryAction(int label, View.OnClickListener action) {
++        Button button = addAction(DialogInterface.BUTTON_POSITIVE, label, action);
++        button.setId(View.generateViewId());
++        return button;
++    }
++
++    public AlertDialog dialog() { return mDialog; }
++}
+diff --git a/components/web3_ui/android/java/org/chromium/clearpath/ui/TrustedDialogInput.java b/components/web3_ui/android/java/org/chromium/clearpath/ui/TrustedDialogInput.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0cf851ccb75d2c8f2c3c70463b4c976f6d1de942
+--- /dev/null
++++ b/components/web3_ui/android/java/org/chromium/clearpath/ui/TrustedDialogInput.java
+@@ -0,0 +1,33 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.clearpath.ui;
++
++import android.annotation.SuppressLint;
++import android.app.Dialog;
++import android.view.View;
++import android.view.Window;
++
++/** Reject covered native controls while preserving ordinary keyboard/accessibility clicks. */
++public final class TrustedDialogInput {
++    private TrustedDialogInput() {}
++    // This listener only rejects unsafe input; it never detects a click.
++    // Returning false delegates ordinary clicks and accessibility to View.
++    // Calling performClick for a rejected event would bypass the guard.
++    @SuppressLint("ClickableViewAccessibility")
++    public static void protect(View view) {
++        if (view == null) return;
++        view.setFilterTouchesWhenObscured(true);
++        // Return false for an ordinary event: the original View handles its
++        // click/accessibility behavior. No synthetic click is generated here.
++        view.setOnTouchListener((target, event) -> {
++            try { return !DialogInputPolicy.accepts(event.getFlags(), target.hasWindowFocus()); }
++            catch (RuntimeException unavailable) { return true; }
++        });
++    }
++    public static boolean focused(Dialog dialog) {
++        try {
++            if (dialog == null || !dialog.isShowing()) return false;
++            Window window = dialog.getWindow();
++            return window != null && window.getDecorView().hasWindowFocus();
++        } catch (RuntimeException unavailable) { return false; }
++    }
++}

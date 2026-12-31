@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 018/105] ClearPath: browser/misc_metrics
+
+---
+ browser/misc_metrics/profile_new_tab_metrics.cc          | 6 +++---
+ browser/misc_metrics/profile_new_tab_metrics_unittest.cc | 6 ++++--
+ 2 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/browser/misc_metrics/profile_new_tab_metrics.cc b/browser/misc_metrics/profile_new_tab_metrics.cc
+index a2c97425e1832282c3748a4c30614d4e73b1d1ae..bbe64f3f7b9eeb7a8d1ceacae914f8f3a798f57e 100644
+--- a/browser/misc_metrics/profile_new_tab_metrics.cc
++++ b/browser/misc_metrics/profile_new_tab_metrics.cc
+@@ -47,9 +47,9 @@ void ProfileNewTabMetrics::ReportNewTabPageDefault() {
+       GURL homepage_url(profile_prefs_->GetString(prefs::kHomePage));
+ 
+       std::string_view host = homepage_url.host();
+-      if (host == "search.brave.com") {
+-        type = NewTabPageDefaultType::kHomepageBraveSearch;
+-      } else if (host.contains("google")) {
++      // ClearPath: no Brave Search bucket (kHomepageBraveSearch stays in
++      // the enum so the other histogram values keep their numbers).
++      if (host.contains("google")) {
+         type = NewTabPageDefaultType::kHomepageGoogle;
+       } else if (host.contains("duckduckgo")) {
+         type = NewTabPageDefaultType::kHomepageDuckDuckGo;
+diff --git a/browser/misc_metrics/profile_new_tab_metrics_unittest.cc b/browser/misc_metrics/profile_new_tab_metrics_unittest.cc
+index 42172db90d8ac963f887668f240953269f9fbc0a..daf4233f4b7ce95db9c177871152c543a9973288 100644
+--- a/browser/misc_metrics/profile_new_tab_metrics_unittest.cc
++++ b/browser/misc_metrics/profile_new_tab_metrics_unittest.cc
+@@ -68,8 +68,10 @@ TEST_F(ProfileNewTabMetricsTest, TestHomepageOptions) {
+   pref_service_.SetBoolean(prefs::kHomePageIsNewTabPage, false);
+   histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 5, 1);
+ 
++  // ClearPath: a Brave Search homepage is counted as "other".
+   pref_service_.SetString(prefs::kHomePage, "https://search.brave.com");
+-  histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 2, 1);
++  histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 2, 0);
++  histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 5, 2);
+ 
+   pref_service_.SetString(prefs::kHomePage, "https://www.google.com");
+   histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 3, 1);
+@@ -78,7 +80,7 @@ TEST_F(ProfileNewTabMetricsTest, TestHomepageOptions) {
+   histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 4, 1);
+ 
+   pref_service_.SetString(prefs::kHomePage, "https://example.com");
+-  histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 5, 2);
++  histogram_tester_.ExpectBucketCount(kNewTabPageDefaultHistogramName, 5, 3);
+ 
+   histogram_tester_.ExpectTotalCount(kNewTabPageDefaultHistogramName, 6);
+ }

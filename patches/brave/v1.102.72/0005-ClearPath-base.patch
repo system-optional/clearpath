@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 005/105] ClearPath: base
+
+---
+ base/compile_overridden_features.inc | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/base/compile_overridden_features.inc b/base/compile_overridden_features.inc
+index 6aea6c14dc4f23225268836b4d06bbff9d7e04c5..75068c279906a9f316e59280dc3a6fd3eda3c878 100644
+--- a/base/compile_overridden_features.inc
++++ b/base/compile_overridden_features.inc
+@@ -96,6 +96,7 @@ X("IPH_AutofillAccountNameEmailSuggestion")
+ X("IPH_BookmarkBarSimplified")
+ X("IPH_DiscardRing")
+ X("IPH_GMCCastStartStop")
++X("IPH_HighEfficiencyMode")
+ X("IPH_PasswordsManagementBubbleAfterSave")
+ X("IPH_PdfInkSignatures")
+ X("IPH_ReadingListInSidePanel")
+@@ -104,6 +105,7 @@ X("IPH_SideBySideTabSwitchFeature")
+ X("IPH_SplitViewHorizontalIndirectAccessFeature")
+ X("IPH_TabGroupsSaveV2Intro")
+ X("IPH_VerticalTabstripTutorialFeature")
++X("IPH_iOSSafetyPromoDesktop")
+ X("Indigo")
+ X("InstallElement")
+ X("InterestFeedV2")
+@@ -135,6 +137,7 @@ X("NtpDriveModule")
+ X("NtpDriveModuleLink")
+ X("NtpModulesMaxColumnCount")
+ X("NtpSimplificationBookmarkBar")
++X("OmniboxAndroidIntranetRedirect")
+ X("OmniboxMobileParityUpdateV2")
+ X("OmniboxRichAutocompletion")
+ X("OptimizationGuideModelExecution")
+@@ -197,6 +200,7 @@ X("SyncAutofillEntitySuppression")
+ X("SyncAutofillValuableMetadata")
+ X("SyncEnableBookmarksInTransportMode")
+ X("TabHoverCardImages")
++X("TabStripDeclutter")
+ X("ToolbarGlowUp")
+ X("TranslationAPI")
+ X("TrustSafetySentimentSurvey")
+@@ -213,3 +217,4 @@ X("WebMCP")
+ X("WebOTP")
+ X("WebUIOmniboxAimPopup")
+ X("WebUIOmniboxPopup")
++X("WebuiRefresh2026")

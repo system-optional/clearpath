@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 029/135] ClearPath: browser/quick_search_engines
+
+---
+ browser/quick_search_engines/android/BUILD.gn |  1 -
+ .../android/java/res/drawable/ic_leo_icon.xml | 32 -------------------
+ .../settings/QuickSearchEnginesAdapter.java   |  3 --
+ .../settings/QuickSearchEnginesModel.java     |  2 --
+ .../utils/QuickSearchEnginesSerializer.java   |  4 +--
+ .../utils/QuickSearchEnginesUtil.java         |  2 +-
+ .../views/QuickSearchEnginesViewAdapter.java  |  9 +-----
+ 7 files changed, 4 insertions(+), 49 deletions(-)
+ delete mode 100644 browser/quick_search_engines/android/java/res/drawable/ic_leo_icon.xml
+
+diff --git a/browser/quick_search_engines/android/BUILD.gn b/browser/quick_search_engines/android/BUILD.gn
+index e64278cec8bcec3767a65506e9c7b11874c03a3e..1b1b3878d3efdca1cf0e9916efc7c89723aa970d 100644
+--- a/browser/quick_search_engines/android/BUILD.gn
++++ b/browser/quick_search_engines/android/BUILD.gn
+@@ -56,7 +56,6 @@ android_library("java") {
+ 
+ android_resources("java_resources") {
+   sources = [
+-    "java/res/drawable/ic_leo_icon.xml",
+     "java/res/drawable/ic_microsoft_color.xml",
+     "java/res/drawable/ic_social_youtube.xml",
+     "java/res/drawable/ic_startpage_color.xml",
+diff --git a/browser/quick_search_engines/android/java/res/drawable/ic_leo_icon.xml b/browser/quick_search_engines/android/java/res/drawable/ic_leo_icon.xml
+deleted file mode 100644
+index c0978e3e136389dfcd7d6ae173fa59869049d367..0000000000000000000000000000000000000000
+--- a/browser/quick_search_engines/android/java/res/drawable/ic_leo_icon.xml
++++ /dev/null
+@@ -1,32 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Copyright (c) 2024 The Brave Authors. All rights reserved.
+-     This Source Code Form is subject to the terms of the Mozilla Public
+-     License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-     You can obtain one at https://mozilla.org/MPL/2.0/. -->
+-
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:aapt="http://schemas.android.com/aapt"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-  <path
+-      android:pathData="M0,12C0,8.272 0,6.409 0.609,4.939C1.421,2.978 2.978,1.421 4.939,0.609C6.409,0 8.272,0 12,0C15.727,0 17.591,0 19.062,0.609C21.022,1.421 22.579,2.978 23.391,4.939C24,6.409 24,8.272 24,12C24,15.727 24,17.591 23.391,19.062C22.579,21.022 21.022,22.579 19.062,23.391C17.591,24 15.727,24 12,24C8.272,24 6.409,24 4.939,23.391C2.978,22.579 1.421,21.022 0.609,19.062C0,17.591 0,15.727 0,12Z">
+-    <aapt:attr name="android:fillColor">
+-      <gradient
+-          android:startX="22.753"
+-          android:startY="22.341"
+-          android:endX="-0.022"
+-          android:endY="0.023"
+-          android:type="linear">
+-        <item android:offset="0.026" android:color="#FFFA7250"/>
+-        <item android:offset="0.401" android:color="#FFFF1893"/>
+-        <item android:offset="0.995" android:color="#FFA78AFF"/>
+-      </gradient>
+-    </aapt:attr>
+-  </path>
+-  <path
+-      android:pathData="M11.514,4.504C10.745,4.504 10.075,5.027 9.888,5.773L9.52,7.246C9.24,8.366 8.366,9.24 7.246,9.52L5.773,9.888C5.027,10.075 4.504,10.745 4.504,11.514C4.504,12.283 5.027,12.953 5.773,13.139L7.246,13.508C8.366,13.788 9.24,14.662 9.52,15.781L9.888,17.254C10.075,18 10.745,18.524 11.514,18.524C12.283,18.524 12.953,18 13.139,17.254L13.508,15.781C13.788,14.662 14.662,13.788 15.781,13.508L17.254,13.139C18,12.953 18.524,12.283 18.524,11.514C18.524,10.745 18,10.075 17.254,9.888L15.781,9.52C14.662,9.24 13.788,8.366 13.508,7.246L13.139,5.773C12.953,5.027 12.283,4.504 11.514,4.504ZM11.069,6.069C11.12,5.865 11.304,5.722 11.514,5.722C11.724,5.722 11.907,5.865 11.958,6.069L12.326,7.541C12.715,9.097 13.93,10.312 15.486,10.701L16.959,11.069C17.163,11.12 17.306,11.304 17.306,11.514C17.306,11.724 17.163,11.907 16.959,11.958L15.486,12.326C13.93,12.715 12.715,13.93 12.326,15.486L11.958,16.959C11.907,17.163 11.724,17.306 11.514,17.306C11.304,17.306 11.12,17.163 11.069,16.959L10.701,15.486C10.312,13.93 9.097,12.715 7.541,12.326L6.069,11.958C5.865,11.907 5.722,11.724 5.722,11.514C5.722,11.304 5.865,11.12 6.069,11.069L7.541,10.701C9.097,10.312 10.312,9.097 10.701,7.541L11.069,6.069ZM17.299,14.581C17.251,14.387 17.076,14.25 16.875,14.25C16.674,14.25 16.499,14.387 16.451,14.581L16.299,15.185C16.162,15.734 15.734,16.162 15.185,16.3L14.581,16.451C14.387,16.499 14.25,16.674 14.25,16.875C14.25,17.076 14.387,17.251 14.581,17.299L15.185,17.45C15.734,17.588 16.162,18.016 16.299,18.565L16.451,19.169C16.499,19.363 16.674,19.5 16.875,19.5C17.076,19.5 17.251,19.363 17.299,19.169L17.45,18.565C17.588,18.016 18.016,17.588 18.565,17.45L19.169,17.299C19.363,17.251 19.5,17.076 19.5,16.875C19.5,16.674 19.363,16.499 19.169,16.451L18.565,16.3C18.016,16.162 17.588,15.734 17.45,15.185L17.299,14.581Z"
+-      android:fillColor="#ffffff"
+-      android:fillType="evenOdd"/>
+-</vector>
+diff --git a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesAdapter.java b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesAdapter.java
+index 9a7f9219fb0a21c5c398ddef555a15ef052fe092..2af10f30a9b6e21d21d22b14cee2125240718f0c 100644
+--- a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesAdapter.java
++++ b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesAdapter.java
+@@ -59,9 +59,6 @@ public class QuickSearchEnginesAdapter
+             case QuickSearchEnginesUtil.STARTPAGE_SEARCH_ENGINE_KEYWORD ->
+                     quickSearchEnginesSettingsViewHolder.mSearchEngineLogo.setImageResource(
+                             R.drawable.ic_startpage_color);
+-            case QuickSearchEnginesUtil.BRAVE_SEARCH_ENGINE_KEYWORD ->
+-                    quickSearchEnginesSettingsViewHolder.mSearchEngineLogo.setImageResource(
+-                            R.drawable.ic_social_brave_release_favicon_fullheight_color);
+             case null, default ->
+                     mQuickSearchEnginesCallback.loadSearchEngineLogo(
+                             quickSearchEnginesSettingsViewHolder.mSearchEngineLogo,
+diff --git a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesModel.java b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesModel.java
+index e6005d0c2970a875a03b26c5a92ed1c01a308bb5..385db2aca027e5552e7b88c2f9a3a20623092b7b 100644
+--- a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesModel.java
++++ b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/settings/QuickSearchEnginesModel.java
+@@ -10,11 +10,9 @@ import androidx.annotation.IntDef;
+ public class QuickSearchEnginesModel {
+     @IntDef({
+         QuickSearchEnginesModelType.SEARCH_ENGINE,
+-        QuickSearchEnginesModelType.AI_ASSISTANT,
+     })
+     public @interface QuickSearchEnginesModelType {
+         int SEARCH_ENGINE = 0;
+-        int AI_ASSISTANT = 1;
+     }
+ 
+     private final String mShortName;
+diff --git a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesSerializer.java b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesSerializer.java
+index 1890028a1611a84ed97435fc0a1a5d4181052e9c..e2c261beef218cd0dd426f3b5883ace67a2664db 100644
+--- a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesSerializer.java
++++ b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesSerializer.java
+@@ -154,8 +154,8 @@ public final class QuickSearchEnginesSerializer {
+      *   <li>isEnabled: any boolean member that is true. Builds differ in how they stored the type
+      *       member - cr152-based wrote the number 0, cr153-based the boolean false, after R8
+      *       narrowed the field - so an entry may carry one boolean or two. Type is always
+-     *       SEARCH_ENGINE for a stored entry (AI_ASSISTANT rows are built for the view and never
+-     *       saved), so it is always 0 or false either way, and a true boolean can only be the
++     *       SEARCH_ENGINE for a stored entry (the type member is only ever written as 0 or false),
++     *       so it is always 0 or false either way, and a true boolean can only be the
+      *       enabled flag. Deciding this by value rather than by position also keeps it independent
+      *       of {@link JSONObject#keys()} iteration order.
+      *   <li>type: not read. Always SEARCH_ENGINE, per above.
+diff --git a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesUtil.java b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesUtil.java
+index 8f53732bc1a06e16ddc5932fb74612f50ec0d0f0..14f8d3b25d1a81e5543237533830153037f83bba 100644
+--- a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesUtil.java
++++ b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/utils/QuickSearchEnginesUtil.java
+@@ -199,7 +199,7 @@ public class QuickSearchEnginesUtil {
+ 
+     /**
+      * Enables only Brave Search and YouTube, leaving every other engine off until the user turns it
+-     * on in settings. Leo is not part of this map: the bar adds it, and the default search engine,
++     * on in settings. The default search engine is not part of this map: the bar adds it
+      * separately.
+      */
+     private static void applyFirstRunVariantBSelection(
+diff --git a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/views/QuickSearchEnginesViewAdapter.java b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/views/QuickSearchEnginesViewAdapter.java
+index 17e7ea424645bd350663abdb5b5e11a964491800..68fc00f6dd706c49b92ec5ada6dc8ee152ec6aa0 100644
+--- a/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/views/QuickSearchEnginesViewAdapter.java
++++ b/browser/quick_search_engines/android/java/src/org/chromium/brave/browser/quick_search_engines/views/QuickSearchEnginesViewAdapter.java
+@@ -38,19 +38,12 @@ public class QuickSearchEnginesViewAdapter
+         QuickSearchEnginesModel quickSearchEnginesModel = mSearchEngines.get(position);
+         String keyword = quickSearchEnginesModel.getKeyword();
+ 
+-        if (position == 0
+-                && quickSearchEnginesModel.getType()
+-                        == QuickSearchEnginesModel.QuickSearchEnginesModelType.AI_ASSISTANT) {
+-            quickSearchViewHolder.mSearchEngineLogo.setImageResource(R.drawable.ic_leo_icon);
+-        } else if (QuickSearchEnginesUtil.YOUTUBE_SEARCH_ENGINE_KEYWORD.equals(keyword)) {
++        if (QuickSearchEnginesUtil.YOUTUBE_SEARCH_ENGINE_KEYWORD.equals(keyword)) {
+             quickSearchViewHolder.mSearchEngineLogo.setImageResource(R.drawable.ic_social_youtube);
+         } else if (QuickSearchEnginesUtil.BING_SEARCH_ENGINE_KEYWORD.equals(keyword)) {
+             quickSearchViewHolder.mSearchEngineLogo.setImageResource(R.drawable.ic_microsoft_color);
+         } else if (QuickSearchEnginesUtil.STARTPAGE_SEARCH_ENGINE_KEYWORD.equals(keyword)) {
+             quickSearchViewHolder.mSearchEngineLogo.setImageResource(R.drawable.ic_startpage_color);
+-        } else if (QuickSearchEnginesUtil.BRAVE_SEARCH_ENGINE_KEYWORD.equals(keyword)) {
+-            quickSearchViewHolder.mSearchEngineLogo.setImageResource(
+-                    R.drawable.ic_social_brave_release_favicon_fullheight_color);
+         } else {
+             mQuickSearchEnginesCallback.loadSearchEngineLogo(
+                     quickSearchViewHolder.mSearchEngineLogo, quickSearchEnginesModel);

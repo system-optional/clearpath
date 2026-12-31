@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 093/105] ClearPath: components/webui
+
+---
+ components/webui/BUILD.gn           |  1 +
+ components/webui/webui_resources.cc | 15 +++++++--------
+ 2 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/components/webui/BUILD.gn b/components/webui/BUILD.gn
+index 13108d79a0b0c256e9d1122e3a4a7113028ff05b..defbe8f5cf94f205116c1bf0db563dd1f20238e3 100644
+--- a/components/webui/BUILD.gn
++++ b/components/webui/BUILD.gn
+@@ -23,6 +23,7 @@ static_library("webui") {
+ 
+   deps = [
+     "//base",
++    "//brave/components/brave_rewards/core/buildflags",
+     "//brave/components/brave_vpn/common/buildflags",
+     "//brave/components/constants",
+     "//brave/components/resources:static_resources",
+diff --git a/components/webui/webui_resources.cc b/components/webui/webui_resources.cc
+index 60d8eb66d210270b77bdb35ef66b8ba3224a5de3..9eeacf3294427020cf4ce348b47d951a7eb019d4 100644
+--- a/components/webui/webui_resources.cc
++++ b/components/webui/webui_resources.cc
+@@ -9,6 +9,7 @@
+ 
+ #include "base/containers/flat_map.h"
+ #include "base/no_destructor.h"
++#include "brave/components/brave_rewards/core/buildflags/buildflags.h"
+ #include "brave/components/brave_vpn/common/buildflags/buildflags.h"
+ #include "brave/components/tor/buildflags/buildflags.h"
+ #include "build/build_config.h"
+@@ -212,6 +213,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+                {"learnMore", IDS_BRAVE_PRIVATE_NEW_TAB_LEARN_MORE},
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
++#if BUILDFLAG(ENABLE_BRAVE_REWARDS)
+                // Rewards widget
+                {"rewardsAboutRewards", IDS_REWARDS_WIDGET_ABOUT_REWARDS},
+                {"rewardsBraveRewards", IDS_REWARDS_WIDGET_BRAVE_REWARDS},
+@@ -259,6 +261,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+                {"rewardsVBATNoticeTitle1", IDS_REWARDS_VBAT_NOTICE_TITLE1},
+ 
+                {"loading", IDS_BRAVE_REWARDS_LOADING_LABEL},
++#endif  // BUILDFLAG(ENABLE_BRAVE_REWARDS)
+ 
+ #if BUILDFLAG(ENABLE_BRAVE_VPN) & !BUILDFLAG(IS_ANDROID)
+                // Brave VPN Widget
+@@ -298,6 +301,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+             {"cryptoWalletsDownloading", IDS_BRAVE_WALLET_DOWNLOADING},
+             {"cryptoWalletsDisclosureConfirm",
+              IDS_BRAVE_WALLET_DISCLOSURE_CONFIRM}}},
++#if BUILDFLAG(ENABLE_BRAVE_REWARDS)
+           {"rewards",
+            {
+                {"adsCurrentEarnings",
+@@ -588,13 +592,6 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+                {"bitflyerVerificationPromoInfo",
+                 IDS_BRAVE_UI_BITFLYER_VERIFICATION_PROMO_INFO},
+ 
+-               {"braveCreatorsPromoTitle",
+-                IDS_BRAVE_UI_BRAVE_CREATORS_PROMO_TITLE},
+-               {"braveCreatorsPromoInfo1",
+-                IDS_BRAVE_UI_BRAVE_CREATORS_PROMO_INFO_1},
+-               {"braveCreatorsPromoInfo2",
+-                IDS_BRAVE_UI_BRAVE_CREATORS_PROMO_INFO_2},
+-
+                {"tapNetworkTitle", IDS_BRAVE_UI_TAP_NETWORK_TITLE},
+                {"tapNetworkInfo", IDS_BRAVE_UI_TAP_NETWORK_INFO},
+                {"tapNetworkDisclaimer", IDS_BRAVE_UI_TAP_NETWORK_DISCLAIMER},
+@@ -652,6 +649,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+ 
+                {"loading", IDS_BRAVE_REWARDS_LOADING_LABEL},
+            }},
++#endif  // BUILDFLAG(ENABLE_BRAVE_REWARDS)
+           {"adblock",
+            {
+                {"additionalFiltersTitle", IDS_ADBLOCK_ADDITIONAL_FILTERS_TITLE},
+@@ -687,6 +685,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+                {"customListSubscriptionsUnsubscribe",
+                 IDS_ADBLOCK_CUSTOM_LIST_SUBSCRIPTIONS_UNSUBSCRIBE},
+            }},
++#if BUILDFLAG(ENABLE_BRAVE_REWARDS)
+           {"rewards-internals",
+            {
+                {"adsNotInitialized",
+@@ -757,7 +756,6 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+                {"invalid", IDS_BRAVE_REWARDS_INTERNALS_INVALID},
+                {"keyInfoSeed", IDS_BRAVE_REWARDS_INTERNALS_KEY_INFO_SEED},
+                {"logNotice", IDS_BRAVE_REWARDS_INTERNALS_LOG_NOTICE},
+-               {"pageTitle", IDS_BRAVE_REWARDS_INTERNALS_MAIN_TITLE},
+                {"notSet", IDS_BRAVE_REWARDS_INTERNALS_NOT_SET},
+                {"personaId", IDS_BRAVE_REWARDS_INTERNALS_PERSONA_ID},
+                {"processorBraveTokens", IDS_BRAVE_UI_PROCESSOR_BRAVE_TOKENS},
+@@ -798,6 +796,7 @@ base::span<const webui::LocalizedString> GetWebUILocalizedStrings(
+ 
+                {"loading", IDS_BRAVE_REWARDS_LOADING_LABEL},
+            }},
++#endif  // BUILDFLAG(ENABLE_BRAVE_REWARDS)
+           {
+ #if BUILDFLAG(ENABLE_TOR)
+               "tor-internals",
