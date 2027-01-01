@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 099/136] ClearPath: components/serp_metrics
+
+---
+ components/serp_metrics/serp_classifier.cc | 20 ++------------------
+ 1 file changed, 2 insertions(+), 18 deletions(-)
+
+diff --git a/components/serp_metrics/serp_classifier.cc b/components/serp_metrics/serp_classifier.cc
+index e109e5bdf06a7e1f6ab20f2e2444c70869c5f8c1..533a2e07f0c4005a3ba3d61b66ac099cb31e7084 100644
+--- a/components/serp_metrics/serp_classifier.cc
++++ b/components/serp_metrics/serp_classifier.cc
+@@ -65,21 +65,9 @@ std::unique_ptr<TemplateURL> MaybeGetTemplateURLForPrepopulatedEngine(
+           SEARCH_ENGINE_STARTPAGE);
+ }
+ 
+-// Returns a `TemplateURL` if `url` matches the Ask Brave Search starter pack.
+-// Unlike `MaybeGetTemplateURLForPrepopulatedEngine`, this is not gated by
+-// `IsAllowedSearchEngine` because `SEARCH_ENGINE_STARTER_PACK_ASK_BRAVE_SEARCH`
+-// is not a prepopulated engine type and is always classified as Brave Search.
+-std::unique_ptr<TemplateURL> MaybeGetTemplateURLForAskBraveSearch(
+-    const GURL& url) {
+-  return MaybeGetTemplateURLIfSearchUrl(
+-      TemplateURLDataFromStarterPackEngine(
+-          template_url_starter_pack_data::ask_brave_search),
+-      url, /*allow_startpage_fallback=*/false);
+-}
+-
+ // Returns a `TemplateURL` if `url` matches the search engine results page for
+-// any prepopulated engine in the allow list, or the Ask Brave Search starter
+-// pack.
++// any prepopulated engine in the allow list. ClearPath: the Ask Brave
++// Search starter pack is deleted.
+ std::unique_ptr<TemplateURL> MaybeGetTemplateUrl(const GURL& url) {
+   for (const TemplateURLPrepopulateData::PrepopulatedEngine*
+            prepopulated_engine :
+@@ -98,10 +86,6 @@ std::unique_ptr<TemplateURL> MaybeGetTemplateUrl(const GURL& url) {
+     }
+   }
+ 
+-  if (auto search_engine = MaybeGetTemplateURLForAskBraveSearch(url)) {
+-    return search_engine;
+-  }
+-
+   return nullptr;
+ }
+ 

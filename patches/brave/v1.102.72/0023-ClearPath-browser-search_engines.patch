@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 023/105] ClearPath: browser/search_engines
+Subject: [PATCH 023/106] ClearPath: browser/search_engines
 
 ---
  ...l_window_search_engine_provider_service.cc |  1 +

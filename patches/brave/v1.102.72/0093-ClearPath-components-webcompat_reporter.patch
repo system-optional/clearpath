@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 093/106] ClearPath: components/webcompat_reporter
+
+---
+ components/webcompat_reporter/buildflags/buildflags.gni | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/components/webcompat_reporter/buildflags/buildflags.gni b/components/webcompat_reporter/buildflags/buildflags.gni
+index 4bf54174efd7496886349766187a7696227ace81..18070d23526b4d81043e1912929e8acc1915c841 100644
+--- a/components/webcompat_reporter/buildflags/buildflags.gni
++++ b/components/webcompat_reporter/buildflags/buildflags.gni
+@@ -4,5 +4,6 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ declare_args() {
+-  webcompat_report_api_endpoint = "https://webcompat.brave.com/1/webcompat"
++  # The default is ClearPath's own address.
++  webcompat_report_api_endpoint = "https://boundary.web3.internal/report"
+ }

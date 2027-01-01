@@ -28,7 +28,7 @@ CH_OUT=$("$HERE/update-channel.sh" "$KIND") || { echo "refusing to build: no ver
 eval "$CH_OUT"
 case "$CH_STATUS" in production|test|lab) ;; *) echo "refusing to build: the updater needs a channel (status $CH_STATUS: $CH_NOTE)" >&2; exit 1 ;; esac
 [ "$KIND" = public ] && [ "$CH_STATUS" != production ] && { echo "refusing: a public updater carries only the production channel" >&2; exit 1; }
-VER=${WEB3_UPDATER_VERSION:-0.2.3}; [ "$CH_STATUS" = production ] || VER="$VER~$CH_STATUS$(date -u +%Y%m%d%H%M)"
+VER=${WEB3_UPDATER_VERSION:-0.2.4}; [ "$CH_STATUS" = production ] || VER="$VER~$CH_STATUS$(date -u +%Y%m%d%H%M)"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; S="$T/pkg"
 install -d -m 0755 "$S/DEBIAN" "$S/usr/lib/clearpath-updater" "$S/usr/bin" "$S/usr/share/clearpath-updater" \
   "$S/lib/systemd/system" "$S/etc/default" "$S/usr/share/doc/clearpath-updater" "$S/usr/lib/tmpfiles.d"
@@ -65,7 +65,9 @@ Automatic updates are OFF until you switch them on. A fresh install of this pack
 Switch on:  sudo clearpath-update on   (it then checks hourly and after start-up, and starts one check at once).
 Switch off: sudo clearpath-update off  (an upgrade of this package keeps your choice, on or off).
 Once on, it installs verified ClearPath updates by itself, independent of Ubuntu's update settings. Only the clearpath
-package is ever installed or changed. AUTO_UPDATE=no in /etc/default/clearpath-update also stops every check.
+package is ever installed or changed. If that channel cannot be reached or reports a server error, the same signed files
+are looked for on Arweave, at ClearPath's own site clearpath.sns. The servers asked for the name (up to three, Solana RPC)
+and for the files (Arweave gateways) then see your Internet address. They get the same checks. AUTO_UPDATE=no in /etc/default/clearpath-update also stops every check.
 Go back one version and pause: sudo clearpath-update rollback (then: sudo clearpath-update resume).
 "Check now" on ClearPath's Updates page asks for the same check at once (at most once a minute; only while updates are on).
 Last result: clearpath-update-status

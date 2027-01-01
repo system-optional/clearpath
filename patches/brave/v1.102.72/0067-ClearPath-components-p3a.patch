@@ -1,0 +1,543 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 067/106] ClearPath: components/p3a
+
+---
+ components/p3a/BUILD.gn                    |  3 +
+ components/p3a/message_manager.cc          |  7 +++
+ components/p3a/message_manager_unittest.cc | 32 +++++++++-
+ components/p3a/network_annotations.cc      |  3 +-
+ components/p3a/p3a_config.cc               | 26 ++------
+ components/p3a/p3a_config_unittest.cc      | 46 +++++++++++++++
+ components/p3a/p3a_service.cc              | 10 +++-
+ components/p3a/p3a_service.h               |  4 ++
+ components/p3a/p3a_service_unittest.cc     | 40 +++++++++++++
+ components/p3a/sending_gate.h              | 36 +++++++++++
+ components/p3a/uploader.cc                 |  6 ++
+ components/p3a/uploader_unittest.cc        | 69 ++++++++++++++++++++++
+ 12 files changed, 256 insertions(+), 26 deletions(-)
+ create mode 100644 components/p3a/p3a_config_unittest.cc
+ create mode 100644 components/p3a/sending_gate.h
+ create mode 100644 components/p3a/uploader_unittest.cc
+
+diff --git a/components/p3a/BUILD.gn b/components/p3a/BUILD.gn
+index 3a1e32cb0d138b5e85f1edf2541ca96b06b71834..7826ca0fdab4bd2fc967e0772612699045769058 100644
+--- a/components/p3a/BUILD.gn
++++ b/components/p3a/BUILD.gn
+@@ -50,6 +50,7 @@ static_library("p3a") {
+     "rotation_scheduler.h",
+     "scheduler.cc",
+     "scheduler.h",
++    "sending_gate.h",
+     "star_randomness_meta.cc",
+     "star_randomness_meta.h",
+     "star_randomness_points.cc",
+@@ -105,6 +106,7 @@ source_set("unit_tests") {
+     "metric_names_unittest.cc",
+     "nitro_utils/attestation_unittest.cc",
+     "nitro_utils/cose_unittest.cc",
++    "p3a_config_unittest.cc",
+     "p3a_message_unittest.cc",
+     "p3a_service_unittest.cc",
+     "region_unittest.cc",
+@@ -113,6 +115,7 @@ source_set("unit_tests") {
+     "scheduler_unittest.cc",
+     "star_randomness_test_util.cc",
+     "star_randomness_test_util.h",
++    "uploader_unittest.cc",
+   ]
+   deps = [
+     "constellation/rs/cxx:rust_lib",
+diff --git a/components/p3a/message_manager.cc b/components/p3a/message_manager.cc
+index c6995d1d95b50f0939c32b53d8c9dc84d52c2b4a..21db808991ad7d385ff994a941e6f7de1b06be1b 100644
+--- a/components/p3a/message_manager.cc
++++ b/components/p3a/message_manager.cc
+@@ -21,6 +21,7 @@
+ #include "brave/components/p3a/pref_names.h"
+ #include "brave/components/p3a/rotation_scheduler.h"
+ #include "brave/components/p3a/scheduler.h"
++#include "brave/components/p3a/sending_gate.h"
+ #include "brave/components/p3a/uploader.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+@@ -65,6 +66,12 @@ void MessageManager::RegisterPrefs(PrefRegistrySimple* registry) {
+ 
+ void MessageManager::Start(
+     scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory) {
++  // ClearPath: P3A is never started. No upload and no randomness-server
++  // request can be scheduled.
++  if (!IsSendingAllowed()) {
++    return;
++  }
++
+   // Stores are populated during construction, before the remote configuration
+   // is available.
+   NotifyConfigReady();
+diff --git a/components/p3a/message_manager_unittest.cc b/components/p3a/message_manager_unittest.cc
+index fb544cea558d4672c50d69ccc1f294452abaeb24..e524d36c4fbcd83c36415b22e45647b3503174a5 100644
+--- a/components/p3a/message_manager_unittest.cc
++++ b/components/p3a/message_manager_unittest.cc
+@@ -29,6 +29,7 @@
+ #include "brave/components/p3a/p3a_message.h"
+ #include "brave/components/p3a/p3a_service.h"
+ #include "brave/components/p3a/pref_names.h"
++#include "brave/components/p3a/sending_gate.h"
+ #include "brave/components/p3a/star_randomness_test_util.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+@@ -67,6 +68,9 @@ class P3AMessageManagerTest : public testing::Test,
+                 &url_loader_factory_)) {}
+ 
+   void SetUp() override {
++    // These tests test the scheduler and upload code as it is in Brave.
++    // ClearPath never sends; the ClearPath test below resets this.
++    allow_sending_.emplace();
+     scoped_feature_list_.InitWithFeatures(
+         {features::kConstellationEnclaveAttestation}, {});
+     base::Time future_mock_time;
+@@ -202,7 +206,8 @@ class P3AMessageManagerTest : public testing::Test,
+       return local_state_->GetDict(kRandomnessMetaDictPrefName).size() ==
+              std::size(kAllMetricLogTypes);
+     };
+-    if (!info_ready()) {
++    // ClearPath: with sending off no request is ever made, so nothing to await.
++    if (IsSendingAllowed() && !info_ready()) {
+       base::RunLoop run_loop;
+       PrefChangeRegistrar registrar;
+       registrar.Init(local_state_.get());
+@@ -262,6 +267,7 @@ class P3AMessageManagerTest : public testing::Test,
+   }
+ 
+   content::BrowserTaskEnvironment task_environment_;
++  std::optional<ScopedAllowSendingForTesting> allow_sending_;
+   base::test::ScopedFeatureList scoped_feature_list_;
+   network::TestURLLoaderFactory url_loader_factory_;
+   scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory_;
+@@ -837,4 +843,28 @@ TEST_F(P3AMessageManagerTest, PriorityMetricSentFasterThanStandardInterval) {
+             8U);
+ }
+ 
++// ClearPath: the manager never starts, whatever the preference says. This test
++// fails on a Brave build.
++TEST_F(P3AMessageManagerTest, ClearPathNeverStartsAndNeverSends) {
++  allow_sending_.reset();
++  SetUpManager();
++  EXPECT_FALSE(message_manager_->IsActive());
++
++  for (MetricLogType log_type : kAllMetricLogTypes) {
++    for (const std::string& histogram_name :
++         GetTestHistogramNames(log_type, 3)) {
++      message_manager_->UpdateMetricValue(histogram_name, 5);
++    }
++  }
++  task_environment_.FastForwardBy(base::Seconds(kUploadIntervalSeconds * 100));
++  task_environment_.FastForwardBy(kEpochLenTimeDelta +
++                                  base::Seconds(kUploadIntervalSeconds * 100));
++
++  EXPECT_FALSE(message_manager_->IsActive());
++  EXPECT_TRUE(points_requests_made_.empty());
++  EXPECT_TRUE(info_request_made_.empty());
++  EXPECT_TRUE(p3a_constellation_sent_messages_.empty());
++  EXPECT_EQ(url_loader_factory_.NumPending(), 0);
++}
++
+ }  // namespace p3a
+diff --git a/components/p3a/network_annotations.cc b/components/p3a/network_annotations.cc
+index 7e47e9d6dbe8f8de0213ee7c96c483df0a66ec4a..8048796f55a0fe82e1b45d856035f7620a0a4b61 100644
+--- a/components/p3a/network_annotations.cc
++++ b/components/p3a/network_annotations.cc
+@@ -61,8 +61,7 @@ net::NetworkTrafficAnnotationTag GetP3AUploadAnnotation() {
+       semantics {
+         sender: "Brave Privacy-Preserving Product Analytics Uploader"
+         description:
+-          "Report of anonymized usage statistics. For more info, see "
+-          "https://brave.com/P3A"
++          "Report of anonymized usage statistics."
+         trigger:
+           "Reports are automatically generated on startup and at intervals "
+           "while Brave is running."
+diff --git a/components/p3a/p3a_config.cc b/components/p3a/p3a_config.cc
+index 482faeafadf49556c70e223a02cae1c8f9a3758d..7eaf5a4f6b4507901db23f6cb468e36af2104805 100644
+--- a/components/p3a/p3a_config.cc
++++ b/components/p3a/p3a_config.cc
+@@ -8,23 +8,17 @@
+ #include <optional>
+ #include <utility>
+ 
+-#include "base/check.h"
+ #include "base/command_line.h"
+ #include "base/logging.h"
+-#include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
+-#include "brave/brave_domains/service_domains.h"
+ #include "brave/components/p3a/metric_log_type.h"
+ #include "brave/components/p3a/switches.h"
+-#include "url/url_constants.h"
+ 
+ namespace p3a {
+ 
+ namespace {
+ 
+ constexpr uint64_t kDefaultUploadIntervalSeconds = 60;  // 1 minute.
+-constexpr char kConstellationCollectorHostPrefix[] = "collector.bsg";
+-constexpr char kRandomnessHostPrefix[] = "star-randsrv.bsg";
+ 
+ base::TimeDelta MaybeOverrideTimeDeltaFromCommandLine(
+     base::CommandLine* cmdline,
+@@ -70,26 +64,16 @@ bool MaybeOverrideBoolFromCommandLine(base::CommandLine* cmdline,
+   return default_config_value;
+ }
+ 
+-inline void CheckURL(const GURL& url) {
+-#if defined(OFFICIAL_BUILD)
+-  CHECK(url.is_valid() && url.SchemeIsHTTPOrHTTPS());
+-#endif  // !OFFICIAL_BUILD
+-}
+-
+-std::string GetDefaultHost(const char* host_prefix) {
+-  return base::StrCat({url::kHttpsScheme, url::kStandardSchemeSeparator,
+-                       brave_domains::GetServicesDomain(host_prefix)});
+-}
+-
+ }  // namespace
+ 
+ P3AConfig::P3AConfig()
+     : average_upload_interval(base::Seconds(kDefaultUploadIntervalSeconds)),
+       randomize_upload_interval(true),
+-      p3a_constellation_upload_host(
+-          GetDefaultHost(kConstellationCollectorHostPrefix)),
+-      star_randomness_host(GetDefaultHost(kRandomnessHostPrefix)) {
+-  CheckURL(GURL(star_randomness_host));
++      // ClearPath: no collector and no randomness server is compiled in. The
++      // hosts are empty unless a test passes one on the command line, so no
++      // upload or randomness URL can name a Brave host.
++      p3a_constellation_upload_host(),
++      star_randomness_host() {
+   for (MetricLogType log_type : kAllMetricLogTypes) {
+     fake_star_epochs[log_type] = std::nullopt;
+   }
+diff --git a/components/p3a/p3a_config_unittest.cc b/components/p3a/p3a_config_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd5ff3708384edaaeadd3dac6cb6748088955de1
+--- /dev/null
++++ b/components/p3a/p3a_config_unittest.cc
+@@ -0,0 +1,46 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/p3a/p3a_config.h"
++
++#include <string>
++
++#include "base/strings/string_util.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++// ClearPath: the default P3A configuration names no collector
++// and no randomness server. Upstream's defaults are
++// https://collector.bsg.<services domain> and https://star-randsrv.bsg.<...>.
++namespace p3a {
++
++namespace {
++
++void ExpectNoBraveHost(const std::string& host) {
++  const std::string lower = base::ToLowerASCII(host);
++  EXPECT_EQ(std::string::npos, lower.find("brave")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("bsg")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("collector")) << host;
++  EXPECT_EQ(std::string::npos, lower.find("randsrv")) << host;
++}
++
++}  // namespace
++
++TEST(P3AConfigTest, DefaultHostsAreEmpty) {
++  P3AConfig config;
++  EXPECT_TRUE(config.p3a_constellation_upload_host.empty())
++      << config.p3a_constellation_upload_host;
++  EXPECT_TRUE(config.star_randomness_host.empty())
++      << config.star_randomness_host;
++  ExpectNoBraveHost(config.p3a_constellation_upload_host);
++  ExpectNoBraveHost(config.star_randomness_host);
++}
++
++TEST(P3AConfigTest, CommandLineDefaultsAreEmptyToo) {
++  P3AConfig config = P3AConfig::LoadFromCommandLine();
++  EXPECT_TRUE(config.p3a_constellation_upload_host.empty());
++  EXPECT_TRUE(config.star_randomness_host.empty());
++}
++
++}  // namespace p3a
+diff --git a/components/p3a/p3a_service.cc b/components/p3a/p3a_service.cc
+index e533279ed759b5a2c580cefa2c5d7cc074c44348..eab29f06646db4196eb4dc45f7e065e1cdaf0efb 100644
+--- a/components/p3a/p3a_service.cc
++++ b/components/p3a/p3a_service.cc
+@@ -21,6 +21,7 @@
+ #include "brave/components/p3a/metric_names.h"
+ #include "brave/components/p3a/p3a_config.h"
+ #include "brave/components/p3a/pref_names.h"
++#include "brave/components/p3a/sending_gate.h"
+ #include "brave/components/p3a_utils/event_relay.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+@@ -92,8 +93,8 @@ P3AService::~P3AService() = default;
+ 
+ void P3AService::RegisterPrefs(PrefRegistrySimple* registry, bool first_run) {
+   MessageManager::RegisterPrefs(registry);
+-  registry->RegisterBooleanPref(kP3AEnabled,
+-                                !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED));
++  // Web3 browser: product analytics are off unless the user turns them on.
++  registry->RegisterBooleanPref(kP3AEnabled, false);
+   // New users are shown the P3A notice via the welcome page.
+   registry->RegisterBooleanPref(kP3ANoticeAcknowledged, first_run);
+ 
+@@ -178,6 +179,11 @@ base::CallbackListSubscription P3AService::RegisterMetricCycledCallback(
+ }
+ 
+ bool P3AService::IsP3AEnabled() const {
++  // ClearPath: P3A never sends. The preference is ignored, so a hand-edited
++  // Local State, a policy or a welcome page cannot turn it on.
++  if (!IsSendingAllowed()) {
++    return false;
++  }
+   return local_state_->GetBoolean(kP3AEnabled);
+ }
+ 
+diff --git a/components/p3a/p3a_service.h b/components/p3a/p3a_service.h
+index cf097d980951e65d965b4ab470d7b4addb820830..4d6e45563d127a994788e3d240b727f0dab4355d 100644
+--- a/components/p3a/p3a_service.h
++++ b/components/p3a/p3a_service.h
+@@ -14,6 +14,7 @@
+ 
+ #include "base/callback_list.h"
+ #include "base/containers/flat_map.h"
++#include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ref.h"
+ #include "base/memory/ref_counted.h"
+ #include "base/metrics/histogram_base.h"
+@@ -145,6 +146,9 @@ class P3AService : public base::RefCountedThreadSafe<P3AService>,
+ 
+  private:
+   friend class base::RefCountedThreadSafe<P3AService>;
++  // Reads message_manager_ to show it is never created.
++  FRIEND_TEST_ALL_PREFIXES(P3AServiceTest,
++                           ClearPathMessageManagerNeverStartsAndNothingIsRequested);
+ 
+   ~P3AService() override;
+ 
+diff --git a/components/p3a/p3a_service_unittest.cc b/components/p3a/p3a_service_unittest.cc
+index 95b863f1a5bb532de158df2db1145ddbe2285672..d5b5015bc4201a0a86c0713918eb74c7763a1327 100644
+--- a/components/p3a/p3a_service_unittest.cc
++++ b/components/p3a/p3a_service_unittest.cc
+@@ -6,10 +6,12 @@
+ #include "brave/components/p3a/p3a_service.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/metrics/histogram_functions.h"
+ #include "base/time/time.h"
+ #include "brave/components/p3a/pref_names.h"
++#include "brave/components/p3a/sending_gate.h"
+ #include "brave/components/p3a_utils/custom_attributes.h"
+ #include "components/component_updater/mock_component_updater_service.h"
+ #include "components/prefs/testing_pref_service.h"
+@@ -34,6 +36,9 @@ class P3AServiceTest : public testing::Test {
+ 
+  protected:
+   void SetUp() override {
++    // The tests below test the scheduler code as it is in Brave. ClearPath
++    // never sends; the ClearPath tests at the end of this file reset this.
++    allow_sending_.emplace();
+     P3AService::RegisterPrefs(local_state_.registry(), true);
+   }
+ 
+@@ -53,6 +58,7 @@ class P3AServiceTest : public testing::Test {
+     p3a_service_->OnRemoteConfigLoaded();
+   }
+ 
++  std::optional<ScopedAllowSendingForTesting> allow_sending_;
+   content::BrowserTaskEnvironment task_environment_;
+   network::TestURLLoaderFactory url_loader_factory_;
+   scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory_;
+@@ -166,4 +172,38 @@ TEST_F(P3AServiceTest, CanOutliveComponentUpdateServiceAfterTeardown) {
+   p3a_service_ = nullptr;
+ }
+ 
++// ClearPath: P3A never sends. These tests do NOT allow sending, as in the
++// product. They fail on a Brave build, where the preference alone starts P3A.
++TEST_F(P3AServiceTest, ClearPathIsP3AEnabledFalseEvenWhenPrefIsTrue) {
++  allow_sending_.reset();
++  local_state_.SetBoolean(kP3AEnabled, true);
++  CreateP3AService();
++
++  EXPECT_TRUE(local_state_.GetBoolean(kP3AEnabled));
++  EXPECT_FALSE(p3a_service_->IsP3AEnabled());
++}
++
++TEST_F(P3AServiceTest, ClearPathMessageManagerNeverStartsAndNothingIsRequested) {
++  allow_sending_.reset();
++  local_state_.SetBoolean(kP3AEnabled, true);
++  CreateP3AService();
++  TriggerRemoteConfigLoad();
++  EXPECT_FALSE(p3a_service_->message_manager_->IsActive());
++
++  // A later preference change (Settings, welcome page, policy) changes
++  // nothing either.
++  local_state_.SetBoolean(kP3AEnabled, false);
++  local_state_.SetBoolean(kP3AEnabled, true);
++  EXPECT_FALSE(p3a_service_->IsP3AEnabled());
++  EXPECT_FALSE(p3a_service_->message_manager_->IsActive());
++
++  base::UmaHistogramExactLinear(kTestTypicalHistogramName, 0, 10);
++  p3a_service_->OnHistogramChanged(kTestTypicalHistogramName, 1, 0);
++  task_environment_.FastForwardBy(base::Days(2));
++
++  EXPECT_FALSE(p3a_service_->message_manager_->IsActive());
++  EXPECT_EQ(url_loader_factory_.NumPending(), 0);
++  EXPECT_TRUE(url_loader_factory_.pending_requests()->empty());
++}
++
+ }  // namespace p3a
+diff --git a/components/p3a/sending_gate.h b/components/p3a/sending_gate.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..37aafc7f95445143f0c89641e129ff2995949903
+--- /dev/null
++++ b/components/p3a/sending_gate.h
+@@ -0,0 +1,36 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_COMPONENTS_P3A_SENDING_GATE_H_
++#define BRAVE_COMPONENTS_P3A_SENDING_GATE_H_
++
++namespace p3a {
++
++// ClearPath: P3A never sends anything. There is no setting, welcome page,
++// policy or Local State value that turns it on: the preference
++// "brave.p3a.enabled" is ignored by P3AService::IsP3AEnabled(), and
++// MessageManager::Start() and Uploader::UploadLog() return immediately.
++//
++// Production code never changes this value. Only unit tests, through
++// ScopedAllowSendingForTesting, switch it on so that the scheduler and
++// upload code can still be tested in isolation.
++inline bool g_sending_allowed_for_testing = false;
++
++inline bool IsSendingAllowed() {
++  return g_sending_allowed_for_testing;
++}
++
++class ScopedAllowSendingForTesting {
++ public:
++  ScopedAllowSendingForTesting() { g_sending_allowed_for_testing = true; }
++  ScopedAllowSendingForTesting(const ScopedAllowSendingForTesting&) = delete;
++  ScopedAllowSendingForTesting& operator=(
++      const ScopedAllowSendingForTesting&) = delete;
++  ~ScopedAllowSendingForTesting() { g_sending_allowed_for_testing = false; }
++};
++
++}  // namespace p3a
++
++#endif  // BRAVE_COMPONENTS_P3A_SENDING_GATE_H_
+diff --git a/components/p3a/uploader.cc b/components/p3a/uploader.cc
+index 5e404ecfa8e75060a7d8ac9b006f773dbd42b355..1889a0ebfd15b4f85c0d00711688f4104a640f2d 100644
+--- a/components/p3a/uploader.cc
++++ b/components/p3a/uploader.cc
+@@ -14,6 +14,7 @@
+ #include "brave/components/p3a/metric_log_type.h"
+ #include "brave/components/p3a/network_annotations.h"
+ #include "brave/components/p3a/p3a_config.h"
++#include "brave/components/p3a/sending_gate.h"
+ #include "services/network/public/cpp/resource_request.h"
+ #include "services/network/public/cpp/shared_url_loader_factory.h"
+ #include "services/network/public/cpp/simple_url_loader.h"
+@@ -57,6 +58,11 @@ void Uploader::UploadLog(const std::string& compressed_log_data,
+                          const std::string& upload_type,
+                          bool is_nebula,
+                          MetricLogType log_type) {
++  // ClearPath: nothing is ever uploaded.
++  if (!IsSendingAllowed()) {
++    return;
++  }
++
+   auto resource_request = std::make_unique<network::ResourceRequest>();
+   resource_request->credentials_mode = network::mojom::CredentialsMode::kOmit;
+   resource_request->method = "POST";
+diff --git a/components/p3a/uploader_unittest.cc b/components/p3a/uploader_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fefcaf6763fe66611621b72e8bf661518bb278
+--- /dev/null
++++ b/components/p3a/uploader_unittest.cc
+@@ -0,0 +1,69 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/components/p3a/uploader.h"
++
++#include <memory>
++
++#include "base/functional/bind.h"
++#include "base/test/task_environment.h"
++#include "brave/components/p3a/metric_log_type.h"
++#include "brave/components/p3a/p3a_config.h"
++#include "brave/components/p3a/sending_gate.h"
++#include "services/network/public/cpp/weak_wrapper_shared_url_loader_factory.h"
++#include "services/network/test/test_url_loader_factory.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace p3a {
++
++class P3AUploaderTest : public testing::Test {
++ public:
++  P3AUploaderTest()
++      : shared_url_loader_factory_(
++            base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
++                &url_loader_factory_)) {
++    config_.p3a_constellation_upload_host = "https://upload.test";
++  }
++
++ protected:
++  void UploadOne() {
++    // The uploader stays alive until the end of the test, so that a pending
++    // request is still counted by the test URL loader factory.
++    uploader_ = std::make_unique<Uploader>(
++        shared_url_loader_factory_,
++        base::BindRepeating(
++            [](int* calls, bool, int, MetricLogType) { ++*calls; },
++            &upload_callback_calls_),
++        &config_);
++    uploader_->UploadLog("data", kP3AUploadType, false,
++                         MetricLogType::kTypical);
++    task_environment_.RunUntilIdle();
++  }
++
++  base::test::TaskEnvironment task_environment_;
++  network::TestURLLoaderFactory url_loader_factory_;
++  scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory_;
++  P3AConfig config_;
++  int upload_callback_calls_ = 0;
++  std::unique_ptr<Uploader> uploader_;
++};
++
++// Control: with sending allowed (as in Brave) one request is made. This shows
++// the "no request" assertion below can fail.
++TEST_F(P3AUploaderTest, ControlSendingAllowedMakesOneRequest) {
++  ScopedAllowSendingForTesting allow;
++  UploadOne();
++  EXPECT_EQ(url_loader_factory_.NumPending(), 1);
++}
++
++// ClearPath: UploadLog makes no request.
++TEST_F(P3AUploaderTest, ClearPathUploadLogMakesNoRequest) {
++  UploadOne();
++  EXPECT_EQ(url_loader_factory_.NumPending(), 0);
++  EXPECT_TRUE(url_loader_factory_.pending_requests()->empty());
++  EXPECT_EQ(upload_callback_calls_, 0);
++}
++
++}  // namespace p3a

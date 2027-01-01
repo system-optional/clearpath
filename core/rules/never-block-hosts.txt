@@ -9,10 +9,10 @@ filebase.io
 blockfrost.dev
 hypha.coop
 orbitor.dev
-perma.online
+ardrive.net
 turbo-gateway.com
-ariospeedwagon.com
-vilenarios.com
+frostor.xyz
+vevivo.art
 arweave.net
 ar.io
 publicnode.com

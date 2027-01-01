@@ -16,6 +16,9 @@
 #      installs anyway: the running browser keeps working and asks to be restarted)
 #   5. installs it with dpkg through apt; never a downgrade; an install cut short (power loss, crash) is repaired at
 #      the next run by reinstalling the verified package
+#      If (and only if) that channel cannot be reached or reports a server error, the same signed index and packages are
+#      looked for in ClearPath's own site on Arweave (AR_RECORD below; empty = never). The same key, an index that is not
+#      older than one already accepted, and only a newer version; "nothing newer" there is never reported as "current"
 #   6. writes what happened to /var/lib/clearpath-updater/status (readable by everyone) and the journal
 # Automatic updates are OFF by default; the person chooses. A fresh install of the
 # updater (postinst) leaves clearpath-update.timer and the request watcher disabled and contacts nobody. Every `run` and
@@ -32,6 +35,14 @@ HERE=/usr/share/clearpath-updater
 SRC=$HERE/clearpath.sources
 ST=/var/lib/clearpath-updater
 P=clearpath
+# The copy on Arweave. AR_RECORD: the Solana account that holds the Arweave record of clearpath.sns, the site whose
+# folder "apt" is a copy of the channel. Empty = the copy is never asked. What these servers answer is not trusted: apt
+# checks the signed index and the packages exactly as for the channel. Only for the production channel (channel.json).
+AR_RECORD=CNNWSdumSFsKytwMhhhrmtFHNtKFpbdQuoPqUXpedcW2
+AR_RPC="https://api.mainnet-beta.solana.com/ https://solana-rpc.publicnode.com/ https://solana.rpc.sentio.xyz/"
+AR_GATEWAYS="https://turbo-gateway.com https://ardrive.net https://frostor.xyz https://vevivo.art https://arweave.net"
+# seconds: one gateway's index, one gateway's package, everything asked of the copy in one run
+AR_LIST_MAX=120; AR_PKG_MAX=1800; AR_ALL_MAX=3600
 AUTO_UPDATE=yes; MAX_DEFER_HOURS=24
 OFFMSG='automatic updates are off; switch on: sudo clearpath-update on'
 [ -r "$CONF" ] && . "$CONF"
@@ -161,6 +172,65 @@ case "${1:-run}" in
     systemctl is-enabled --quiet clearpath-update.timer 2>/dev/null || {
       if [ "${1:-run}" = self-update ]; then VUI=; VUC=; ustatus disabled "$OFFMSG"; else status disabled "$OFFMSG"; fi; exit 0; } ;;
 esac
+channel_silent() {  # <apt log>: no answer at all, or a server error (5xx); "404", "429" or a refused signature is an answer
+  grep -qE 'Could not (resolve|connect)|Cannot initiate the connection|Unable to connect|Connection (failed|timed out|refused|reset)|Temporary failure resolving|Something wicked happened resolving|Network is unreachable|No route to host|Could not handshake|Certificate verification failed|No system certificates|Error reading from server|Undetermined Error|Could not wait for server fd|  5[0-9][0-9]  ' "$1" \
+    && ! grep -qE '  4[0-9][0-9]  |GPG error|signature|is expired|not valid yet|Hash Sum mismatch|unexpected size' "$1"; }
+index_date() {  # <lists folder>: the date of the newest signed index there (seconds), or 0
+  # only from the text whose signature gpgv verified: anyone can add lines around it, and apt does not object
+  local f t d n=0
+  for f in "$1"/*_InRelease; do
+    [ -f "$f" ] && t=$(gpgv --keyring "$HERE/clearpath-archive.gpg" --output - "$f" 2>/dev/null) || continue
+    d=$(printf '%s\n' "$t" | sed -n 's/^Date: //p' | head -1); [ -n "$d" ] && d=$(date -d "$d" +%s 2>/dev/null) || continue
+    [ "$d" -gt "$n" ] && n=$d
+  done
+  echo "$n"; }
+index_floor() { local n; n=$(cat "$ST/index-date" 2>/dev/null); case "$n" in ''|*[!0-9]*) echo 0 ;; *) echo "$n" ;; esac; }
+index_accepted() {  # <seconds>: remembers the newest index ever accepted
+  [ "$1" -gt "$(index_floor)" ] && { echo "$1" > "$ST/index-date.tmp" && mv -f "$ST/index-date.tmp" "$ST/index-date"; }; return 0; }
+ar_site() {  # the Arweave id clearpath.sns points to now (43 characters), or nothing
+  command -v python3 >/dev/null 2>&1 || return 0
+  timeout -k 5 60 python3 -I - "$AR_RECORD" $AR_RPC <<'PY' 2>/dev/null
+import base64, json, re, sys, urllib.request
+ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "getAccountInfo",
+                  "params": [sys.argv[1], {"encoding": "base64", "commitment": "finalized"}]}).encode()
+for url in sys.argv[2:]:
+    try:
+        req = urllib.request.Request(url, ask, {"Content-Type": "application/json", "User-Agent": "clearpath-updater"})
+        d = base64.b64decode(json.loads(urllib.request.urlopen(req, timeout=15).read(65536))["result"]["value"]["data"][0])[96:]
+        # two validation kinds (u16), the content length (u32), the two validation ids, the content
+        size = {0: 0, 1: 32, 2: 20, 3: 32}
+        at = 8 + size[int.from_bytes(d[0:2], "little")] + size[int.from_bytes(d[2:4], "little")]
+        v = d[at:at + int.from_bytes(d[4:8], "little")].decode("ascii").removeprefix("ar://")
+        if re.fullmatch(r"[A-Za-z0-9_-]{43}", v):
+            print(v)
+            break
+    except Exception:
+        pass
+PY
+}
+AR_LEFT=$AR_GATEWAYS; AR_SITE=; AR_WHY=; AR_END=; COPY=0; A0=("${A[@]}")
+ar_apt() {  # <seconds> <apt-get arguments>: apt-get reading the copy; apt's own time limits count only silence, not slowness
+  local s=$1 l=$((AR_END - SECONDS)); shift; [ "$l" -ge 1 ] || return 124; [ "$l" -lt "$s" ] && s=$l
+  timeout -k 10 "$s" apt-get "$@"; }
+use_copy() {  # from now on A reads the copy on Arweave, at the next gateway that serves an acceptable signed index
+  local g d log="$ST/copy-update.log"
+  [ -n "$AR_RECORD" ] && grep -qE '"channel": *"production"' "$HERE/channel.json" 2>/dev/null || return 1
+  [ -n "$AR_END" ] || AR_END=$((SECONDS + AR_ALL_MAX))
+  [ -n "$AR_SITE" ] || AR_SITE=$(ar_site)
+  [ -n "$AR_SITE" ] || { AR_WHY="; clearpath.sns could not be looked up either"; return 1; }
+  while [ -n "$AR_LEFT" ] && [ "$SECONDS" -lt "$AR_END" ]; do
+    g=${AR_LEFT%% *}; AR_LEFT=${AR_LEFT#"$g"}; AR_LEFT=${AR_LEFT# }
+    rm -rf "$ST/copy"; mkdir -p "$ST/copy/lists/partial"
+    printf 'Types: deb\nURIs: %s/%s/apt\nSuites: stable\nComponents: main\nSigned-By: %s\n' "$g" "$AR_SITE" "$HERE/clearpath-archive.gpg" > "$ST/copy/clearpath.sources"
+    A=("${A0[@]}" -o "Dir::Etc::sourcelist=$ST/copy/clearpath.sources" -o "Dir::State::Lists=$ST/copy/lists"
+       -o Acquire::Retries=1 -o Acquire::http::Timeout=45 -o Acquire::https::Timeout=45)
+    if ! ar_apt "$AR_LIST_MAX" "${A[@]}" -q update > "$log" 2>&1 || grep -qE '^(E|W): ' "$log"; then AR_WHY="; its copy on Arweave was not reached or refused"; continue; fi
+    d=$(index_date "$ST/copy/lists")
+    [ "$d" -gt 0 ] || { AR_WHY="; the date of its copy on Arweave could not be verified"; continue; }
+    [ "$d" -ge "$(index_floor)" ] || { AR_WHY="; its copy on Arweave is older than the last list accepted"; continue; }
+    index_accepted "$d"; COPY=1; AR_WHY=; return 0
+  done
+  return 1; }
 running() { pgrep -f '^/opt/clearpath/clearpath( |$)' >/dev/null 2>&1; }
 pkgstate() { dpkg-query -W -f '${Status}' $P 2>/dev/null; }
 others_broken() {  # other packages left half-done by someone else's interrupted install: never ours to finish
@@ -275,17 +345,24 @@ esac
 apt-mark showhold 2>/dev/null | grep -qx $P && { status paused "ClearPath is held (rollback); sudo clearpath-update resume starts updates again"; exit 0; }
 [ -r "$SRC" ] || { status failed "no channel file $SRC"; exit 1; }
 
-# 2. the signed index, from ClearPath's channel only
+# 2. the signed index, from ClearPath's channel only (first: the one accepted earlier sets the limit for the copy)
+index_accepted "$(index_date "$ST/lists")"
 apt-get "${A[@]}" -q update > "$ST/update.log" 2>&1; urc=$?
 UFAIL=0; if [ $urc != 0 ] || grep -qE '^(E|W): ' "$ST/update.log"; then UFAIL=1
   why=$(grep -E '^(E|W): ' "$ST/update.log" | head -2 | tr '\n' ' ')
   # a damaged install is still repaired from the index verified earlier and the package already downloaded
-  [ "$S" = "install ok installed" ] && { status check-failed "the ClearPath channel could not be read or was refused (nothing changed): ${why:-apt-get update exit $urc}"; exit 1; }
+  # (a channel that gives no answer: its signed copy on Arweave)
+  [ "$S" = "install ok installed" ] && ! { channel_silent "$ST/update.log" && use_copy; } \
+    && { status check-failed "the ClearPath channel could not be read or was refused (nothing changed): ${why:-apt-get update exit $urc}$AR_WHY"; exit 1; }
+else index_accepted "$(index_date "$ST/lists")"
 fi
-VC=$(apt-cache "${A[@]}" policy $P 2>/dev/null | awk '/Candidate:/{print $2}')
+candidate() { apt-cache "${A[@]}" policy $P 2>/dev/null | awk '/Candidate:/{print $2}'; }
+VC=$(candidate)
 REPAIR=0; [ "$S" = "install ok installed" ] || REPAIR=1
 if [ $REPAIR = 0 ]; then
   if [ -z "$VC" ] || [ "$VC" = "(none)" ] || ! dpkg --compare-versions "$VC" gt "$VI"; then
+    # a copy may be an old one: it never says "you have the newest"
+    [ $COPY = 0 ] || { status check-failed "the ClearPath channel could not be reached (nothing changed); its signed copy on Arweave has nothing newer than ClearPath $VI"; exit 1; }
     rm -f "$ST/deferred-since"; status current "ClearPath $VI is the newest verified version"; exit 0
   fi
   OP=(install --only-upgrade "$P=$VC")
@@ -304,13 +381,20 @@ else
 fi
 
 # 3. only ClearPath may change
+plan_ok() {
 apt-get "${A[@]}" -s "${OP[@]}" > "$ST/plan.log" 2>&1 || { status failed "apt could not plan the update: $(grep -E '^E: ' "$ST/plan.log" | head -1)"; exit 1; }
 other=$(grep -E '^(Inst|Remv|Purg|Conf) ' "$ST/plan.log" | awk '{print $2}' | grep -vx $P | sort -u | tr '\n' ' ')
 [ -z "$other" ] || { status refused "the update would also change other packages ($other): refused, nothing changed"; exit 1; }
+}
+plan_ok
 
-# 4. download and verify (apt checks SHA-256 and size against the signed index)
-apt-get "${A[@]}" -q -y -d "${OP[@]}" > "$ST/download.log" 2>&1 || {
-  status download-failed "ClearPath $VC could not be downloaded or did not match the signed index (nothing changed): $(grep -E '^(E|W): ' "$ST/download.log" | head -1)"; exit 1; }
+# 4. download and verify (apt checks SHA-256 and size against the signed index). Where no answer comes, the same version
+# from the signed copy on Arweave, gateway by gateway
+download() { if [ $COPY = 1 ]; then ar_apt "$AR_PKG_MAX" "$@"; else apt-get "$@"; fi; }
+until download "${A[@]}" -q -y -d "${OP[@]}" > "$ST/download.log" 2>&1; do
+  [ $COPY = 1 ] && rm -f "$ST/archives/partial/"*.deb   # part of a package from a gateway is never continued elsewhere
+  { [ $COPY = 1 ] || channel_silent "$ST/download.log"; } && use_copy && [ "$(candidate)" = "$VC" ] && { plan_ok; continue; }
+  status download-failed "ClearPath $VC could not be downloaded or did not match the signed index (nothing changed): $(grep -E '^(E|W): ' "$ST/download.log" | head -1)$AR_WHY"; exit 1; done
 if [ $REPAIR = 0 ] && running && [ $ASKED = 0 ]; then
   now=$(date +%s); [ -s "$ST/deferred-since" ] || echo "$now" > "$ST/deferred-since"
   since=$(cat "$ST/deferred-since")

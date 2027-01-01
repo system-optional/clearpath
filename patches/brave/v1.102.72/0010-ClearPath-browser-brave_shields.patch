@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 010/105] ClearPath: browser/brave_shields
+Subject: [PATCH 010/106] ClearPath: browser/brave_shields
 
 ---
  browser/brave_shields/brave_shields_tab_helper.cc | 4 +++-

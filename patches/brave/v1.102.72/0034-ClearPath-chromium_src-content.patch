@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 034/106] ClearPath: chromium_src/content
+
+---
+ .../navigation_controller_impl.cc             |  3 ++-
+ .../renderer_host/navigation_entry_impl.cc    |  4 ++--
+ .../content/browser/webui/web_ui_impl.cc      | 19 +++++++++++++++++++
+ .../content/public/common/url_constants.h     |  4 ++++
+ 4 files changed, 27 insertions(+), 3 deletions(-)
+ create mode 100644 chromium_src/content/browser/webui/web_ui_impl.cc
+
+diff --git a/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc b/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
+index e8911b29255f798f5a7e931e75eeb37816ba3086..eb234073926ebeaeb98b122437ebddba2041afcd 100644
+--- a/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
++++ b/chromium_src/content/browser/renderer_host/navigation_controller_impl.cc
+@@ -11,7 +11,8 @@ namespace {
+ // We want to rewrite brave -> chrome, but without setting the virtual url to
+ // brave
+ void MaybeRewriteVirtualURL(GURL* virtual_url) {
+-  if (virtual_url && virtual_url->SchemeIs(content::kBraveUIScheme)) {
++  if (virtual_url && (virtual_url->SchemeIs(content::kBraveUIScheme) ||
++                      virtual_url->SchemeIs(content::kClearPathUIScheme))) {
+     GURL::Replacements replacements;
+     replacements.SetSchemeStr(content::kChromeUIScheme);
+     *virtual_url = virtual_url->ReplaceComponents(replacements);
+diff --git a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+index a62637ba15401805758dbb0e66dd7ccbd9e6f6fa..3f458b786d35a2d6a281e9ec8349f6dc238773e5 100644
+--- a/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
++++ b/chromium_src/content/browser/renderer_host/navigation_entry_impl.cc
+@@ -14,11 +14,11 @@
+ 
+ namespace {
+ 
+-// brave:// is a display-only scheme that maps to chrome:// internally, so a
++// clearpath:// is a display-only scheme that maps to chrome:// internally, so a
+ // title formatted from the virtual URL reads "chrome://host".
+ void ReplaceChromeSchemeWithBraveForDisplay(std::u16string& display_title) {
+   static constexpr char16_t kChromePrefix[] = u"chrome://";
+-  static constexpr char16_t kBravePrefix[] = u"brave://";
++  static constexpr char16_t kBravePrefix[] = u"clearpath://";
+   if (display_title.starts_with(kChromePrefix)) {
+     display_title.replace(0, std::size(kChromePrefix) - 1, kBravePrefix);
+   }
+diff --git a/chromium_src/content/browser/webui/web_ui_impl.cc b/chromium_src/content/browser/webui/web_ui_impl.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..67a8376ad39231d05354b15d620540ef440611e4
+--- /dev/null
++++ b/chromium_src/content/browser/webui/web_ui_impl.cc
+@@ -0,0 +1,19 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "content/browser/webui/web_ui_impl.h"
++
++#include "base/logging.h"
++#include "base/notreached.h"
++
++// Some of Chromium's own pages only work inside the window that opens them
++// (chrome://profile-customization, for example). Opened by their address, they
++// send a message nobody waits for. A release logs that and goes on; a build
++// with checks ended the whole browser. ClearPath: the same in every build.
++#undef DUMP_WILL_BE_NOTREACHED
++#define DUMP_WILL_BE_NOTREACHED() LOG(ERROR)
++
++#include <content/browser/webui/web_ui_impl.cc>
++
++#undef DUMP_WILL_BE_NOTREACHED
+diff --git a/chromium_src/content/public/common/url_constants.h b/chromium_src/content/public/common/url_constants.h
+index fc9b7116f2f9e6506b1de71dc498e39067001a71..7c55e920ab6c10fd9a83b2e45c94928057e470ac 100644
+--- a/chromium_src/content/public/common/url_constants.h
++++ b/chromium_src/content/public/common/url_constants.h
+@@ -19,6 +19,10 @@ inline constexpr char kChromeUIScheme[] = "chrome";
+ 
+ namespace content {
+ inline constexpr char kBraveUIScheme[] = "brave";
++// The browser's own pages are shown
++// as clearpath://; clearpath:// and brave:// typed are both accepted and both
++// mean chrome:// (the same rewrite, the same WebUI checks).
++inline constexpr char kClearPathUIScheme[] = "clearpath";
+ }
+ 
+ #endif  // BRAVE_CHROMIUM_SRC_CONTENT_PUBLIC_COMMON_URL_CONSTANTS_H_

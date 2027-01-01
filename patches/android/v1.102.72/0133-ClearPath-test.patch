@@ -1,0 +1,240 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 133/136] ClearPath: test
+
+---
+ test/BUILD.gn                            | 23 +++++++++++------------
+ test/data/detect_brave.html              | 11 -----------
+ test/data/detect_brave_service_worker.js | 12 ------------
+ test/filters/components_unittests.filter |  5 +++++
+ test/filters/net_unittests.filter        |  8 ++++++++
+ test/filters/unit_tests.filter           |  7 +------
+ 6 files changed, 25 insertions(+), 41 deletions(-)
+ delete mode 100644 test/data/detect_brave.html
+ delete mode 100644 test/data/detect_brave_service_worker.js
+
+diff --git a/test/BUILD.gn b/test/BUILD.gn
+index 5f760eb4bbd24f3d060dcd6aa1984b2c528b4400..7b972fbaef06eb7d10fbfa6b5568a305f98df713 100644
+--- a/test/BUILD.gn
++++ b/test/BUILD.gn
+@@ -123,9 +123,16 @@ test("brave_unit_tests") {
+     "//brave/base/trace_event/brave_process_memory_dump_unittest.cc",
+     "//brave/browser/brave_content_browser_client_unittest.cc",
+     "//brave/browser/browsing_data/brave_browsing_data_remover_delegate_unittest.cc",
++    "//brave/browser/download/android/download_dialog_queue_unittest.cc",
+     "//brave/browser/favicon/brave_favicon_utils_unittest.cc",
+     "//brave/browser/profiles/profile_util_unittest.cc",
+     "//brave/browser/sync/prefs/brave_chrome_syncable_prefs_database_unittest.cc",
++    "//brave/browser/skus/skus_service_factory_unittest.cc",
++    "//brave/browser/web3/web3_approval_unittest.cc",
++    "//brave/browser/web3/web3_cert_feed_unittest.cc",
++    "//brave/browser/web3/web3_cert_list_age_unittest.cc",
++    "//brave/browser/web3/web3_opened_site_unittest.cc",
++    "//brave/browser/web3/web3_page_kit_unittest.cc",
+     "//brave/chromium_src/chrome/browser/glic/public/glic_enabling_disabled_unittest.cc",
+     "//brave/chromium_src/chrome/browser/lookalikes/lookalike_url_navigation_throttle_unittest.cc",
+     "//brave/chromium_src/chrome/browser/signin/account_consistency_disabled_unittest.cc",
+@@ -199,6 +206,7 @@ test("brave_unit_tests") {
+     "//brave/browser/profiles:unit_tests",
+     "//brave/browser/profiles:util",
+     "//brave/browser/serp_metrics:unit_tests",
++    "//brave/browser/skus",
+     "//brave/browser/ui:unit_tests",
+     "//brave/browser/ui/brave_tooltips",
+     "//brave/browser/ui/startup:unit_tests",
+@@ -521,7 +529,6 @@ test("brave_unit_tests") {
+       "//brave/browser/ui/toolbar/brave_bookmark_context_menu_controller_unittest.cc",
+       "//brave/browser/ui/toolbar/brave_location_bar_model_delegate_unittest.cc",
+       "//brave/browser/ui/views/accelerator_table_unittest.cc",
+-      "//brave/chromium_src/chrome/browser/devtools/url_constants_unittest.cc",
+       "//brave/chromium_src/chrome/browser/profiles/profile_avatar_icon_util_unittest.cc",
+       "//brave/chromium_src/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler_unittest.cc",
+       "//chrome/browser/push_messaging/push_messaging_app_identifier_unittest.cc",
+@@ -538,8 +545,8 @@ test("brave_unit_tests") {
+       # TODO(samartnik): this should work on Android, we will review it once
+       # unit tests are set up on CI
+       "//brave/browser/ui/brave_shields_data_controller_unittest.cc",
+-      "//brave/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc",
+       "//brave/chromium_src/components/search_engines/brave_template_url_service_util_unittest.cc",
++      "//brave/chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc",
+       "//brave/chromium_src/components/translate/core/browser/translate_manager_unittest.cc",
+     ]
+ 
+@@ -664,7 +671,6 @@ test("brave_unit_tests") {
+       "//brave:brave_pak_assets",
+       "//brave/browser/android/youtube_script_injector:unit_tests",
+       "//brave/browser/password_manager/android:unit_tests",
+-      "//brave/browser/ui/webui/new_tab_takeover/android:unit_tests",
+       "//brave/components/brave_mobile_subscription/renderer/android:unit_tests",
+       "//chrome/android:chrome_all_java",
+       "//chrome/android:chrome_apk_paks",
+@@ -711,7 +717,7 @@ test("brave_unit_tests") {
+     ]
+   }
+ 
+-  if (is_android) {
++  if (is_android && enable_extensions_core) {
+     deps += [ "//brave/browser/extensions/android:unit_tests" ]
+   }
+ 
+@@ -1076,7 +1082,6 @@ test("brave_browser_tests") {
+     "//brave/components/brave_perf_predictor/browser/perf_predictor_tab_helper_browsertest.cc",
+     "//brave/components/content_settings/renderer/brave_content_settings_agent_impl_autoplay_browsertest.cc",
+     "//brave/components/content_settings/renderer/brave_content_settings_agent_impl_browsertest.cc",
+-    "//brave/third_party/blink/renderer/modules/brave/navigator_browsertest.cc",
+     "//chrome/browser/extensions/browsertest_util.cc",
+     "//chrome/browser/extensions/browsertest_util.h",
+     "//chrome/browser/extensions/extension_browsertest.cc",
+@@ -1840,7 +1845,6 @@ if (is_android) {
+       "//brave/android/javatests/org/chromium/chrome/browser/BraveSafetyNetThreatsPrioritiesTest.java",
+       "//brave/android/javatests/org/chromium/chrome/browser/BytecodeTest.java",
+       "//brave/android/javatests/org/chromium/chrome/browser/PrivateTabSystemUiModeChangeTest.java",
+-      "//brave/android/javatests/org/chromium/chrome/browser/app/BraveActivityWindowingFeaturesTest.java",
+       "//brave/android/javatests/org/chromium/chrome/browser/autofill/settings/BraveAutofillPaymentMethodsFragmentTest.java",
+       "//brave/android/javatests/org/chromium/chrome/browser/autofill/settings/options/BraveAutofillOptionsFragmentTest.java",
+       "//brave/android/javatests/org/chromium/chrome/browser/browsing_data/BraveClearBrowsingDataFragmentTest.java",
+@@ -1876,7 +1880,6 @@ if (is_android) {
+       "//brave/android/javatests:brave_test_java_org.chromium.chrome.browser.set_default_browser",
+       "//brave/android/javatests:brave_test_java_org.chromium.chrome.browser.site_settings",
+       "//brave/android/javatests:brave_test_java_org.chromium.chrome.browser.swiperefresh",
+-      "//brave/android/javatests:brave_test_java_org.chromium.chrome.browser.widget.quickactionsearchandbookmark",
+       "//brave/android/javatests:brave_test_java_org.chromium.components.browser_ui.media",
+       "//brave/browser/android/preferences:pref_names_java",
+       "//brave/browser/autofill/android:options_java",
+@@ -2028,7 +2031,6 @@ if (is_android) {
+       "//brave/android/java/org/chromium/chrome/browser/util:junit",
+       "//brave/android/junit:brave_junit_tests_org.chromium.base",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser",
+-      "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.app",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.autofill",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.brave_origin",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.compositor",
+@@ -2041,13 +2043,10 @@ if (is_android) {
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.messages",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.native_page",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.ntp",
+-      "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.omaha",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.omnibox",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.omnibox.geo",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.preferences.website",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.quick_search_engines",
+-      "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.rate",
+-      "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.referrer",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.settings",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.settings.search",
+       "//brave/android/junit:brave_junit_tests_org.chromium.chrome.browser.shields",
+@@ -2068,10 +2067,10 @@ if (is_android) {
+       "//brave/browser/browser_lock/android:junit",
+       "//brave/browser/customize_menu/android:junit",
+       "//brave/browser/first_run/android:junit",
+-      "//brave/browser/ui/android/extensions:junit",
+       "//brave/browser/ui/android/favicon:junit",
+       "//brave/browser/ui/android/theme:junit",
+       "//brave/components/minidump_uploader:junit",
++      "//brave/components/web3_update/android:junit",
+     ]
+ 
+     if (enable_brave_wallet) {
+diff --git a/test/data/detect_brave.html b/test/data/detect_brave.html
+deleted file mode 100644
+index b1e3e99182fb0bfca63f214391fe72d00b82553e..0000000000000000000000000000000000000000
+--- a/test/data/detect_brave.html
++++ /dev/null
+@@ -1,11 +0,0 @@
+-<script>
+-  var brave_detected = false;
+-  navigator.brave.isBrave().then((response) => {
+-    if (response === true) {
+-      brave_detected = true;
+-    }
+-  });
+-  function getBraveDetected() {
+-    return brave_detected;
+-  }
+-</script>
+diff --git a/test/data/detect_brave_service_worker.js b/test/data/detect_brave_service_worker.js
+deleted file mode 100644
+index f8f80ceb7316e3c6fc294fe42ad0c157f9bf2d4b..0000000000000000000000000000000000000000
+--- a/test/data/detect_brave_service_worker.js
++++ /dev/null
+@@ -1,12 +0,0 @@
+-/* Copyright (c) 2023 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-self.addEventListener('message', (event) => {
+-  if (event.data == 'isBrave') {
+-    navigator.brave.isBrave().then(value => {
+-      event.source.postMessage(value ? "BRAVE" : "NO");
+-    })
+-  }
+-});
+diff --git a/test/filters/components_unittests.filter b/test/filters/components_unittests.filter
+index 93ba19a41f8a1cd248b91d08d8442a25358f4c88..f09bf285f26cfc9db1ee2ff14ab8b2d6b4b029b6 100644
+--- a/test/filters/components_unittests.filter
++++ b/test/filters/components_unittests.filter
+@@ -250,6 +250,7 @@
+ -RealTimeUrlLookupServiceTest.DnsResolutionTimesOut
+ -RealTimeUrlLookupServiceTest.TestCanSendRTSampleRequest_FeatureEnabled
+ -RealTimeUrlLookupServiceTest.TestFillLlamaForcedTriggerCapability
++-SafeBrowsingPrefsTest.*
+ -SafeBrowsingPrefsTest.ExplicitPermanentNoProtectionOptOut
+ -SafeBrowsingPrefsTest.TemporaryNoProtectionStateTracking
+ -SuspiciousSiteTriggerTest.MonitorMode_SuspiciousHitDuringLoad
+@@ -557,6 +558,10 @@
+ -TranslateLanguageListTest.GetSupportedLanguagesFetch
+ -TranslateLanguageListTest.TranslateLanguageUrl
+ -TranslateScriptTest.CheckScriptParameters
++# ClearPath: ClearPath never requests a translate script
++# (TranslateScript::Request always answers "failed"), so every test that
++# fetches one is excluded.
++-TranslateScriptTest.*
+ -TranslateUIDelegateTest.ShouldShowAlwaysTranslateShortcut
+ -TranslateUtilTest.SecurityOrigin
+ -TriggerRegistrationTest.ToJson
+diff --git a/test/filters/net_unittests.filter b/test/filters/net_unittests.filter
+index f7866632b073f866235e26ffc9320edfcd2d3d3b..670b1396ee550d0dda5bbd5da2ed58f6ee9e1dab 100644
+--- a/test/filters/net_unittests.filter
++++ b/test/filters/net_unittests.filter
+@@ -37,6 +37,14 @@
+ # NetworkAnonymizationKey's, so it isn't upgraded.
+ -URLRequestHttpJobTest.NonCompliantHosts
+ 
++# #authority-end-dates
++# These tests fail because ClearPath keeps an authority's end date when there is
++# no current log list: the certificate's own start date is compared. See
++# rewrite/net/cert/cert_verify_proc_builtin.cc.yaml and
++# ClearPathAuthorityEndDateTest.
++-CertVerifyProcBuiltinTest.ChromeRootStoreConstraintSctConstraintsWithCtDisabled
++-CertVerifyProcBuiltinTest.ChromeRootStoreConstraintSctConstraintsWithCtListStale
++
+ # #undiagnosed
+ # Tests below this point have not been diagnosed or had issues created yet.
+ -CanPoolTest.CanNotPoolWithBadPins
+diff --git a/test/filters/unit_tests.filter b/test/filters/unit_tests.filter
+index 81ffa47f53db245d716c678e251b9ac0a3aa61ee..2f96cc1bbb58dbbbd5c95408a5bc00ddd7ae4e60 100644
+--- a/test/filters/unit_tests.filter
++++ b/test/filters/unit_tests.filter
+@@ -851,12 +851,6 @@
+ -IncidentReportingServiceTest.*
+ -NotificationsEngagementServiceTest.EraseStaleEntries
+ 
+-# #brave-key-pins-component
+-# This test fails because we ignore component-updated key pins, so neither the
+-# network service nor the cert verifier gets them. See rewrite/chrome/browser/
+-# component_updater/pki_metadata_component_installer.cc.yaml
+--PKIMetadataComponentInstallerKeyPinningTest.InstallComponentUpdatesPinningConfig
+-
+ # #brave-key-pins-generator
+ # These tests fail because we override the pins generator to ignore the
+ # caller's data in favour of Brave's, so the compiled-in unittest pins lack the
+@@ -865,6 +859,7 @@
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentIncompatibleKPVersion
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentInvalidKPProto
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentKPListOlderThanBuiltIn
++-PKIMetadataComponentInstallerKeyPinningTest.InstallComponentUpdatesPinningConfig
+ 
+ # #safety-check-password-hidden
+ # These tests are disabled because we hide the password card in

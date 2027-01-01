@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 003/105] ClearPath: app/resources
+Subject: [PATCH 003/106] ClearPath: app/resources
 
 ---
  .../brave_generated_resources_am.xtb          |  2 -

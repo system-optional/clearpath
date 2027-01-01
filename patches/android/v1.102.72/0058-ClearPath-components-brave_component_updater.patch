@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 058/136] ClearPath: components/brave_component_updater
+
+---
+ .../brave_component_updater/browser/local_data_files_service.h  | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/brave_component_updater/browser/local_data_files_service.h b/components/brave_component_updater/browser/local_data_files_service.h
+index 93b55c1c9f1524d5530f92bcc9bdcf826ee719d8..4b1848448d51774efa23afa6ef7e5f43dc7b039a 100644
+--- a/components/brave_component_updater/browser/local_data_files_service.h
++++ b/components/brave_component_updater/browser/local_data_files_service.h
+@@ -22,7 +22,7 @@ namespace brave_component_updater {
+ class LocalDataFilesObserver;
+ 
+ inline constexpr char kLocalDataFilesComponentName[] =
+-    "Brave Local Data Updater";
++    "Local Data Updater";
+ inline constexpr uint8_t kLocalDataFilesComponentPublicKeySHA256[32] = {
+     0x05, 0x0b, 0x0a, 0xfb, 0x55, 0xdd, 0xdb, 0xad, 0x29, 0x71, 0xc0,
+     0x79, 0x59, 0x7c, 0xba, 0x0b, 0xd5, 0xac, 0x2b, 0x73, 0xca, 0xfc,

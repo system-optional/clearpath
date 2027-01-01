@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 026/106] ClearPath: browser/themes
+
+---
+ .../brave_private_window_theme_supplier.cc    | 51 +++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+
+diff --git a/browser/themes/brave_private_window_theme_supplier.cc b/browser/themes/brave_private_window_theme_supplier.cc
+index 85963bc999652573d32d5a21bf339f35613fa82f..93f49dfd9e85052b2240e9f1978e43806c7d6d5f 100644
+--- a/browser/themes/brave_private_window_theme_supplier.cc
++++ b/browser/themes/brave_private_window_theme_supplier.cc
+@@ -7,7 +7,55 @@
+ 
+ #include "brave/browser/ui/color/brave_color_mixer.h"
+ #include "brave/browser/ui/tabs/brave_tab_color_mixer.h"
++#include "brave/browser/ui/color/brave_color_id.h"
++#include "chrome/browser/ui/color/chrome_color_id.h"
++#include "third_party/skia/include/core/SkColor.h"
++#include "ui/color/color_id.h"
++#include "ui/color/color_mixer.h"
++#include "ui/color/color_provider.h"
+ #include "ui/color/color_provider_key.h"
++#include "ui/color/color_recipe.h"
++
++namespace {
++
++// ClearPath: a private window in the brand. It uses ClearPath navy (near
++// black, so it stays clearly apart from the violet ordinary window) for the
++// frame and toolbar, with the brand violet for focus and selection, instead of
++// Brave's purple. Runs last (postprocessing mixer), so it wins over Brave's
++// private mixers.
++void AddClearPathPrivateWindowColorMixer(ui::ColorProvider* provider) {
++  ui::ColorMixer& m = provider->AddPostprocessingMixer();
++  const SkColor frame = SkColorSetRGB(0x06, 0x08, 0x0E);
++  const SkColor toolbar = SkColorSetRGB(0x10, 0x14, 0x1F);
++  const SkColor raised = SkColorSetRGB(0x1C, 0x22, 0x33);
++  const SkColor accent = SkColorSetRGB(0x8F, 0xA6, 0xE8);
++  const SkColor text = SkColorSetRGB(0xF4, 0xF2, 0xF6);
++  const SkColor soft = SkColorSetRGB(0xC3, 0xCC, 0xE6);
++  m[ui::kColorFrameActive] = {frame};
++  m[ui::kColorFrameInactive] = {frame};
++  m[kColorToolbar] = {toolbar};
++  m[kColorNewTabPageBackground] = {frame};
++  m[kColorTabBackgroundActiveFrameActive] = {toolbar};
++  m[kColorTabBackgroundActiveFrameInactive] = {toolbar};
++  m[kColorTabBackgroundInactiveFrameActive] = {frame};
++  m[kColorTabBackgroundInactiveFrameInactive] = {frame};
++  m[kColorTabForegroundActiveFrameActive] = {text};
++  m[kColorTabForegroundActiveFrameInactive] = {soft};
++  m[kColorTabForegroundInactiveFrameActive] = {soft};
++  m[kColorToolbarButtonIcon] = {soft};
++  m[kColorLocationBarFocusRing] = {accent};
++  m[kColorLocationBarBackground] = {raised};
++  m[kColorToolbarBackgroundSubtleEmphasis] = {raised};
++  m[kColorOmniboxResultsBackground] = {toolbar};
++  m[kColorOmniboxText] = {text};
++  m[kColorBookmarkBarForeground] = {soft};
++  m[kColorBraveVerticalTabActiveBackground] = {raised};
++  m[kColorBraveVerticalTabInactiveBackground] = {toolbar};
++  m[kColorBraveVerticalTabHoveredBackground] = {SkColorSetRGB(0x17, 0x1C, 0x2A)};
++  m[kColorBraveVerticalTabSeparator] = {SkColorSetRGB(0x26, 0x2C, 0x40)};
++}
++
++}  // namespace
+ 
+ BravePrivateWindowThemeSupplier::BravePrivateWindowThemeSupplier(
+     bool private_window)
+@@ -28,4 +76,7 @@ void BravePrivateWindowThemeSupplier::AddColorMixers(
+   }
+   // Private/Tor uses same omnibox colors.
+   AddBraveOmniboxPrivateThemeColorMixer(provider, key);
++  if (for_private_window_) {
++    AddClearPathPrivateWindowColorMixer(provider);
++  }
+ }

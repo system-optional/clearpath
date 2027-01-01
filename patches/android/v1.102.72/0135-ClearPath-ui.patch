@@ -1,0 +1,289 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 135/136] ClearPath: ui
+
+---
+ .../ui/base/ClearPathWindowReadings.java      | 101 ++++++++++++++++++
+ .../java/strings/android_ui_strings.grd       |   2 +-
+ ui/webui/resources/BUILD.gn                   |   4 +-
+ .../fonts/third_party/newsreader/OFL.txt      |  93 ++++++++++++++++
+ .../third_party/newsreader/README.chromium    |   9 ++
+ ui/webui/resources/sources.gni                |   8 +-
+ 6 files changed, 214 insertions(+), 3 deletions(-)
+ create mode 100644 ui/android/java/src/org/chromium/ui/base/ClearPathWindowReadings.java
+ create mode 100644 ui/webui/resources/fonts/third_party/newsreader/OFL.txt
+ create mode 100644 ui/webui/resources/fonts/third_party/newsreader/README.chromium
+
+diff --git a/ui/android/java/src/org/chromium/ui/base/ClearPathWindowReadings.java b/ui/android/java/src/org/chromium/ui/base/ClearPathWindowReadings.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..551b690ad6079c4295ccf0868de049914734a5d8
+--- /dev/null
++++ b/ui/android/java/src/org/chromium/ui/base/ClearPathWindowReadings.java
+@@ -0,0 +1,101 @@
++/* Copyright 2026 The ClearPath Authors. MPL-2.0. */
++package org.chromium.ui.base;
++
++import android.os.Build;
++import android.os.SystemClock;
++import android.view.View;
++
++import org.chromium.base.Log;
++import org.chromium.build.annotations.NullMarked;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.TreeMap;
++import java.util.WeakHashMap;
++
++/** Bounded, window-local TEST readings. No URL, page text, identity or disk/network output. */
++@NullMarked
++public final class ClearPathWindowReadings {
++    private static final WeakHashMap<View, State> STATES = new WeakHashMap<>();
++
++    private static final class State {
++        final TreeMap<String, Integer> values = new TreeMap<>();
++        final ArrayDeque<String> records = new ArrayDeque<>();
++        final TreeMap<String, String> barStates = new TreeMap<>();
++        int lastAppearance = -2;
++    }
++
++    private ClearPathWindowReadings() {}
++
++    public static boolean enabled(View view) {
++        String name = view.getContext().getPackageName();
++        return name.equals("test.clearpath.browser.dev")
++                || name.equals("test.clearpath.browser.localtest");
++    }
++
++    public static void value(View view, String role, int value) {
++        synchronized (STATES) {
++            if (!enabled(view)) return;
++            if (!role.matches("[a-zA-Z-]{1,30}"))
++                throw new IllegalArgumentException("Fixed role required");
++            View root = view.getRootView();
++            State state = STATES.computeIfAbsent(root, ignored -> new State());
++            Integer previous = state.values.put(role, value);
++
++            var controller = Build.VERSION.SDK_INT >= 30 ? root.getWindowInsetsController() : null;
++            int flags = controller == null ? -1 : controller.getSystemBarsAppearance();
++            if (previous != null && previous == value && state.lastAppearance == flags) return;
++            state.lastAppearance = flags;
++            String line =
++                    String.format(
++                            Locale.US,
++                            "%06d %-16s %08x f%x",
++                            SystemClock.uptimeMillis() % 1000000,
++                            role,
++                            value,
++                            flags);
++            state.records.addLast(line);
++            while (state.records.size() > 20) state.records.removeFirst();
++            Log.i("ClearPathBars", "%s", line);
++        }
++    }
++
++    public static Map<String, Integer> values(View view) {
++        synchronized (STATES) {
++            State state = STATES.get(view.getRootView());
++            return state == null ? new TreeMap<>() : new TreeMap<>(state.values);
++        }
++    }
++
++    public static List<String> records(View view) {
++        synchronized (STATES) {
++            State state = STATES.get(view.getRootView());
++            return state == null ? new ArrayList<>() : new ArrayList<>(state.records);
++        }
++    }
++
++    /** Last requested colors/flags for each model/layout; never page contents. */
++    public static void rememberBars(View view, int status, int navigation, int appearance) {
++        synchronized (STATES) {
++            if (!enabled(view)) return;
++            State state = STATES.computeIfAbsent(view.getRootView(), ignored -> new State());
++            boolean privateMode = state.values.getOrDefault("private-model", 0) != 0;
++            boolean overview = state.values.getOrDefault("overview-active", 0) != 0;
++            String name = (privateMode ? "private" : "normal") + (overview ? " overview" : " tab");
++            String reading = String.format(Locale.US, "%s S%08x N%08x f%x",
++                    name, status, navigation, appearance);
++            if (reading.equals(state.barStates.put(name, reading))) return;
++            Log.i("ClearPathBars", "model-state %s", reading);
++        }
++    }
++
++    public static List<String> barStates(View view) {
++        synchronized (STATES) {
++            State state = STATES.get(view.getRootView());
++            return state == null ? new ArrayList<>() : new ArrayList<>(state.barStates.values());
++        }
++    }
++}
+diff --git a/ui/android/java/strings/android_ui_strings.grd b/ui/android/java/strings/android_ui_strings.grd
+index 0c1481521153adc9d282d0f99f602d693d8de378..316ea5cc8880a0993af69f66e203fa98aade508c 100644
+--- a/ui/android/java/strings/android_ui_strings.grd
++++ b/ui/android/java/strings/android_ui_strings.grd
+@@ -210,7 +210,7 @@
+ 
+       <!-- Button Menu -->
+       <message name="IDS_ACCESSIBILITY_TOOLBAR_BTN_MENU" desc="Content description for the settings menu button.">
+-        Customize and control Brave
++        ClearPath menu
+       </message>
+       <message name="IDS_ACCESSIBILITY_LIST_MENU_BUTTON" desc="Content description for the button that shows option menu for a list item.">
+         <ph name="NAME_OF_LIST_ITEM">%1$s<ex>Movie Title</ex></ph> Options
+diff --git a/ui/webui/resources/BUILD.gn b/ui/webui/resources/BUILD.gn
+index 899f2a9b80e8cfebb12e6d9facfaefd6c3d862e0..e56ac9ad9a4116822f7777604945245a3ecebc96 100644
+--- a/ui/webui/resources/BUILD.gn
++++ b/ui/webui/resources/BUILD.gn
+@@ -40,8 +40,10 @@ group("grdp") {
+     ":fonts_grdp",
+     ":icons_grdp",
+     ":static_grdp",
+-    "//brave/components/brave_account/resources/opaque_ke",
+   ]
++  if (!is_android) {
++    public_deps += [ "//brave/components/brave_account/resources/opaque_ke" ]
++  }
+   if (include_lit) {
+     public_deps += [ ":build_grdp" ]
+   }
+diff --git a/ui/webui/resources/fonts/third_party/newsreader/OFL.txt b/ui/webui/resources/fonts/third_party/newsreader/OFL.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2d4f407109e9c74b8ab502fc79b912408ab8e41
+--- /dev/null
++++ b/ui/webui/resources/fonts/third_party/newsreader/OFL.txt
+@@ -0,0 +1,93 @@
++Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
++
++This Font Software is licensed under the SIL Open Font License, Version 1.1.
++This license is copied below, and is also available with a FAQ at:
++http://scripts.sil.org/OFL
++
++
++-----------------------------------------------------------
++SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
++-----------------------------------------------------------
++
++PREAMBLE
++The goals of the Open Font License (OFL) are to stimulate worldwide
++development of collaborative font projects, to support the font creation
++efforts of academic and linguistic communities, and to provide a free and
++open framework in which fonts may be shared and improved in partnership
++with others.
++
++The OFL allows the licensed fonts to be used, studied, modified and
++redistributed freely as long as they are not sold by themselves. The
++fonts, including any derivative works, can be bundled, embedded, 
++redistributed and/or sold with any software provided that any reserved
++names are not used by derivative works. The fonts and derivatives,
++however, cannot be released under any other type of license. The
++requirement for fonts to remain under this license does not apply
++to any document created using the fonts or their derivatives.
++
++DEFINITIONS
++"Font Software" refers to the set of files released by the Copyright
++Holder(s) under this license and clearly marked as such. This may
++include source files, build scripts and documentation.
++
++"Reserved Font Name" refers to any names specified as such after the
++copyright statement(s).
++
++"Original Version" refers to the collection of Font Software components as
++distributed by the Copyright Holder(s).
++
++"Modified Version" refers to any derivative made by adding to, deleting,
++or substituting -- in part or in whole -- any of the components of the
++Original Version, by changing formats or by porting the Font Software to a
++new environment.
++
++"Author" refers to any designer, engineer, programmer, technical
++writer or other person who contributed to the Font Software.
++
++PERMISSION & CONDITIONS
++Permission is hereby granted, free of charge, to any person obtaining
++a copy of the Font Software, to use, study, copy, merge, embed, modify,
++redistribute, and sell modified and unmodified copies of the Font
++Software, subject to the following conditions:
++
++1) Neither the Font Software nor any of its individual components,
++in Original or Modified Versions, may be sold by itself.
++
++2) Original or Modified Versions of the Font Software may be bundled,
++redistributed and/or sold with any software, provided that each copy
++contains the above copyright notice and this license. These can be
++included either as stand-alone text files, human-readable headers or
++in the appropriate machine-readable metadata fields within text or
++binary files as long as those fields can be easily viewed by the user.
++
++3) No Modified Version of the Font Software may use the Reserved Font
++Name(s) unless explicit written permission is granted by the corresponding
++Copyright Holder. This restriction only applies to the primary font name as
++presented to the users.
++
++4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
++Software shall not be used to promote, endorse or advertise any
++Modified Version, except to acknowledge the contribution(s) of the
++Copyright Holder(s) and the Author(s) or with their explicit written
++permission.
++
++5) The Font Software, modified or unmodified, in part or in whole,
++must be distributed entirely under this license, and must not be
++distributed under any other license. The requirement for fonts to
++remain under this license does not apply to any document created
++using the Font Software.
++
++TERMINATION
++This license becomes null and void if any of the above conditions are
++not met.
++
++DISCLAIMER
++THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
++MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
++OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
++COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
++DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
++OTHER DEALINGS IN THE FONT SOFTWARE.
+\ No newline at end of file
+diff --git a/ui/webui/resources/fonts/third_party/newsreader/README.chromium b/ui/webui/resources/fonts/third_party/newsreader/README.chromium
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8ace909817a9ccd4e93d1977f1d115634b5e4d3
+--- /dev/null
++++ b/ui/webui/resources/fonts/third_party/newsreader/README.chromium
+@@ -0,0 +1,9 @@
++Name: Newsreader
++URL: https://github.com/productiontype/Newsreader
++License: OFL-1.1
++License File: OFL.txt
++
++Description:
++The typeface of the ClearPath name and of page titles. A Latin subset of the
++Google Fonts file ofl/newsreader/Newsreader[opsz,wght].ttf (optical size 72,
++weight 420) is embedded in //brave/browser/web3/web3_wordmark_font.inc.
+diff --git a/ui/webui/resources/sources.gni b/ui/webui/resources/sources.gni
+index 479fb70b364553f169c23c7e6d64660f687512dd..70378d1cada546d989d56924101e27121d6750a6 100644
+--- a/ui/webui/resources/sources.gni
++++ b/ui/webui/resources/sources.gni
+@@ -15,9 +15,15 @@ brave_resources_extra_grdps = [
+   "$brave_resources_extra_grdps_path/brave_icons_resources.grdp",
+   "$brave_resources_extra_grdps_path/brave_static_resources.grdp",
+   "$root_gen_dir/brave/web-ui-external_js/external_js.grdp",
+-  "$root_gen_dir/brave/web-ui-opaque_ke/opaque_ke.grdp",
+ ]
+ 
++# ClearPath: opaque_ke is only used by the Brave Account page,
++# which is not part of the Android browser.
++if (!is_android) {
++  brave_resources_extra_grdps +=
++      [ "$root_gen_dir/brave/web-ui-opaque_ke/opaque_ke.grdp" ]
++}
++
+ brave_resources_extra_grdps_deps = [ "//brave/ui/webui/resources:grdp" ]
+ 
+ # At the moment, all non-static resources are only required for polymer WebUI.

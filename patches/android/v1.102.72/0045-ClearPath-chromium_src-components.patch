@@ -1,0 +1,2686 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 045/136] ClearPath: chromium_src/components
+
+---
+ .../core/captive_portal_detector.cc           |  12 -
+ .../component_updater/component_installer.cc  | 163 +++-
+ .../component_updater/component_installer.h   |  10 +
+ .../core/browser/content_settings_registry.cc |  81 ++
+ .../crash/core/app/crash_reporter_client.cc   |   6 +-
+ .../embedder_support/user_agent_utils.cc      |  15 +-
+ .../error_page/common/localized_error.cc      |   3 +-
+ .../public/feature_constants.cc               |   6 +-
+ .../feature_engagement/public/feature_list.h  |   2 +-
+ .../gcm_driver/gcm_profile_service.cc         |  96 +++
+ .../instance_id/instance_id_android.cc        |   9 +
+ .../omnibox/browser/omnibox_text_util.cc      |   2 +-
+ .../omnibox/browser/search_provider.cc        |   2 +-
+ .../browser/password_store/login_database.cc  |  59 ++
+ .../components/permissions/constants.cc       |   3 +-
+ .../permissions/permission_request.cc         |   8 +-
+ .../policy/tools/generate_policy_source.py    |  10 +-
+ .../template_writers/writer_configuration.py  |  14 +-
+ .../components/qr_code_generator/dino_image.h |  68 +-
+ .../regional_capabilities_utils.cc            | 730 +-----------------
+ .../interstitials/base_blocking_page.cc       |   5 +-
+ .../core/common/safe_browsing_prefs.cc        |  23 +
+ ..._template_url_prepopulate_data_unittest.cc |   3 +-
+ .../brave_web2_engine_migration_unittest.cc   | 382 +++++++++
+ .../search_engines/default_search_manager.cc  |  16 +-
+ .../template_url_prepopulate_data.cc          |  40 +-
+ .../template_url_prepopulate_data.h           |   8 +
+ .../template_url_starter_pack_data.cc         |  29 +-
+ .../template_url_starter_pack_data.h          |   2 -
+ .../components/search_engines/util.cc         |  27 +
+ .../content/https_only_mode_blocking_page.cc  |   3 +-
+ .../sync/service/sync_internals_util.cc       |   2 +-
+ .../core/browser/translate_manager.cc         |  17 +-
+ .../core/browser/translate_script.cc          |  28 +-
+ .../translate/core/common/translate_util.cc   |  20 +-
+ .../components/url_formatter/elide_url.cc     |   2 +-
+ .../variations/variations_seed_store.cc       |  21 +-
+ .../resources/app.html.ts.lit_mangler.ts      |  51 +-
+ .../resources/app.html.ts.lit_mangler.ts      |  22 +
+ .../experiment.html.ts.lit_mangler.ts         |  35 +
+ 40 files changed, 1128 insertions(+), 907 deletions(-)
+ delete mode 100644 chromium_src/components/captive_portal/core/captive_portal_detector.cc
+ create mode 100644 chromium_src/components/gcm_driver/gcm_profile_service.cc
+ create mode 100644 chromium_src/components/gcm_driver/instance_id/instance_id_android.cc
+ create mode 100644 chromium_src/components/password_manager/core/browser/password_store/login_database.cc
+ create mode 100644 chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc
+ create mode 100644 chromium_src/components/webui/flags/resources/app.html.ts.lit_mangler.ts
+ create mode 100644 chromium_src/components/webui/flags/resources/experiment.html.ts.lit_mangler.ts
+
+diff --git a/chromium_src/components/captive_portal/core/captive_portal_detector.cc b/chromium_src/components/captive_portal/core/captive_portal_detector.cc
+deleted file mode 100644
+index 08a00aee5b7ad60489ccc852a7ebb53996d35d02..0000000000000000000000000000000000000000
+--- a/chromium_src/components/captive_portal/core/captive_portal_detector.cc
++++ /dev/null
+@@ -1,12 +0,0 @@
+-/* Copyright (c) 2023 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-#include "components/captive_portal/core/captive_portal_detector.h"
+-
+-namespace {
+-constexpr char kBraveDefaultURL[] = "http://detectportal.brave-http-only.com/";
+-}  // namespace
+-
+-#include <components/captive_portal/core/captive_portal_detector.cc>
+diff --git a/chromium_src/components/component_updater/component_installer.cc b/chromium_src/components/component_updater/component_installer.cc
+index 05816445aaba58f0088b587eabf60cbbd0f0ae3d..d8eb19059344c3c54a299dfa772b74277992974d 100644
+--- a/chromium_src/components/component_updater/component_installer.cc
++++ b/chromium_src/components/component_updater/component_installer.cc
+@@ -5,22 +5,175 @@
+ 
+ #include "components/component_updater/component_installer.h"
+ 
++#include <algorithm>
++#include <optional>
++#include <string>
++#include <vector>
++
+ #include "base/check.h"
+ #include "base/logging.h"
+ #include "build/build_config.h"
+ 
++#include "base/containers/fixed_flat_set.h"
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/path_service.h"
++#include "base/strings/string_number_conversions.h"
++#include "components/component_updater/component_updater_paths.h"
++#include "components/component_updater/component_updater_service.h"
++#include "components/crx_file/crx_verifier.h"
++#include "components/update_client/update_client.h"
++#include "components/update_client/update_client_errors.h"
++#include "components/update_client/update_query_params.h"
++#include "components/update_client/utils.h"
++#include "third_party/boringssl/src/include/openssl/sha2.h"
++
+ #define Register Register_ChromiumImpl
++#define Install Install_ChromiumImpl
++#define VerifyInstallation VerifyInstalledData
+ #include <components/component_updater/component_installer.cc>
++#undef VerifyInstallation
++#undef Install
+ #undef Register
+ 
+-#include "base/containers/fixed_flat_set.h"
+-
+ namespace component_updater {
+ 
++namespace {
++
++// ClearPath: only the certificate
++// components are kept current, from Google's update server. Every other
++// component stays unregistered, so it is never asked about there (and
++// Brave's own server refuses this build).
++constexpr auto kClearPathComponents =
++    base::MakeFixedFlatSet<std::string_view>({
++        "hfnkpimlhhgieaddgfemjhofmfblmnib",  // CRLSet: revoked certificates
++                                             // and keys
++        "efniojlnjndmcbiieegkicadnoecjjef",  // PKI metadata: Chrome Root Store
++                                             // and key pins
++    });
++
++// Written beside an installed list: the SHA-256 of its files. A list that was
++// damaged on disk is then not taken for the newest one: it is removed at the
++// next start and fetched again.
++constexpr char kChecksumFile[] = "clearpath.sha256";
++
++std::string Sha256(const std::string& bytes) {
++  std::vector<uint8_t> hash(SHA256_DIGEST_LENGTH);
++  SHA256(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(),
++         hash.data());
++  return base::HexEncode(hash);
++}
++
++// Empty when a file cannot be read.
++std::string ChecksumOf(const base::FilePath& dir) {
++  std::vector<base::FilePath> files;
++  base::FileEnumerator files_in(dir, /*recursive=*/false,
++                                base::FileEnumerator::FILES);
++  for (base::FilePath f = files_in.Next(); !f.empty(); f = files_in.Next()) {
++    if (f.BaseName().MaybeAsASCII() != kChecksumFile) {
++      files.push_back(f);
++    }
++  }
++  std::ranges::sort(files);
++  std::string sums;
++  for (const base::FilePath& f : files) {
++    std::string bytes;
++    if (!base::ReadFileToString(f, &bytes)) {
++      return std::string();
++    }
++    sums += f.BaseName().MaybeAsASCII() + ":" + Sha256(bytes) + "\n";
++  }
++  return Sha256(sums);
++}
++
++}  // namespace
++
+ bool ComponentInstallerPolicy::IsBraveComponent() const {
+   return false;
+ }
+ 
++bool ComponentInstallerPolicy::IsClearPathComponent() const {
++  std::vector<uint8_t> hash;
++  GetHash(&hash);
++  return kClearPathComponents.contains(
++      update_client::GetCrxIdFromPublicKeyHash(hash));
++}
++
++// Used wherever upstream asks VerifyInstallation(). A list without a checksum
++// (installed by ClearPath 1.0.0, or just unpacked) is judged as before.
++bool ComponentInstallerPolicy::VerifyInstalledData(
++    const base::DictValue& manifest,
++    const base::FilePath& dir) const {
++  if (!VerifyInstallation(manifest, dir)) {
++    return false;
++  }
++  std::string want;
++  if (!IsClearPathComponent() ||
++      !base::ReadFileToString(dir.AppendASCII(kChecksumFile), &want)) {
++    return true;
++  }
++  if (want == ChecksumOf(dir)) {
++    return true;
++  }
++  LOG(WARNING) << "WEB3 CERTCOMP " << GetName() << " "
++               << dir.BaseName().MaybeAsASCII()
++               << " is damaged on disk: not used, fetched again";
++  return false;
++}
++
++// True when the list held is newer than |offered| and still good. A damaged
++// newer list never stands in the way of an older one.
++bool ComponentInstaller::HoldsNewer(const base::Version& offered) const {
++  if (!offered.IsValid() || offered >= current_version_ ||
++      current_install_dir_.empty()) {
++    return false;
++  }
++  const std::optional<base::DictValue> held =
++      update_client::ReadManifest(current_install_dir_);
++  return held &&
++         installer_policy_->VerifyInstalledData(*held, current_install_dir_);
++}
++
++// Google signs every list, also last month's: the signature alone does not
++// stop a server (or someone in between) from handing out an old one.
++void ComponentInstaller::Install(const base::FilePath& unpack_path,
++                                 const std::string& public_key,
++                                 std::unique_ptr<InstallParams> install_params,
++                                 ProgressCallback progress_callback,
++                                 Callback callback) {
++  if (!installer_policy_->IsClearPathComponent()) {
++    Install_ChromiumImpl(unpack_path, public_key, std::move(install_params),
++                         std::move(progress_callback), std::move(callback));
++    return;
++  }
++  const std::optional<base::DictValue> manifest =
++      update_client::ReadManifest(unpack_path);
++  const std::string* text =
++      manifest ? manifest->FindString("version") : nullptr;
++  const base::Version offered(text ? *text : std::string());
++  if (HoldsNewer(offered)) {
++    LOG(WARNING) << "WEB3 CERTCOMP " << installer_policy_->GetName()
++                 << " older list refused, " << current_version_ << " stays";
++    base::DeletePathRecursively(unpack_path);
++    main_task_runner_->PostTask(
++        FROM_HERE,
++        base::BindOnce(std::move(callback),
++                       Result(InstallError::VERSION_NOT_UPGRADED)));
++    return;
++  }
++  Install_ChromiumImpl(unpack_path, public_key, std::move(install_params),
++                       std::move(progress_callback), std::move(callback));
++  // Installed (not on a failure, which leaves the list held as it was).
++  if (offered.IsValid() && current_version_ == offered &&
++      !base::PathExists(current_install_dir_.AppendASCII(kChecksumFile))) {
++    const std::string sum = ChecksumOf(current_install_dir_);
++    if (!sum.empty()) {
++      base::WriteFile(current_install_dir_.AppendASCII(kChecksumFile), sum);
++    }
++  }
++}
++
+ void ComponentInstaller::Register(ComponentUpdateService* cus,
+                                   base::OnceClosure callback) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+@@ -71,10 +224,14 @@ void ComponentInstaller::Register(
+     installer_policy_->GetHash(&hash);
+     const std::string id = update_client::GetCrxIdFromPublicKeyHash(hash);
+     if (kDisallowedComponents.contains(id)) {
+-      VLOG(1) << "Skipping registration of Brave-unsupported component " << id
++      VLOG(1) << "Skipping registration of unsupported component " << id
+               << ".";
+       return;
+     }
++    if (!kClearPathComponents.contains(id)) {
++      VLOG(1) << "ClearPath: component " << id << " is not kept current.";
++      return;
++    }
+   }
+   Register_ChromiumImpl(std::move(register_callback), std::move(callback),
+                         registered_version, max_previous_product_version);
+diff --git a/chromium_src/components/component_updater/component_installer.h b/chromium_src/components/component_updater/component_installer.h
+index e4f941bc0d6047669695038c5d33e4b77ec58581..25861f3de1edfe957d9ede6bf20960af0cde29fb 100644
+--- a/chromium_src/components/component_updater/component_installer.h
++++ b/chromium_src/components/component_updater/component_installer.h
+@@ -22,10 +22,20 @@
+       const base::Version& max_previous_product_version =                    \
+           base::Version(kNullVersion));                                      \
+   bool IsBraveComponent() const override;                                    \
++  void Install_ChromiumImpl(const base::FilePath& unpack_path,               \
++                            const std::string& public_key,                   \
++                            std::unique_ptr<InstallParams> install_params,   \
++                            ProgressCallback progress_callback,              \
++                            Callback callback);                              \
++  bool HoldsNewer(const base::Version& offered) const;                       \
+   std::optional<base::FilePath> GetInstalledFile
+ 
+ #define AllowUpdatesOnMeteredConnections \
+   IsBraveComponent() const;              \
++  bool IsClearPathComponent() const;     \
++  bool VerifyInstalledData(              \
++      const base::DictValue& manifest,   \
++      const base::FilePath& dir) const;  \
+   virtual bool AllowUpdatesOnMeteredConnections
+ 
+ #include <components/component_updater/component_installer.h>  // IWYU pragma: export
+diff --git a/chromium_src/components/content_settings/core/browser/content_settings_registry.cc b/chromium_src/components/content_settings/core/browser/content_settings_registry.cc
+index 4bb183418d3be48429d626f2c9e664642e947d5a..29e57de5c7f376585d0b1fd285e36bb77995e88e 100644
+--- a/chromium_src/components/content_settings/core/browser/content_settings_registry.cc
++++ b/chromium_src/components/content_settings/core/browser/content_settings_registry.cc
+@@ -6,6 +6,8 @@
+ #include <components/content_settings/core/browser/content_settings_registry.cc>
+ 
+ #include "base/containers/fixed_flat_map.h"
++#include "build/build_config.h"
++#include "components/content_settings/core/browser/geolocation_setting_delegate.h"
+ #include "brave/components/brave_shields/core/common/brave_shield_constants.h"
+ #include "brave/components/brave_shields/core/common/brave_shields_settings_values.h"
+ #include "brave/components/brave_wallet/common/buildflags/buildflags.h"
+@@ -424,6 +426,85 @@ void ContentSettingsRegistry::BraveInit() {
+           WebsiteSettingsRegistry::PLATFORM_ANDROID,
+       WebsiteSettingsInfo::DONT_INHERIT_IN_INCOGNITO);
+ #endif  // BUILDFLAG(ENABLE_PSST)
++
++#if BUILDFLAG(IS_ANDROID)
++  // A site permission
++  // that a Web3 site does not need, or that can be used to track the person,
++  // is blocked by default. A person can still allow it for one site in
++  // Site settings. Each type keeps every other property of its registration
++  // (name, allowed values, scope, incognito and origin rules); only the
++  // default changes. Clipboard stays "ask" (pasting a wallet address);
++  // automatic downloads stay "ask"; JavaScript, sound and on-device site data
++  // stay allowed (sites need them). JAVASCRIPT_OPTIMIZER off = the safer
++  // "JavaScript optimization & security" choice (the basic JIT stays on).
++  for (ContentSettingsType type :
++       {GEOLOCATION, MEDIASTREAM_CAMERA, MEDIASTREAM_MIC, NOTIFICATIONS,
++        USB_GUARD, SERIAL_GUARD, HID_GUARD, FILE_SYSTEM_WRITE_GUARD, VR, AR,
++        HAND_TRACKING, LOCAL_NETWORK_ACCESS, LOCAL_NETWORK, LOOPBACK_NETWORK,
++        BLUETOOTH_GUARD, BLUETOOTH_SCANNING, WINDOW_MANAGEMENT, LOCAL_FONTS,
++        MIDI_SYSEX, CAMERA_PAN_TILT_ZOOM, PAYMENT_HANDLER,
++        PROTECTED_MEDIA_IDENTIFIER, AUTOPLAY, BRAVE_GOOGLE_SIGN_IN,
++        JAVASCRIPT_OPTIMIZER}) {
++    const ContentSettingsInfo* info = Get(type);
++    if (!info || !info->IsSettingValid(CONTENT_SETTING_BLOCK)) {
++      continue;
++    }
++    const WebsiteSettingsInfo* website_info = info->website_settings_info();
++    const PermissionSettingsInfo* permission_info =
++        info->permission_settings_info();
++    const std::string name = website_info->name();
++    const WebsiteSettingsInfo::ScopingType scoping_type =
++        website_info->scoping_type();
++    const ContentSettingsInfo::IncognitoBehavior incognito_behavior =
++        info->incognito_behavior();
++    const PermissionSettingsInfo::OriginRestriction origin_restriction =
++        permission_info->origin_restriction();
++    const std::vector<std::string> schemes =
++        permission_info->allowlisted_primary_schemes();
++    std::vector<ContentSetting> valid_settings;
++    for (ContentSetting setting :
++         {CONTENT_SETTING_ALLOW, CONTENT_SETTING_BLOCK, CONTENT_SETTING_ASK,
++          CONTENT_SETTING_SESSION_ONLY}) {
++      if (info->IsSettingValid(setting)) {
++        valid_settings.push_back(setting);
++      }
++    }
++    // |info| and the infos it points to are destroyed from here on.
++    content_settings_info_.erase(type);
++    permission_settings_registry_->Unregister(type);
++    website_settings_registry_->Unregister(type);
++    const std::vector<std::string_view> scheme_views(schemes.begin(),
++                                                     schemes.end());
++    Register(type, name, CONTENT_SETTING_BLOCK,
++             WebsiteSettingsInfo::UNSYNCABLE, scheme_views, valid_settings,
++             scoping_type, WebsiteSettingsRegistry::PLATFORM_ANDROID,
++             incognito_behavior, origin_restriction);
++  }
++
++  // The phone's "Location" row and prompt use GEOLOCATION_WITH_OPTIONS
++  // (precise / approximate), a permission-only type registered with "ask" in
++  // permission_settings_registry.cc. Its default is "blocked" too. (Chromium
++  // copies the GEOLOCATION default into it only once and keeps it in memory,
++  // so the registered default is what every later start reads.)
++  if (permission_settings_registry_->Get(
++          ContentSettingsType::GEOLOCATION_WITH_OPTIONS)) {
++    permission_settings_registry_->Unregister(
++        ContentSettingsType::GEOLOCATION_WITH_OPTIONS);
++    website_settings_registry_->Unregister(
++        ContentSettingsType::GEOLOCATION_WITH_OPTIONS);
++    permission_settings_registry_->Register(
++        ContentSettingsType::GEOLOCATION_WITH_OPTIONS,
++        "geolocation-with-options",
++        GeolocationSetting(PermissionOption::kDenied,
++                           PermissionOption::kDenied),
++        WebsiteSettingsInfo::UNSYNCABLE,
++        /*allowlisted_primary_schemes=*/{},
++        WebsiteSettingsInfo::TOP_ORIGIN_ONLY_SCOPE,
++        WebsiteSettingsRegistry::PLATFORM_ANDROID,
++        PermissionSettingsInfo::EXCEPTIONS_ON_SECURE_ORIGINS_ONLY,
++        std::make_unique<GeolocationSettingDelegate>());
++  }
++#endif  // BUILDFLAG(IS_ANDROID)
+ }
+ 
+ }  // namespace content_settings
+diff --git a/chromium_src/components/crash/core/app/crash_reporter_client.cc b/chromium_src/components/crash/core/app/crash_reporter_client.cc
+index f4a73e15e4161faf9d209b4968ba42adc1ad3b39..f99677cef8211a9b228b969b772736c92296c437 100644
+--- a/chromium_src/components/crash/core/app/crash_reporter_client.cc
++++ b/chromium_src/components/crash/core/app/crash_reporter_client.cc
+@@ -3,12 +3,8 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-#if defined(OFFICIAL_BUILD)
+-#define BRAVE_CRASH_REPORTER_CLIENT_GET_UPLOAD_URL \
+-  return "https://cr.brave.com";
+-#else
++// ClearPath: crash reports are never uploaded (empty URL).
+ #define BRAVE_CRASH_REPORTER_CLIENT_GET_UPLOAD_URL return std::string();
+-#endif
+ 
+ #include <components/crash/core/app/crash_reporter_client.cc>
+ #undef BRAVE_CRASH_REPORTER_CLIENT_GET_UPLOAD_URL
+diff --git a/chromium_src/components/embedder_support/user_agent_utils.cc b/chromium_src/components/embedder_support/user_agent_utils.cc
+index af2ca4b1c7c2b334a55670eaf7bc99f7b4f77dc9..b2b7b6c8cf2ede2ec24f1a7f5d829091b368980c 100644
+--- a/chromium_src/components/embedder_support/user_agent_utils.cc
++++ b/chromium_src/components/embedder_support/user_agent_utils.cc
+@@ -10,8 +10,6 @@
+ 
+ namespace {
+ 
+-constexpr char kBraveBrandNameForCHUA[] = "Brave";
+-
+ }  // namespace
+ 
+ namespace embedder_support {
+@@ -22,14 +20,11 @@ std::string BuildModelInfo() {
+ }
+ }  // namespace embedder_support
+ 
+-// Chromium uses `version_info::GetProductName()` to get the browser's "brand"
+-// name, but on MacOS we use different names for different channels (adding Beta
+-// or Nightly, for example). In the UA client hint, though, we want a consistent
+-// name regardless of the channel, so we just hard-code it. Note, that we use
+-// IDS_PRODUCT_NAME from app/chromium_strings.grd (brave_strings.grd) in
+-// constructing the UA in brave/browser/brave_content_browser_client.cc, but we
+-// can't use it here in the //components.
+-#define BRAVE_GET_USER_AGENT_BRAND_LIST brand = kBraveBrandNameForCHUA;
++// ClearPath: no product brand in the UA client hints. Without it the
++// list is what an unbranded Chromium sends: the GREASE entry and "Chromium"
++// (GenerateBrandVersionList adds "Chromium" itself). A unique product name
++// (Brave or ClearPath) would make the browser identifiable.
++#define BRAVE_GET_USER_AGENT_BRAND_LIST brand = std::nullopt;
+ 
+ #define BRAVE_BRAND_VERSION_OVERRIDE_FOR_FULL_BRAND_VERSION_TYPE \
+   base::StrCat({major_version, ".0.0.0"})
+diff --git a/chromium_src/components/error_page/common/localized_error.cc b/chromium_src/components/error_page/common/localized_error.cc
+index 5a2c3b28bdb2517f2bcd023b0e4760cda9101668..d06385dbea45a496ee8dc6a64137a688844e57a7 100644
+--- a/chromium_src/components/error_page/common/localized_error.cc
++++ b/chromium_src/components/error_page/common/localized_error.cc
+@@ -20,7 +20,8 @@ std::u16string GetFailedUrlString(GURL failed_url);
+ 
+ namespace error_page {
+ namespace {
+-constexpr char kBraveUIScheme[] = "brave";
++// Shown as clearpath://.
++constexpr char kBraveUIScheme[] = "clearpath";
+ }
+ 
+ std::u16string GetFailedUrlString(GURL failed_url) {
+diff --git a/chromium_src/components/feature_engagement/public/feature_constants.cc b/chromium_src/components/feature_engagement/public/feature_constants.cc
+index cd85d5d66076ec8767977508cb63436f8110e1b8..5100f0240fa39d4c86eca40e6a18f462b6b539fd 100644
+--- a/chromium_src/components/feature_engagement/public/feature_constants.cc
++++ b/chromium_src/components/feature_engagement/public/feature_constants.cc
+@@ -10,8 +10,12 @@
+ namespace feature_engagement {
+ 
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++// the feature's name is shown on chrome://user-education-internals
++// (and its event names "<name>_trigger", "<name>_used"); ClearPath calls
++// Shields "Protection", so the name says so. Only this string changes: the
++// C++ identifier, the promo and its texts are as they were.
+ BASE_FEATURE(kIPHBraveShieldsInPageInfoFeature,
+-             "IPH_BraveShieldsInPageInfo",
++             "IPH_ProtectionInPageInfo",
+              base::FEATURE_ENABLED_BY_DEFAULT);
+ #endif
+ 
+diff --git a/chromium_src/components/feature_engagement/public/feature_list.h b/chromium_src/components/feature_engagement/public/feature_list.h
+index f8af5c0fdcc0a9fd37493fad2744a198b1a6e35d..6c9fbe78904b11f654f1baa327fe9a39835c336f 100644
+--- a/chromium_src/components/feature_engagement/public/feature_list.h
++++ b/chromium_src/components/feature_engagement/public/feature_list.h
+@@ -18,7 +18,7 @@
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+ #define BRAVE_FEATURE_ENGAGEMENT_VARIATION_PARAMS           \
+   DEFINE_VARIATION_PARAM(kIPHBraveShieldsInPageInfoFeature, \
+-                         "IPH_BraveShieldsInPageInfo");
++                         "IPH_ProtectionInPageInfo");
+ #else
+ #define BRAVE_FEATURE_ENGAGEMENT_VARIATION_PARAMS
+ #endif
+diff --git a/chromium_src/components/gcm_driver/gcm_profile_service.cc b/chromium_src/components/gcm_driver/gcm_profile_service.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1682fb75f431cdc43258c6d8ff99c8d26397dcf
+--- /dev/null
++++ b/chromium_src/components/gcm_driver/gcm_profile_service.cc
+@@ -0,0 +1,96 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include <utility>
++
++#include "base/check.h"
++#include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/task/single_thread_task_runner.h"
++#include "build/build_config.h"
++
++#if BUILDFLAG(IS_ANDROID)
++#include "brave/components/gcm_driver/clearpath_disabled_gcm_driver.h"
++#include "components/gcm_driver/gcm_driver_android.h"
++
++// Include the canonical type first; replace only the profile's construction
++// below. Other platforms retain their existing driver and account lifecycle.
++#define GCMDriverAndroid ClearPathDisabledGCMDriver
++#endif
++
++#include <components/gcm_driver/gcm_profile_service.cc>
++
++#if BUILDFLAG(IS_ANDROID)
++#undef GCMDriverAndroid
++
++namespace gcm {
++
++void ClearPathDisabledGCMDriver::ValidateRegistration(
++    const std::string& app_id,
++    const std::vector<std::string>& sender_ids,
++    const std::string& registration_id,
++    ValidateRegistrationCallback callback) {
++  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE, base::BindOnce(std::move(callback), false));
++}
++
++void ClearPathDisabledGCMDriver::WaitForInitialConnectionReady(
++    base::OnceClosure callback) {
++  CHECK(callback);
++  // There is no push connection to wait for (the same answer as
++  // GCMDriverAndroid gives).
++  std::move(callback).Run();
++}
++
++GCMClient* ClearPathDisabledGCMDriver::GetGCMClientForTesting() const {
++  return nullptr;
++}
++
++void ClearPathDisabledGCMDriver::GetGCMStatistics(
++    GetGCMStatisticsCallback callback,
++    ClearActivityLogs clear_logs) {
++  DCHECK(!callback.is_null());
++  std::move(callback).Run(GCMClient::GCMStatistics());
++}
++
++void ClearPathDisabledGCMDriver::SetGCMRecording(
++    const GCMStatisticsRecordingCallback& callback,
++    bool recording) {
++  DCHECK(!callback.is_null());
++  callback.Run(GCMClient::GCMStatistics());
++}
++
++InstanceIDHandler* ClearPathDisabledGCMDriver::GetInstanceIDHandlerInternal() {
++  return nullptr;
++}
++
++GCMClient::Result ClearPathDisabledGCMDriver::EnsureStarted(
++    GCMClient::StartMode start_mode) {
++  return GCMClient::GCM_DISABLED;
++}
++
++void ClearPathDisabledGCMDriver::RegisterImpl(
++    const std::string& app_id,
++    const std::vector<std::string>& sender_ids) {
++  RegisterFinished(app_id, std::string(), GCMClient::GCM_DISABLED);
++}
++
++void ClearPathDisabledGCMDriver::UnregisterImpl(const std::string& app_id) {
++  UnregisterFinished(app_id, GCMClient::GCM_DISABLED);
++}
++
++void ClearPathDisabledGCMDriver::UnregisterWithSenderIdImpl(
++    const std::string& app_id,
++    const std::string& sender_id) {
++  UnregisterFinished(app_id, GCMClient::GCM_DISABLED);
++}
++
++void ClearPathDisabledGCMDriver::SendImpl(const std::string& app_id,
++                                       const std::string& receiver_id,
++                                       const OutgoingMessage& message) {
++  SendFinished(app_id, message.id, GCMClient::GCM_DISABLED);
++}
++
++}  // namespace gcm
++#endif  // BUILDFLAG(IS_ANDROID)
+diff --git a/chromium_src/components/gcm_driver/instance_id/instance_id_android.cc b/chromium_src/components/gcm_driver/instance_id/instance_id_android.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..886ee97ae9d00eb2c6510fbb96fe271c7c210061
+--- /dev/null
++++ b/chromium_src/components/gcm_driver/instance_id/instance_id_android.cc
+@@ -0,0 +1,9 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// The retired Android token provider cannot validate a persisted remote token.
++// Keep the original asynchronous callback and lifetime behavior.
++#define BRAVE_INSTANCE_ID_ANDROID_TOKEN_IS_VALID false
++#include <components/gcm_driver/instance_id/instance_id_android.cc>
++#undef BRAVE_INSTANCE_ID_ANDROID_TOKEN_IS_VALID
+diff --git a/chromium_src/components/omnibox/browser/omnibox_text_util.cc b/chromium_src/components/omnibox/browser/omnibox_text_util.cc
+index cc2db580f57a15940ad0c3151b0254e5e47e871f..c3f316c3b539d738941379dafb97dc4f02c7a2d3 100644
+--- a/chromium_src/components/omnibox/browser/omnibox_text_util.cc
++++ b/chromium_src/components/omnibox/browser/omnibox_text_util.cc
+@@ -16,7 +16,7 @@ void BraveAdjustTextForCopy(GURL* url) {
+ #if !BUILDFLAG(IS_IOS)
+   if (url->scheme() == content::kChromeUIScheme) {
+     GURL::Replacements replacements;
+-    replacements.SetSchemeStr(content::kBraveUIScheme);
++    replacements.SetSchemeStr(content::kClearPathUIScheme);
+     *url = url->ReplaceComponents(replacements);
+   }
+ #endif
+diff --git a/chromium_src/components/omnibox/browser/search_provider.cc b/chromium_src/components/omnibox/browser/search_provider.cc
+index 91b81a7fc97263d9be232ff78ffcf8016b2b02b8..43891b9a9129f70d375bc61a3f4f7cbedb79354b 100644
+--- a/chromium_src/components/omnibox/browser/search_provider.cc
++++ b/chromium_src/components/omnibox/browser/search_provider.cc
+@@ -6,5 +6,5 @@
+ #include <components/omnibox/browser/search_provider.cc>
+ 
+ class BraveSearchProvider* SearchProvider::AsBraveSearchProvider() {
+-  NOTREACHED() << "We replaces SearchProvider with BraveSearchProvider";
++  NOTREACHED() << "SearchProvider is replaced by the browser's own search provider";
+ }
+diff --git a/chromium_src/components/password_manager/core/browser/password_store/login_database.cc b/chromium_src/components/password_manager/core/browser/password_store/login_database.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..648c400d276b19491c3e9b4a88fb7ee56b957ee6
+--- /dev/null
++++ b/chromium_src/components/password_manager/core/browser/password_store/login_database.cc
+@@ -0,0 +1,59 @@
++/* Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++ * Public License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++// ClearPath does not store a password under the
++// key built into every copy of Chromium. On Linux, encryption tag "v10" is
++// that key (os_crypt_async::PosixKeyProvider, used when no desktop keyring is
++// available); a desktop keyring gives "v11" (or the portal's tag). Every path
++// that writes a password (the save prompt, "Add password" and the CSV import
++// on the password manager page, generated passwords, the credential
++// management API) ends in LoginDatabase::EncryptedString(); there the
++// fixed-key result is refused, so the password is not written. The browser's
++// UI (chrome_password_manager_client.cc override) does not offer saving in
++// that case and tells the person why. Reading passwords saved earlier is
++// unchanged.
++
++#include "components/password_manager/core/browser/password_store/login_database.h"
++
++#include <string>
++
++#include "base/logging.h"
++#include "base/strings/string_util.h"
++#include "build/build_config.h"
++#include "components/os_crypt/async/common/encryptor.h"
++#include "crypto/secure_util.h"
++
++namespace password_manager {
++namespace {
++
++// True if |cipher_text| may be stored: not made with the fixed built-in key.
++// (EncryptedString() passes a pointer; the reading side passes a reference
++// and is never refused: passwords saved earlier stay readable.)
++bool Web3PasswordCipherAllowed(const std::string* cipher_text) {
++#if BUILDFLAG(IS_LINUX)
++  if (cipher_text && base::StartsWith(*cipher_text, "v10")) {
++    LOG(WARNING) << "WEB3 PASSWORD REFUSED: no system keyring; ClearPath does "
++                    "not store a password under Chromium's built-in key";
++    return false;
++  }
++#endif
++  return true;
++}
++bool Web3PasswordCipherAllowed(const std::string& cipher_text) {
++  return true;
++}
++
++}  // namespace
++}  // namespace password_manager
++
++// LoginDatabase::EncryptedString() and DecryptStringToPasswordString() are the
++// only two users of SecureZeroBuffer() in login_database.cc; both have a local
++// |result| and |cipher_text|. After the plaintext is wiped, the result of an
++// encryption with the fixed key becomes a failure (the overloads above leave
++// decryption alone).
++#define SecureZeroBuffer(span) \
++  SecureZeroBuffer(span);      \
++  result = result && Web3PasswordCipherAllowed(cipher_text)
++#include <components/password_manager/core/browser/password_store/login_database.cc>
++#undef SecureZeroBuffer
+diff --git a/chromium_src/components/permissions/constants.cc b/chromium_src/components/permissions/constants.cc
+index 8498e4a264938b120eda94beab8c8687f8444c8d..4add7a2ab173b102a3597935d3113c9c61c4dc16 100644
+--- a/chromium_src/components/permissions/constants.cc
++++ b/chromium_src/components/permissions/constants.cc
+@@ -11,7 +11,8 @@
+ 
+ namespace permissions {
+ 
++// ClearPath: ClearPath's own help, not a Brave wiki page.
+ constexpr char kChooserBluetoothOverviewURL[] =
+-    "https://github.com/brave/brave-browser/wiki/Web-API-Permissions";
++    "https://boundary.web3.internal/help#settings-permissions";
+ 
+ }  // namespace permissions
+diff --git a/chromium_src/components/permissions/permission_request.cc b/chromium_src/components/permissions/permission_request.cc
+index b833ec7bff14f98fa3dc26654c96c37af0bc3032..aeffbf5118a2067582a4fd6dfae6b6b5353ff980 100644
+--- a/chromium_src/components/permissions/permission_request.cc
++++ b/chromium_src/components/permissions/permission_request.cc
+@@ -49,11 +49,10 @@
+ // CHROMIUM_SRC_INTERNAL_USE
+ #define BRAVE_ENUM_ITEMS_FOR_SWITCH_DESKTOP              \
+   BRAVE_ENUM_ITEMS_FOR_SWITCH                            \
++  case RequestType::kBraveOpenAIChat:                    \
++    NOTREACHED();                                        \
+   case RequestType::kBraveGoogleSignInPermission:        \
+     message_id = IDS_GOOGLE_SIGN_IN_PERMISSION_FRAGMENT; \
+-    break;                                               \
+-  case RequestType::kBraveOpenAIChat:                    \
+-    message_id = IDS_OPEN_AI_CHAT_PERMISSION_FRAGMENT;   \
+     break;
+ 
+ // CHROMIUM_SRC_INTERNAL_USE
+@@ -63,8 +62,7 @@
+     message_id = IDS_GOOGLE_SIGN_IN_INFOBAR_TEXT; \
+     break;                                        \
+   case RequestType::kBraveOpenAIChat:             \
+-    message_id = IDS_OPEN_AI_CHAT_INFOBAR_TEXT;   \
+-    break;
++    NOTREACHED(); /* Leo is not on Android; no string */
+ 
+ namespace {
+ #if BUILDFLAG(IS_ANDROID)
+diff --git a/chromium_src/components/policy/tools/generate_policy_source.py b/chromium_src/components/policy/tools/generate_policy_source.py
+index 29624a33f71c230195ac3d8d6117d5b32f3c5c55..77d69bf047c762c702636d2a5cecb9f9663fb3b3 100644
+--- a/chromium_src/components/policy/tools/generate_policy_source.py
++++ b/chromium_src/components/policy/tools/generate_policy_source.py
+@@ -7,5 +7,11 @@ assert 'CHROMIUM_POLICY_KEY' in globals()
+ 
+ # This override controls the constant written out to:
+ # `//out/<build_type_here>/gen/components/policy/policy_constants.cc`
+-# which is then used for the `policy_templates.zip`
+-CHROMIUM_POLICY_KEY = 'SOFTWARE\\\\Policies\\\\BraveSoftware\\\\Brave'
++# (policy::kRegistryChromePolicyKey, Windows output only) which is then used for the `policy_templates.zip` and by
++# the tests.
++# ClearPath: the key of the RELEASE build, the same path install_static builds (SOFTWARE\Policies\<company>\<product>
++# = kCompanyPathName\kProductPathName in chrome/install_static/chromium_install_modes.h). The browser itself does not
++# read this constant: the policy loader and the user-data-dir policy use install_static::GetPolicyRegistryKey(), which
++# gives the matching key for the LOCAL TEST and DEV builds too (SOFTWARE\Policies\ClearPath\ClearPath-LocalTest /
++# ...\ClearPath-Dev). A policy set for another browser is never read.
++CHROMIUM_POLICY_KEY = 'SOFTWARE\\\\Policies\\\\ClearPath\\\\ClearPath'
+diff --git a/chromium_src/components/policy/tools/template_writers/writer_configuration.py b/chromium_src/components/policy/tools/template_writers/writer_configuration.py
+index ab011f4524a9d8030a02cbb6ca371d9c36cb95e3..409c45d61d25aaac5f486e011fe43c7e498205fa 100644
+--- a/chromium_src/components/policy/tools/template_writers/writer_configuration.py
++++ b/chromium_src/components/policy/tools/template_writers/writer_configuration.py
+@@ -25,20 +25,20 @@ _BRAVE_VALUES = {
+     'webview_name': 'Brave WebView',
+     'win_config': {
+         'win': {
+-            'reg_mandatory_key_name': 'Software\\Policies\\BraveSoftware\\Brave',
+-            'reg_recommended_key_name': 'Software\\Policies\\BraveSoftware\\Brave\\Recommended',
++            'reg_mandatory_key_name': 'Software\\Policies\\ClearPath\\ClearPath',
++            'reg_recommended_key_name': 'Software\\Policies\\ClearPath\\ClearPath\\Recommended',
+             'mandatory_category_path': ['Cat_Brave', 'brave'],
+             'recommended_category_path': ['Cat_Brave', 'brave_recommended'],
+             'category_path_strings': {
+-                'Cat_Brave': 'Brave Software',
+-                'brave': 'Brave',
+-                'brave_recommended': 'Brave - {doc_recommended}',
++                'Cat_Brave': 'ClearPath',
++                'brave': 'ClearPath',
++                'brave_recommended': 'ClearPath - {doc_recommended}',
+             },
+-            'namespace': 'BraveSoftware.Policies.Brave',
++            'namespace': 'ClearPath.Policies.ClearPath',
+         },
+     },
+     'admx_prefix': 'brave',
+-    'linux_policy_path': '/etc/brave/policies/',
++    'linux_policy_path': '/etc/clearpath/policies/',
+     'bundle_id': 'com.brave.ios.core',
+ }
+ 
+diff --git a/chromium_src/components/qr_code_generator/dino_image.h b/chromium_src/components/qr_code_generator/dino_image.h
+index f2ab254f28509850a7132ee189ad90e886663047..00451ffe7fc449bdd8e5d3368796581bc1be6411 100644
+--- a/chromium_src/components/qr_code_generator/dino_image.h
++++ b/chromium_src/components/qr_code_generator/dino_image.h
+@@ -6,60 +6,62 @@
+ #ifndef BRAVE_CHROMIUM_SRC_COMPONENTS_QR_CODE_GENERATOR_DINO_IMAGE_H_
+ #define BRAVE_CHROMIUM_SRC_COMPONENTS_QR_CODE_GENERATOR_DINO_IMAGE_H_
+ 
+-// Contains constants clients use to to render a lion on top of a QR image.
++// Contains constants clients use to render an image on top of a QR image.
++// ClearPath's mark (the "3" of its logo)
++// instead of Brave's lion.
+ namespace dino_image {
+ 
+-// Width of the lion pixel data.
++// Width of the mark pixel data.
+ static constexpr int kDinoWidth = 22;
+-// Height of the lion pixel data.
++// Height of the mark pixel data.
+ static constexpr int kDinoHeight = 24;
+-// Height of the lion pixel data, top segment.
++// Height of the mark pixel data, top segment.
+ static constexpr int kDinoHeadHeight = 1;
+-// Height of the lion image data, body segment.
++// Height of the mark image data, body segment.
+ static constexpr int kDinoBodyHeight = kDinoHeight - kDinoHeadHeight;
+-// Width of the lion image data.
++// Width of the mark image data.
+ static constexpr int kDinoWidthBytes = (kDinoWidth + 7) / 8;
+ 
+-// Pixel data for the lion's head (original lion)
++// Pixel data for the mark's top row.
+ static const unsigned char kDinoHeadRight[kDinoWidthBytes * kDinoHeadHeight] = {
+     // clang-format off
+-  0b00000000, 0b11111100, 0b00000000,
++  0b00000000, 0b00000000, 0b00000000,
+     // clang-format on
+ };
+ 
+-// Pixel data for the lion's head (original lion, maybe add sunglasses later?)
++// Same (Chromium draws one of the two).
+ static const unsigned char kDinoHeadLeft[kDinoWidthBytes * kDinoHeadHeight] = {
+     // clang-format off
+-  0b00000000, 0b11111100, 0b00000000,
++  0b00000000, 0b00000000, 0b00000000,
+     // clang-format on
+ };
+ 
+-// Pixel data for the lion's body.
++// Pixel data for the rest of the mark.
+ static const unsigned char kDinoBody[kDinoWidthBytes * kDinoBodyHeight] = {
+     // clang-format off
+-  0b00000011, 0b11111111, 0b00000000,
+-  0b00011111, 0b11111111, 0b11100000,
+-  0b00111111, 0b11111111, 0b11110000,
+-  0b01111000, 0b00000000, 0b01111000,
+-  0b00110000, 0b00000000, 0b00110000,
+-  0b01110011, 0b11001111, 0b00111000,
+-  0b01100000, 0b11001100, 0b00011000,
+-  0b01100000, 0b10000100, 0b00011000,
+-  0b01110000, 0b00000000, 0b00111000,
+-  0b00111000, 0b11001100, 0b01110000,
+-  0b00111100, 0b01111000, 0b11110000,
+-  0b00011100, 0b00110000, 0b11100000,
+-  0b00011000, 0b00110000, 0b01100000,
+-  0b00011100, 0b01111000, 0b11100000,
+-  0b00011111, 0b10000111, 0b11100000,
+-  0b00001111, 0b00000011, 0b11000000,
+-  0b00001111, 0b10000111, 0b11000000,
+-  0b00001111, 0b11001111, 0b11000000,
++  0b00000000, 0b00000000, 0b00000000,
+   0b00000111, 0b11111111, 0b10000000,
+-  0b00000011, 0b11111111, 0b00000000,
+-  0b00000001, 0b11111110, 0b00000000,
+-  0b00000000, 0b01111000, 0b00000000,
+-  0b00000000, 0b00110000, 0b00000000,
++  0b00000111, 0b11111111, 0b10000000,
++  0b00000111, 0b11111111, 0b10000000,
++  0b00000111, 0b00000011, 0b10000000,
++  0b00000111, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b11111111, 0b10000000,
++  0b00000000, 0b11111111, 0b10000000,
++  0b00000000, 0b11111111, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000000, 0b00000011, 0b10000000,
++  0b00000111, 0b00000011, 0b10000000,
++  0b00000111, 0b00000011, 0b10000000,
++  0b00000111, 0b11111111, 0b10000000,
++  0b00000111, 0b11111111, 0b10000000,
++  0b00000111, 0b11111111, 0b10000000,
++  0b00000000, 0b00000000, 0b00000000,
++  0b00000000, 0b00000000, 0b00000000,
+     // clang-format on
+ };
+ 
+diff --git a/chromium_src/components/regional_capabilities/regional_capabilities_utils.cc b/chromium_src/components/regional_capabilities/regional_capabilities_utils.cc
+index a17c558736a6ede1df499e306bc5ae4cf3eb84a0..5c2ff1dafdcb9dd1c511533d8dee6fc08fe62a74 100644
+--- a/chromium_src/components/regional_capabilities/regional_capabilities_utils.cc
++++ b/chromium_src/components/regional_capabilities/regional_capabilities_utils.cc
+@@ -15,740 +15,34 @@
+ #include "components/prefs/pref_service.h"
+ #include "components/search_engines/search_engines_pref_names.h"
+ 
+-// Use Brave's lists of per-country engines.
++// ClearPath: replaces Chromium's per-country engine lists (none, below).
+ #define GetPrepopulatedEngines GetPrepopulatedEngines_UnUsed
+ #include <components/regional_capabilities/regional_capabilities_utils.cc>
+ #undef GetPrepopulatedEngines
+ 
+ namespace regional_capabilities {
+ 
+-namespace {
+-
+-// ****************************************************************************
+-// IMPORTANT! If you make changes to any of the search engine mappings below,
+-// it's critical to also increment the value `kBraveCurrentDataVersion` in
+-// `brave/components/search_engines/brave_prepopulated_engines.h`.
+-// ****************************************************************************
+-
+-// Default order in which engines will appear in the UI.
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesDefault[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// Variations of the order / default options by country.
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesWithEcosia[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_ECOSIA,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesWithYandex[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesDE[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_DE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_ECOSIA,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesFR[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_ECOSIA,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesAUIE[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_ECOSIA,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesJP[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YAHOO_JP,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesKR[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_NAVER,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DAUM,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// LINT.IfChange
+-constexpr TemplateURLPrepopulateData::BravePrepopulatedEngineID
+-    kBraveEnginesNZ[] = {
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING,
+-        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_STARTPAGE,
+-};
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// A map to keep track of a full list of default engines for countries
+-// that don't use the default list.
+-// LINT.IfChange
+-constexpr auto kDefaultEnginesByCountryIdMap = base::MakeFixedFlatMap<
+-    country_codes::CountryId,
+-    base::span<const TemplateURLPrepopulateData::BravePrepopulatedEngineID>>(
+-    {{country_codes::CountryId("AM"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("AT"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("AU"), kBraveEnginesAUIE},
+-     {country_codes::CountryId("AZ"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("BE"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("BY"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("CA"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("CH"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("DE"), kBraveEnginesDE},
+-     {country_codes::CountryId("DK"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("ES"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("FI"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("FR"), kBraveEnginesFR},
+-     {country_codes::CountryId("GB"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("GR"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("HU"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("IE"), kBraveEnginesAUIE},
+-     {country_codes::CountryId("IT"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("JP"), kBraveEnginesJP},
+-     {country_codes::CountryId("KG"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("KR"), kBraveEnginesKR},
+-     {country_codes::CountryId("KZ"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("LU"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("MD"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("NL"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("NO"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("NZ"), kBraveEnginesNZ},
+-     {country_codes::CountryId("PT"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("RU"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("SE"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("TJ"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("TM"), kBraveEnginesWithYandex},
+-     {country_codes::CountryId("US"), kBraveEnginesWithEcosia},
+-     {country_codes::CountryId("UZ"), kBraveEnginesWithYandex}});
+-// LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-// Builds a vector of PrepulatedEngine objects from the given array of
+-// |engine_ids|.
+-std::vector<raw_ptr<const TemplateURLPrepopulateData::PrepopulatedEngine>>
+-GetEnginesFromEngineIDs(
+-    base::span<const TemplateURLPrepopulateData::BravePrepopulatedEngineID>
+-        engine_ids) {
+-  std::vector<raw_ptr<const TemplateURLPrepopulateData::PrepopulatedEngine>>
+-      engines;
+-  for (TemplateURLPrepopulateData::BravePrepopulatedEngineID engine_id :
+-       engine_ids) {
+-    const auto* engine = base::FindPtrOrNull(
+-        TemplateURLPrepopulateData::kBraveEngines, engine_id);
+-    CHECK(engine);
+-    engines.push_back(engine);
+-  }
+-  return engines;
+-}
+-
+-// Uses brave_engines_XX localized arrays of engine IDs instead of Chromium's
+-// localized arrays of PrepopulatedEngines to construct the vector of
+-// TemplateURLData.
+-std::vector<raw_ptr<const TemplateURLPrepopulateData::PrepopulatedEngine>>
+-GetBravePrepopulatedEnginesForCountryID(country_codes::CountryId country_id) {
+-  base::span<const TemplateURLPrepopulateData::BravePrepopulatedEngineID>
+-      brave_engine_ids = kBraveEnginesDefault;
+-
+-  // Check for a per-country override of this list
+-  const auto* country_engines =
+-      base::FindOrNull(kDefaultEnginesByCountryIdMap, country_id);
+-  if (country_engines) {
+-    brave_engine_ids = *country_engines;
+-  }
+-  DCHECK_GT(brave_engine_ids.size(), 0ul);
+-
+-  // Build a vector PrepopulatedEngines from
+-  // TemplateURLPrepopulateData::BravePrepopulatedEngineIDs.
+-  std::vector<raw_ptr<const TemplateURLPrepopulateData::PrepopulatedEngine>>
+-      engines = GetEnginesFromEngineIDs(brave_engine_ids);
+-  DCHECK(engines.size() == brave_engine_ids.size());
+-
+-  return engines;
+-}
+-
+-// A versioned map tracking the singular default search engine per-country.
+-//
+-// When a profile is created, the current value for `kBraveCurrentDataVersion`
+-// in `//brave/components/search_engines/brave_prepopulated_engines.h`
+-// is stored as a profile preference.
+-//
+-// See:
+-// - `SetDefaultSearchVersion` in `//brave/browser/profiles/profile_util.cc`
+-// - `//brave/browser/profiles/brave_profile_manager.cc` where it is called
+-//
+-// If that person resets the profile using brave://settings/reset, we need to
+-// set the default search engine back to what it was when the profile was
+-// originally created. This way, a person doesn't get a new unexpected default
+-// when they reset the profile; it goes back to the original value.
+-TemplateURLPrepopulateData::BravePrepopulatedEngineID GetDefaultSearchEngine(
+-    country_codes::CountryId country_id,
+-    int version) {
+-  // LINT.IfChange
+-  const TemplateURLPrepopulateData::BravePrepopulatedEngineID default_v6 =
+-      TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE;
+-  static constexpr auto kContentV6 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_DE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT},
+-      {country_codes::CountryId("IE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-      {country_codes::CountryId("NZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-  });
+-  static constexpr auto kContentV8 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_DE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT},
+-      {country_codes::CountryId("IE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("NZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO_AU_NZ_IE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  static constexpr auto kContentV16 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_QWANT},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  static constexpr auto kContentV17 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-
+-  static constexpr auto kContentV20 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-
+-  static constexpr auto kContentV21 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  static constexpr auto kContentV22 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IN"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  static constexpr auto kContentV25 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IN"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_NAVER},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  // Updated default for IT.
+-  static constexpr auto kContentV26 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IN"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_NAVER},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  // Updated default for AU.
+-  static constexpr auto kContentV30 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IN"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_NAVER},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-
+-  // Updated default for JP.
+-  static constexpr auto kContentV31 = base::MakeFixedFlatMap<
+-      country_codes::CountryId,
+-      TemplateURLPrepopulateData::BravePrepopulatedEngineID>({
+-      {country_codes::CountryId("AM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("AR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("AZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("BR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("BY"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("CA"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("DE"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("ES"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("FR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("GB"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IN"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("IT"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("JP"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YAHOO_JP},
+-      {country_codes::CountryId("KG"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("KR"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_NAVER},
+-      {country_codes::CountryId("KZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MD"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("MX"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("RU"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TJ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("TM"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-      {country_codes::CountryId("US"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE},
+-      {country_codes::CountryId("UZ"),
+-       TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_YANDEX},
+-  });
+-  // LINT.ThenChange(//brave/components/search_engines/brave_prepopulated_engines.h:kBraveCurrentDataVersion)
+-
+-  const TemplateURLPrepopulateData::BravePrepopulatedEngineID* content;
+-
+-  if (version > 30) {
+-    content = base::FindOrNull(kContentV31, country_id);
+-  } else if (version > 29) {
+-    content = base::FindOrNull(kContentV30, country_id);
+-  } else if (version > 25) {
+-    content = base::FindOrNull(kContentV26, country_id);
+-  } else if (version > 24) {
+-    content = base::FindOrNull(kContentV25, country_id);
+-  } else if (version > 21) {
+-    content = base::FindOrNull(kContentV22, country_id);
+-  } else if (version > 20) {
+-    content = base::FindOrNull(kContentV21, country_id);
+-  } else if (version > 19) {
+-    content = base::FindOrNull(kContentV20, country_id);
+-  } else if (version > 16) {
+-    content = base::FindOrNull(kContentV17, country_id);
+-  } else if (version > 15) {
+-    content = base::FindOrNull(kContentV16, country_id);
+-  } else if (version > 7) {
+-    content = base::FindOrNull(kContentV8, country_id);
+-  } else {
+-    content = base::FindOrNull(kContentV6, country_id);
+-  }
+-
+-  if (!content) {
+-    return default_v6;
+-  }
+-  return *content;
+-}
+-
+-}  // namespace
++// ClearPath: Brave's per-country lists of
++// conventional search providers (Brave, Google, DuckDuckGo, Qwant, Bing,
++// Startpage, Ecosia, Yandex, Naver, Daum, Yahoo! JAPAN) and its versioned
++// tables of each country's default provider are deleted, not hidden. No
++// country gets a conventional search engine: the engine list is empty, and
++// text typed in the address bar that is not an address goes to ClearPath's
++// local Search page (the fallback engine, template_url_prepopulate_data.cc).
++// A profile of an earlier data version drops the prepopulated engines it
++// stored (kBraveCurrentDataVersion).
+ 
+ std::vector<raw_ptr<const TemplateURLPrepopulateData::PrepopulatedEngine>>
+ GetPrepopulatedEngines(CountryId country_id,
+                        PrefService& prefs,
+                        SearchEngineListType search_engine_list_type) {
+-  return GetBravePrepopulatedEnginesForCountryID(country_id);
++  return {};
+ }
+ 
+ TemplateURLPrepopulateData::BravePrepopulatedEngineID GetDefaultEngine(
+     CountryId country_id,
+     PrefService& prefs) {
+-  int version = TemplateURLPrepopulateData::kBraveCurrentDataVersion;
+-  if (prefs.HasPrefPath(::prefs::kBraveDefaultSearchVersion)) {
+-    version = prefs.GetInteger(::prefs::kBraveDefaultSearchVersion);
+-  }
+-
+-  return GetDefaultSearchEngine(country_id, version);
++  return TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_INVALID;
+ }
+ 
+ }  // namespace regional_capabilities
+diff --git a/chromium_src/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc b/chromium_src/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
+index 1a1bf901910d1544678b14d2bb36562c0d0e9e50..d498469f59e0beef7d988c0afda815612c748902 100644
+--- a/chromium_src/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
++++ b/chromium_src/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
+@@ -7,9 +7,10 @@
+ 
+ namespace {
+ 
++// ClearPath: ClearPath's own help (ClearPath has no Safe Browsing
++// service; this page is only reachable as a demo page).
+ constexpr char kSafeBrowsingHelpCenterURL[] =
+-    "https://support.brave.app/hc/en-us/articles/"
+-    "15222663599629-Safe-Browsing-in-Brave";
++    "https://boundary.web3.internal/help#settings-security";
+ 
+ }  // namespace
+ 
+diff --git a/chromium_src/components/safe_browsing/core/common/safe_browsing_prefs.cc b/chromium_src/components/safe_browsing/core/common/safe_browsing_prefs.cc
+index 77d0baa4c254d79ba7ade204eb94d2267bd94d6d..d390907b910de39019233d93574b2e1650edafad 100644
+--- a/chromium_src/components/safe_browsing/core/common/safe_browsing_prefs.cc
++++ b/chromium_src/components/safe_browsing/core/common/safe_browsing_prefs.cc
+@@ -5,6 +5,29 @@
+ 
+ #include "components/safe_browsing/core/common/safe_browsing_prefs.h"
+ 
++// ClearPath: there is no Safe Browsing. Whatever the profile file,
++// a policy or an extension says (kSafeBrowsingEnabled / kSafeBrowsingEnhanced
++// true), these two functions say it is off. They are the only questions the
++// Safe Browsing service (SafeBrowsingServiceImpl::RefreshState, the
++// download/URL/extension checks, the Safety Hub card, the settings page) ask
++// to decide whether to start; the Chromium bodies are kept under another name
++// so the rest of this file still compiles unchanged.
++#define IsSafeBrowsingEnabled IsSafeBrowsingEnabled_ChromiumImpl
++#define GetSafeBrowsingState GetSafeBrowsingState_ChromiumImpl
+ #define BRAVE_IS_ENHANCED_PROTECTION_ENABLED return false;
+ #include <components/safe_browsing/core/common/safe_browsing_prefs.cc>
+ #undef BRAVE_IS_ENHANCED_PROTECTION_ENABLED
++#undef GetSafeBrowsingState
++#undef IsSafeBrowsingEnabled
++
++namespace safe_browsing {
++
++bool IsSafeBrowsingEnabled(const PrefService& prefs) {
++  return false;
++}
++
++SafeBrowsingState GetSafeBrowsingState(const PrefService& prefs) {
++  return SafeBrowsingState::NO_SAFE_BROWSING;
++}
++
++}  // namespace safe_browsing
+diff --git a/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc b/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc
+index 79f63e5dedc9adadeb1b5744f4511592cde2c91d..328f06962f55399361d483d863d0793caffbb113 100644
+--- a/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc
++++ b/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc
+@@ -55,7 +55,7 @@ constexpr PrepopulatedEngine* const kBraveAddedEngines[] = {};
+ constexpr auto kOverriddenEnginesNames =
+     base::MakeFixedFlatSet<std::u16string_view>({u"DuckDuckGo", u"Qwant"});
+ 
+-// Every engine we derive from an upstream one with `ModifyEngineParams()` in
++// Every engine we derive from an upstream one in
+ // `brave_prepopulated_engines.cc`, paired with the upstream definition it is
+ // derived from and with a country whose list has it. Add an entry when adding
+ // such an engine: upstream keeps their definitions in `kAllEngines`, so
+@@ -76,7 +76,6 @@ constexpr ModifiedUpstreamEngine kModifiedUpstreamEngines[] = {
+     {country_codes::CountryId("US"), &brave_bing, &bing},
+     {country_codes::CountryId("US"), &brave_startpage, &startpage},
+     {country_codes::CountryId("US"), &brave_ecosia, &ecosia},
+-    {country_codes::CountryId("JP"), &brave_yahoo_jp, &yahoo_jp},
+     {country_codes::CountryId("RU"), &brave_yandex, &yandex_com},
+ };
+ 
+diff --git a/chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc b/chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ef370aa9122d14063142d10af6bd52bd16ab11c
+--- /dev/null
++++ b/chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc
+@@ -0,0 +1,382 @@
++/* Copyright (c) 2026 The Brave Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++// ClearPath: an older profile that stored a web2 search engine
++// (Brave Search, Google, Bing, DuckDuckGo, ...) as its default or as a keyword
++// row is moved to ClearPath's local placeholder engine (prepopulate id 60900)
++// at load: no crash, no empty default, the web2 rows are gone.
++//
++// What the tests guard against: a stored default loaded as FROM_USER with the
++// rows kept, so GetDefaultSearchProvider() would stay the stored web2 engine
++// (prepopulate id 550 / 1 / 3 / 501) and the web2 rows would still be in the
++// list.
++
++#include <memory>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/test/task_environment.h"
++#include "brave/components/search_engines/brave_prepopulated_engines.h"
++#include "brave/components/search_engines/brave_web2_engine_check.h"
++#include "components/search_engines/default_search_manager.h"
++#include "components/search_engines/search_engines_test_environment.h"
++#include "components/search_engines/search_terms_data.h"
++#include "components/search_engines/template_url.h"
++#include "components/search_engines/template_url_data.h"
++#include "components/search_engines/template_url_data_util.h"
++#include "components/search_engines/template_url_prepopulate_data.h"
++#include "components/search_engines/template_url_service.h"
++#include "components/search_engines/util.h"
++#include "components/sync_preferences/testing_pref_service_syncable.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace {
++
++using TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING;
++using TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE;
++using TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE_TOR;
++using TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_DUCKDUCKGO;
++using TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_GOOGLE;
++
++constexpr int kPlaceholderId = 60900;
++
++TemplateURLData MakeEngine(const std::u16string& name,
++                           const std::u16string& keyword,
++                           const std::string& url,
++                           int prepopulate_id,
++                           int64_t id) {
++  TemplateURLData data;
++  data.SetShortName(name);
++  data.SetKeyword(keyword);
++  data.SetURL(url);
++  data.prepopulate_id = prepopulate_id;
++  data.id = TemplateURLID(id);
++  data.sync_guid = "guid-" + base::NumberToString(id);
++  return data;
++}
++
++TemplateURLData BraveSearch(int id = 100) {
++  return MakeEngine(u"Brave", u"brave",
++                    "https://search.brave.com/search?q={searchTerms}",
++                    PREPOPULATED_ENGINE_ID_BRAVE, id);
++}
++
++TemplateURLData BraveSearchTor(int id = 101) {
++  return MakeEngine(
++      u"Brave (Tor)", u":search.brave.onion",
++      "https://search.brave4u7jddbv7cyviptqjc7jusxh72uik7zt6adtckl5f4nwy2v72qd."
++      "onion/search?q={searchTerms}",
++      PREPOPULATED_ENGINE_ID_BRAVE_TOR, id);
++}
++
++TemplateURLData Google(int id = 102) {
++  return MakeEngine(u"Google", u"google.com",
++                    "https://www.google.com/search?q={searchTerms}",
++                    PREPOPULATED_ENGINE_ID_GOOGLE, id);
++}
++
++TemplateURLData Bing(int id = 103) {
++  return MakeEngine(u"Bing", u"bing.com",
++                    "https://www.bing.com/search?q={searchTerms}",
++                    PREPOPULATED_ENGINE_ID_BING, id);
++}
++
++TemplateURLData DuckDuckGo(int id = 104) {
++  return MakeEngine(u"DuckDuckGo", u"duckduckgo.com",
++                    "https://duckduckgo.com/?q={searchTerms}",
++                    PREPOPULATED_ENGINE_ID_DUCKDUCKGO, id);
++}
++
++// An engine the person typed in themselves (prepopulate id 0) on a KNOWN web2
++// site: none of those work (they are all web2 search
++// engines).
++TemplateURLData UserTypedGoogle(int id = 108) {
++  return MakeEngine(u"My Google", u"mg",
++                    "https://www.google.com/search?q={searchTerms}", 0, id);
++}
++
++// A hand-typed engine on an address no table of known engines has (a web3
++// gateway, a company search page): kept.
++TemplateURLData UserWeb3Gateway(int id = 109) {
++  return MakeEngine(u"Gateway", u"gw",
++                    "https://search.gateway.example/find?q={searchTerms}", 0,
++                    id);
++}
++
++// The row Chromium itself makes (prepopulate id 0, keyword = the site's host,
++// safe_for_autoreplace) when the person visits the engine maker's search site
++// and the site offers its search description. Only its address marks it: the
++// REMOVAL RULE of brave_web2_engine_check.h (kRemovedSearchEngineDomain).
++TemplateURLData AutoMadeEngineMakerSearch(int id = 110) {
++  TemplateURLData data =
++      MakeEngine(u"search.brave.com", u"search.brave.com",
++                 "https://search.brave.com/search?q={searchTerms}", 0, id);
++  data.safe_for_autoreplace = true;
++  return data;
++}
++
++// An engine the person made themselves (prepopulate id 0).
++TemplateURLData UserFoo(int id = 105) {
++  return MakeEngine(u"Foo", u"foo", "https://foo.example/find?q={searchTerms}",
++                    0, id);
++}
++
++}  // namespace
++
++class BraveWeb2EngineMigrationTest : public testing::Test {
++ protected:
++  // Seeds the stored default (as an older profile would carry it), then
++  // creates and loads the TemplateURLService.
++  TemplateURLService* LoadWithStoredDefault(const TemplateURLData& stored) {
++    env_.pref_service().SetDict(
++        DefaultSearchManager::kDefaultSearchProviderDataPrefName,
++        TemplateURLDataToDictionary(stored));
++    TemplateURLService* service = env_.template_url_service();
++    service->Load();
++    return service;
++  }
++
++  base::test::SingleThreadTaskEnvironment task_environment_;
++  search_engines::SearchEnginesTestEnvironment env_;
++};
++
++// ---- the rule ----
++
++TEST_F(BraveWeb2EngineMigrationTest, RuleTable) {
++  using web2_engine_check::IsWeb2SearchEngine;
++  EXPECT_TRUE(IsWeb2SearchEngine(BraveSearch()));
++  EXPECT_TRUE(IsWeb2SearchEngine(BraveSearchTor()));
++  EXPECT_TRUE(IsWeb2SearchEngine(Google()));
++  EXPECT_TRUE(IsWeb2SearchEngine(Bing()));
++  EXPECT_TRUE(IsWeb2SearchEngine(DuckDuckGo()));
++  // Any other prepopulated id (here 67 = Naver) is web2 too.
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Naver", u"naver.com", "https://search.naver.com/?query={searchTerms}",
++      67, 1)));
++  // User made rows stay, unless they point at a Brave host or a known web2 site.
++  EXPECT_FALSE(IsWeb2SearchEngine(UserFoo()));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"My Brave", u"mb", "https://search.brave.com/search?q={searchTerms}", 0,
++      2)));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Sub", u"sub", "https://cdn.search.brave.com/x?q={searchTerms}", 0, 3)));
++  // A host that only ends in the same letters is not a Brave host.
++  EXPECT_FALSE(IsWeb2SearchEngine(MakeEngine(
++      u"Notbrave", u"nb", "https://notbrave.com/search?q={searchTerms}", 0, 4)));
++  // Hand-typed rows (prepopulate id 0) on known web2 sites are web2 too.
++  EXPECT_TRUE(IsWeb2SearchEngine(UserTypedGoogle()));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"My Bing", u"mbi", "https://www.bing.com/search?q={searchTerms}", 0, 8)));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"My DDG", u"mdd", "https://duckduckgo.com/?q={searchTerms}", 0, 9)));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Chrome Google", u"cg", "{google:baseURL}search?q={searchTerms}", 0,
++      10)));
++  // ... while unknown hosts stay.
++  EXPECT_FALSE(IsWeb2SearchEngine(UserWeb3Gateway()));
++  // A Chromium starter pack row stays whatever its address is.
++  TemplateURLData starter = UserTypedGoogle(11);
++  starter.starter_pack_id = 3;
++  EXPECT_FALSE(IsWeb2SearchEngine(starter));
++  // The placeholder itself is kept.
++  EXPECT_FALSE(IsWeb2SearchEngine(*TemplateURLPrepopulateData::
++                                      Web3LocalSearchPlaceholder()));
++  // a stored engine with a prepopulated id is matched by the id, not
++  // by its address: the engine maker's ids and Chromium's former id of the
++  // same engine (109) go whatever the address says.
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Old", u"old", "https://search.gateway.example/find?q={searchTerms}",
++      PREPOPULATED_ENGINE_ID_BRAVE, 12)));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Old Tor", u"oldt", "https://search.gateway.example/t?q={searchTerms}",
++      PREPOPULATED_ENGINE_ID_BRAVE_TOR, 13)));
++  EXPECT_TRUE(IsWeb2SearchEngine(
++      MakeEngine(u"Chromium copy", u"cc",
++                 "https://search.gateway.example/c?q={searchTerms}", 109, 14)));
++  // ... while a row without an id is matched by its address only: the row
++  // Chromium made on the engine maker's search site goes (REMOVAL RULE), so
++  // does a hand-typed onion row.
++  EXPECT_TRUE(IsWeb2SearchEngine(AutoMadeEngineMakerSearch()));
++  EXPECT_TRUE(IsWeb2SearchEngine(MakeEngine(
++      u"Onion", u"on", "http://abcdefghijklmnop.onion/?q={searchTerms}", 0,
++      15)));
++  // The engine maker's staging and development domains are not listed, so
++  // such a hand-typed row is kept like any unknown site's.
++  EXPECT_FALSE(IsWeb2SearchEngine(MakeEngine(
++      u"Staging", u"stg", "https://search.bravesoftware.com/s?q={searchTerms}",
++      0, 16)));
++  EXPECT_FALSE(IsWeb2SearchEngine(MakeEngine(
++      u"Dev", u"dev", "https://search.brave.software/s?q={searchTerms}", 0,
++      17)));
++  EXPECT_EQ(web2_engine_check::kRemovedSearchEngineDomain, "brave.com");
++  // Starter pack rows (@bookmarks etc.) have prepopulate id 0 and stay.
++  EXPECT_FALSE(IsWeb2SearchEngine(MakeEngine(
++      u"Bookmarks", u"@bookmarks", "brave://bookmarks/?q={searchTerms}", 0, 5)));
++}
++
++// ---- stored default: DefaultSearchManager + TemplateURLService ----
++
++class BraveWeb2StoredDefaultTest
++    : public BraveWeb2EngineMigrationTest,
++      public testing::WithParamInterface<int /* which engine */> {};
++
++TEST_P(BraveWeb2StoredDefaultTest, WebTwoDefaultBecomesPlaceholder) {
++  TemplateURLData stored;
++  switch (GetParam()) {
++    case 0:
++      stored = BraveSearch();
++      break;
++    case 1:
++      stored = BraveSearchTor();
++      break;
++    case 2:
++      stored = Google();
++      break;
++    case 3:
++      stored = Bing();
++      break;
++    default:
++      stored = DuckDuckGo();
++      break;
++  }
++  TemplateURLService* service = LoadWithStoredDefault(stored);
++  ASSERT_TRUE(service->loaded());
++
++  // Never an empty default, and it is the Web3 placeholder.
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(kPlaceholderId, dse->prepopulate_id());
++  EXPECT_EQ(u"web3", dse->keyword());
++  EXPECT_EQ(DefaultSearchManager::FROM_FALLBACK,
++            service->default_search_provider_source());
++}
++
++INSTANTIATE_TEST_SUITE_P(All,
++                         BraveWeb2StoredDefaultTest,
++                         testing::Values(0, 1, 2, 3, 4));
++
++TEST_F(BraveWeb2EngineMigrationTest, UserAddedDefaultIsKept) {
++  TemplateURLService* service = LoadWithStoredDefault(UserFoo());
++  ASSERT_TRUE(service->loaded());
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(u"foo", dse->keyword());
++  EXPECT_EQ(0, dse->prepopulate_id());
++  EXPECT_EQ(DefaultSearchManager::FROM_USER,
++            service->default_search_provider_source());
++}
++
++TEST_F(BraveWeb2EngineMigrationTest, UserTypedUnknownHostDefaultIsKept) {
++  TemplateURLService* service = LoadWithStoredDefault(UserWeb3Gateway());
++  ASSERT_TRUE(service->loaded());
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(u"gw", dse->keyword());
++  EXPECT_EQ(DefaultSearchManager::FROM_USER,
++            service->default_search_provider_source());
++}
++
++// A hand-typed Google row as the stored default does not stay
++// the default.
++TEST_F(BraveWeb2EngineMigrationTest, UserTypedGoogleDefaultBecomesPlaceholder) {
++  TemplateURLService* service = LoadWithStoredDefault(UserTypedGoogle());
++  ASSERT_TRUE(service->loaded());
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(kPlaceholderId, dse->prepopulate_id());
++  EXPECT_EQ(u"web3", dse->keyword());
++  EXPECT_EQ(DefaultSearchManager::FROM_FALLBACK,
++            service->default_search_provider_source());
++}
++
++TEST_F(BraveWeb2EngineMigrationTest,
++       UserAddedBraveHostDefaultBecomesPlaceholder) {
++  TemplateURLService* service = LoadWithStoredDefault(
++      MakeEngine(u"My Brave", u"mb",
++                 "https://search.brave.com/search?q={searchTerms}", 0, 7));
++  ASSERT_TRUE(service->loaded());
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(kPlaceholderId, dse->prepopulate_id());
++}
++
++TEST_F(BraveWeb2EngineMigrationTest, NoStoredDefaultStillPlaceholder) {
++  TemplateURLService* service = env_.template_url_service();
++  service->Load();
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(kPlaceholderId, dse->prepopulate_id());
++}
++
++// ---- stored keyword rows: GetSearchProvidersUsingKeywordResult ----
++
++TEST_F(BraveWeb2EngineMigrationTest, WebTwoRowsAreDroppedUserRowsStay) {
++  WDKeywordsResult keyword_result;
++  keyword_result.metadata.builtin_keyword_data_version = 0;
++  keyword_result.keywords = {BraveSearch(100), BraveSearchTor(101), Google(102),
++                             Bing(103),        DuckDuckGo(104),     UserFoo(105),
++                             *TemplateURLPrepopulateData::
++                                 Web3LocalSearchPlaceholder()};
++  keyword_result.keywords.back().id = TemplateURLID(106);
++  // A user made row that points at a Brave host.
++  keyword_result.keywords.push_back(MakeEngine(
++      u"My Brave", u"mb", "https://search.brave.com/search?q={searchTerms}", 0,
++      107));
++  // A hand-typed Google row (dropped) and a hand-typed unknown-host row (kept).
++  keyword_result.keywords.push_back(UserTypedGoogle(108));
++  keyword_result.keywords.push_back(UserWeb3Gateway(109));
++  // The row Chromium made on the engine maker's search site (dropped by the
++  // address REMOVAL RULE, it has no prepopulated id).
++  keyword_result.keywords.push_back(AutoMadeEngineMakerSearch(110));
++
++  TemplateURL::OwnedTemplateURLVector template_urls;
++  WDKeywordsResult::Metadata updated_metadata;
++  std::set<std::string> removed_guids;
++  GetSearchProvidersUsingKeywordResult(
++      keyword_result, /*service=*/nullptr, &env_.pref_service(),
++      env_.prepopulate_data_resolver(), &template_urls,
++      /*default_search_provider=*/nullptr, SearchTermsData(), updated_metadata,
++      &removed_guids);
++
++  std::set<std::u16string> keywords;
++  for (const auto& t_url : template_urls) {
++    keywords.insert(t_url->keyword());
++    // Nothing that is left is a web2 engine.
++    EXPECT_FALSE(web2_engine_check::IsWeb2SearchEngine(t_url->data()))
++        << t_url->keyword();
++  }
++  EXPECT_EQ(0u, keywords.count(u"brave"));
++  EXPECT_EQ(0u, keywords.count(u":search.brave.onion"));
++  EXPECT_EQ(0u, keywords.count(u"google.com"));
++  EXPECT_EQ(0u, keywords.count(u"bing.com"));
++  EXPECT_EQ(0u, keywords.count(u"duckduckgo.com"));
++  EXPECT_EQ(0u, keywords.count(u"mb"));
++  EXPECT_EQ(0u, keywords.count(u"mg"));
++  EXPECT_EQ(0u, keywords.count(u"search.brave.com"));
++  EXPECT_EQ(1u, keywords.count(u"gw"));
++  EXPECT_EQ(1u, keywords.count(u"foo"));
++  EXPECT_EQ(1u, keywords.count(u"web3"));
++  EXPECT_TRUE(removed_guids.count("guid-100"));
++  EXPECT_TRUE(removed_guids.count("guid-102"));
++  EXPECT_TRUE(removed_guids.count("guid-108"));
++  EXPECT_TRUE(removed_guids.count("guid-110"));
++}
++
++// the row Chromium made on the engine maker's search site, stored as
++// the default, does not stay the default.
++TEST_F(BraveWeb2EngineMigrationTest,
++       AutoMadeEngineMakerDefaultBecomesPlaceholder) {
++  TemplateURLService* service =
++      LoadWithStoredDefault(AutoMadeEngineMakerSearch());
++  ASSERT_TRUE(service->loaded());
++  const TemplateURL* dse = service->GetDefaultSearchProvider();
++  ASSERT_TRUE(dse);
++  EXPECT_EQ(kPlaceholderId, dse->prepopulate_id());
++  EXPECT_EQ(DefaultSearchManager::FROM_FALLBACK,
++            service->default_search_provider_source());
++}
+diff --git a/chromium_src/components/search_engines/default_search_manager.cc b/chromium_src/components/search_engines/default_search_manager.cc
+index 85a0143777f956d839c175be44336bb016ff0990..c8a8c1cf69c25a39483bfbc98ff31b9b95083d15 100644
+--- a/chromium_src/components/search_engines/default_search_manager.cc
++++ b/chromium_src/components/search_engines/default_search_manager.cc
+@@ -4,6 +4,7 @@
+  * You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "base/check_is_test.h"
++#include "brave/components/search_engines/brave_web2_engine_check.h"
+ #include "build/build_config.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/search_engines/search_engines_pref_names.h"
+@@ -52,10 +53,23 @@ bool IsDefaultSearchProviderByExtension(PrefService* pref_service) {
+ // normal profile. So, |kDefaultSearchProviderDataPrefName| can act as an
+ // extension controlled prefs.
+ 
++// ClearPath: a default stored by an older profile that is a web2
++// search engine (Google, Bing, DuckDuckGo, Brave Search, ... any prepopulated
++// id, a Brave address, or a known web engine's address typed by hand) is NOT
++// loaded. prefs_default_search_ stays empty, so
++// GetDefaultSearchEngine() answers FROM_FALLBACK with ClearPath's local
++// placeholder (id 60900, see template_url_prepopulate_data.cc). The stored
++// pref value is left untouched on purpose: clearing it would trip Chromium's
++// default-search-engine tamper check (mirrored pref) on Windows and Mac. A
++// default set by policy or by an extension is not touched.
+ // clang-format off
+ #define LOADDEFAULTSEARCHENGINEFROMPREFS_BRAVE                      \
+   } else if (IsDefaultSearchProviderByExtension(pref_service_))  {  \
+-    extension_default_search_ = std::move(turl_data);
++    extension_default_search_ = std::move(turl_data);               \
++  } else if (!default_search_mandatory_by_policy_ &&                \
++             !default_search_recommended_by_policy_ &&              \
++             web2_engine_check::IsWeb2SearchEngine(*turl_data)) {   \
++    /* Dropped: fall back to the Web3 placeholder. */
+ // clang-format on
+ 
+ #include <components/search_engines/default_search_manager.cc>
+diff --git a/chromium_src/components/search_engines/template_url_prepopulate_data.cc b/chromium_src/components/search_engines/template_url_prepopulate_data.cc
+index 663b8ed4623310e2ffdf468bc91d5c86e7640fc6..cbb51478e49f5330ea56f63506ed6c43a4b27e35 100644
+--- a/chromium_src/components/search_engines/template_url_prepopulate_data.cc
++++ b/chromium_src/components/search_engines/template_url_prepopulate_data.cc
+@@ -35,6 +35,17 @@ int GetDataVersion(PrefService* prefs) {
+   return (data_version + kBraveCurrentDataVersion);
+ }
+ 
++std::unique_ptr<TemplateURLData> Web3LocalSearchPlaceholder() {
++  auto data = std::make_unique<TemplateURLData>();
++  data->SetShortName(u"ClearPath");
++  data->SetKeyword(u"web3");
++  data->SetURL("https://boundary.web3.internal/search?q={searchTerms}");
++  data->sync_guid = kWeb3LocalSearchGuid;
++  // A fallback engine must carry an id. Outside Chromium's and Brave's ranges.
++  data->prepopulate_id = 60900;
++  return data;
++}
++
+ // Chromium picks Google (if on the list, otherwise the first prepopulated on
+ // the list). We should return the default engine by country, or Brave.
+ std::unique_ptr<TemplateURLData> GetPrepopulatedFallbackSearch(
+@@ -42,27 +53,14 @@ std::unique_ptr<TemplateURLData> GetPrepopulatedFallbackSearch(
+     PrefService& prefs,
+     const std::vector<raw_ptr<const PrepopulatedEngine>>&
+         regional_prepopulated_engines) {
+-  if (regional_prepopulated_engines.empty()) {
+-    return nullptr;
+-  }
+-
+-  const PrepopulatedEngine* brave_engine = nullptr;
+-  for (const PrepopulatedEngine* engine : regional_prepopulated_engines) {
+-    if (engine->id == static_cast<int>(default_engine_id)) {
+-      return PrepopulatedEngineToTemplateURLData(engine);
+-    } else if (engine->id ==
+-               TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BRAVE) {
+-      brave_engine = engine;
+-    }
+-  }
+-
+-  // Default engine wasn't found, then return Brave, if found.
+-  if (brave_engine) {
+-    return PrepopulatedEngineToTemplateURLData(brave_engine);
+-  }
+-
+-  // If all else fails, return the first engine on the list.
+-  return PrepopulatedEngineToTemplateURLData(regional_prepopulated_engines[0]);
++  // Web3 browser: unless the user picks an engine in settings, address-bar
++  // text that is not an address goes to a local placeholder page (see
++  // brave/browser/web3/web3_internal_pages.h). No conventional search engine
++  // is the default, and there is no suggestion URL.
++  // ClearPath: there is no fallback to the default
++  // engine of the country, to Brave Search or to the first engine; Brave Search
++  // is not an engine.
++  return Web3LocalSearchPlaceholder();
+ }
+ 
+ std::unique_ptr<TemplateURLData> GetPrepopulatedEngine(
+diff --git a/chromium_src/components/search_engines/template_url_prepopulate_data.h b/chromium_src/components/search_engines/template_url_prepopulate_data.h
+index d692f54dec3a74d30c4fed1f32cd288d170b3779..6cd6bb43c4d6f81568812b3997254ee75bac5690 100644
+--- a/chromium_src/components/search_engines/template_url_prepopulate_data.h
++++ b/chromium_src/components/search_engines/template_url_prepopulate_data.h
+@@ -15,4 +15,12 @@
+ #include <components/search_engines/template_url_prepopulate_data.h>  // IWYU pragma: export
+ #undef GetPrepopulatedFallbackSearch
+ 
++namespace TemplateURLPrepopulateData {
++// ClearPath: the only search "engine" of the browser, ClearPath's local Search
++// page (https://boundary.web3.internal/search). Its sync_guid:
++inline constexpr char kWeb3LocalSearchGuid[] =
++    "web3-browser-local-search-placeholder";
++std::unique_ptr<TemplateURLData> Web3LocalSearchPlaceholder();
++}  // namespace TemplateURLPrepopulateData
++
+ #endif  // BRAVE_CHROMIUM_SRC_COMPONENTS_SEARCH_ENGINES_TEMPLATE_URL_PREPOPULATE_DATA_H_
+diff --git a/chromium_src/components/search_engines/template_url_starter_pack_data.cc b/chromium_src/components/search_engines/template_url_starter_pack_data.cc
+index 79d758fefcc1238122a5aeeab8ede19b2661cc3b..e3ac4ee25126f382983da2057e75789b96c3a344 100644
+--- a/chromium_src/components/search_engines/template_url_starter_pack_data.cc
++++ b/chromium_src/components/search_engines/template_url_starter_pack_data.cc
+@@ -25,28 +25,20 @@
+ namespace {
+ 
+ constexpr char kChromeSchema[] = "chrome://";
+-constexpr char kBraveSchema[] = "brave://";
++constexpr char kBraveSchema[] = "clearpath://";
+ 
+ }  // namespace
+ 
+ namespace template_url_starter_pack_data {
+ 
+ // Update this whenever a change is made to any Brave-defined starter pack data.
+-const int kCurrentBraveDataVersion = 1;
+-
+-const StarterPackEngine ask_brave_search = {
+-    .name_message_id = IDS_SEARCH_ENGINES_STARTER_PACK_ASK_BRAVE_SEARCH_NAME,
+-    .keyword_message_id =
+-        IDS_SEARCH_ENGINES_STARTER_PACK_ASK_BRAVE_SEARCH_KEYWORD,
+-    .favicon_url = nullptr,
+-    .search_url = "https://search.brave.com/ask?q={searchTerms}",
+-    .destination_url = "https://search.brave.com",
+-    .id = StarterPackId::kAskBraveSearch,
+-    .type = SEARCH_ENGINE_STARTER_PACK_ASK_BRAVE_SEARCH,
+-};
+-
+-const StarterPackEngine* brave_engines[] = {&bookmarks, &history, &tabs,
+-                                            &ask_brave_search};
++// ClearPath data version 4: no "Ask Brave Search" entry; starter-pack addresses use clearpath://.
++const int kCurrentBraveDataVersion = 4;
++
++// ClearPath: the browser's own bookmarks, history and tabs only; no
++// conventional search provider ("Ask Brave Search" sent the words to
++// search.brave.com).
++const StarterPackEngine* brave_engines[] = {&bookmarks, &history, &tabs};
+ 
+ int GetDataVersion() {
+   return GetDataVersion_ChromiumImpl() + kCurrentBraveDataVersion;
+@@ -71,9 +63,8 @@ std::vector<std::unique_ptr<TemplateURLData>> GetStarterPackEngines() {
+ }
+ 
+ std::u16string GetDestinationUrlForStarterPackId(StarterPackId id) {
+-  if (id == StarterPackId::kAskBraveSearch) {
+-    return base::UTF8ToUTF16(ask_brave_search.destination_url);
+-  }
++  // ClearPath: StarterPackId::kAskBraveSearch has no definition any
++  // more; Chromium's lookup returns an empty string for an unknown id.
+   return GetDestinationUrlForStarterPackId_ChromiumIml(id);
+ }
+ 
+diff --git a/chromium_src/components/search_engines/template_url_starter_pack_data.h b/chromium_src/components/search_engines/template_url_starter_pack_data.h
+index 92317c67afff8cce903bb1ecfe8200e3e49b99c0..ec97d41b17b0c7d03c7206fa78dc460c44653368 100644
+--- a/chromium_src/components/search_engines/template_url_starter_pack_data.h
++++ b/chromium_src/components/search_engines/template_url_starter_pack_data.h
+@@ -20,8 +20,6 @@
+ 
+ namespace template_url_starter_pack_data {
+ 
+-extern const StarterPackEngine ask_brave_search;
+-
+ std::vector<std::unique_ptr<TemplateURLData>> GetStarterPackEngines();
+ 
+ }  // namespace template_url_starter_pack_data
+diff --git a/chromium_src/components/search_engines/util.cc b/chromium_src/components/search_engines/util.cc
+index 1b2e65fd5da6c83ec7594074e1329846f18f9c0d..001cec069c3708752f9dc01cdd94ea915575b417 100644
+--- a/chromium_src/components/search_engines/util.cc
++++ b/chromium_src/components/search_engines/util.cc
+@@ -8,6 +8,8 @@
+ #include <algorithm>
+ #include <ranges>
+ 
++#include "brave/components/search_engines/brave_web2_engine_check.h"
++
+ #define GetSearchProvidersUsingKeywordResult \
+   GetSearchProvidersUsingKeywordResult_ChromiumImpl
+ #include <components/search_engines/util.cc>
+@@ -28,6 +30,31 @@ void GetSearchProvidersUsingKeywordResult(
+       keyword_result, service, prefs, template_url_data_resolver, template_urls,
+       default_search_provider, search_terms_data, out_updated_keywords_metadata,
+       removed_keyword_guids);
++  // ClearPath: drop every stored web2 search engine row (Google,
++  // Bing, DuckDuckGo, Brave Search, ... any prepopulated id, or a row whose
++  // address is a Brave host or a known web search engine, typed by hand or
++  // not; see brave_web2_engine_check.h). The row is also
++  // deleted from the Web Data keywords table, so it does not come back at the
++  // next start. This runs on every profile load, whatever the stored data
++  // version is. The default search engine is not decided here: when the stored
++  // default was a web2 engine, DefaultSearchManager (default_search_manager.cc)
++  // already answers FROM_FALLBACK with the Web3 placeholder, which
++  // TemplateURLService adds as a row when it is missing, so the default is
++  // never empty.
++  if (template_urls) {
++    std::erase_if(*template_urls, [&](std::unique_ptr<TemplateURL>& t_url) {
++      if (!web2_engine_check::IsWeb2SearchEngine(t_url->data())) {
++        return false;
++      }
++      if (service) {
++        service->RemoveKeyword(t_url->id());
++      }
++      if (removed_keyword_guids) {
++        removed_keyword_guids->insert(t_url->sync_guid());
++      }
++      return true;
++    });
++  }
+   // Resort template_urls in the order of prepopulated search engines.
+   if (template_urls && !template_urls->empty()) {
+     TemplateURLPrepopulateData::PrepopulatedEngineVector prepopulated_engines =
+diff --git a/chromium_src/components/security_interstitials/content/https_only_mode_blocking_page.cc b/chromium_src/components/security_interstitials/content/https_only_mode_blocking_page.cc
+index bf2f72b19126cf581aad70ad4a44b22dcc959fe6..71de943954a30b082cf35a9a96c7f27d4bee41be 100644
+--- a/chromium_src/components/security_interstitials/content/https_only_mode_blocking_page.cc
++++ b/chromium_src/components/security_interstitials/content/https_only_mode_blocking_page.cc
+@@ -11,8 +11,9 @@
+ namespace security_interstitials {
+ 
+ namespace {
++// ClearPath: "Learn more" opens ClearPath's own help.
+ constexpr char kBraveLearnMoreLink[] =
+-    "https://support.brave.app/hc/en-us/articles/15513090104717";
++    "https://boundary.web3.internal/help#settings-security";
+ }  // namespace
+ 
+ }  // namespace security_interstitials
+diff --git a/chromium_src/components/sync/service/sync_internals_util.cc b/chromium_src/components/sync/service/sync_internals_util.cc
+index 7811bb56f4b33bf65cf817ae92880520978bd473..a2bfb7645aef3a748b17d5afcff56d9b8acd4ac8 100644
+--- a/chromium_src/components/sync/service/sync_internals_util.cc
++++ b/chromium_src/components/sync/service/sync_internals_util.cc
+@@ -22,7 +22,7 @@ base::DictValue ConstructAboutInformation(
+   auto about_info = ConstructAboutInformation_ChromiumImpl(
+       include_sensitive_data, service, channel);
+ 
+-  Section section_brave_sync("Brave Sync", /*is_sensitive=*/false);
++  Section section_brave_sync("Sync", /*is_sensitive=*/false);
+ 
+   base::ListValue* details = about_info.FindList(kDetailsKey);
+   DCHECK_NE(details, nullptr);
+diff --git a/chromium_src/components/translate/core/browser/translate_manager.cc b/chromium_src/components/translate/core/browser/translate_manager.cc
+index b7b0c2d4bfbf5414aa9898f98dfbeb2491458552..17c47e746ba8b68b0ed998e741dc4d6223a2f1b4 100644
+--- a/chromium_src/components/translate/core/browser/translate_manager.cc
++++ b/chromium_src/components/translate/core/browser/translate_manager.cc
+@@ -5,6 +5,21 @@
+ 
+ #include "components/translate/core/browser/translate_manager.h"
+ 
+-#define HasAPIKeyConfigured BraveHasAPIKeyConfigured
++#include "google_apis/google_api_keys.h"
++
++namespace google_apis {
++// ClearPath: Brave's translation service
++// (translate.brave.com) refuses ClearPath: it needs a Brave services key and
++// ClearPath has none.
++// The translation request carries the page's text, so it must not be sent for
++// nothing: translation is treated as unavailable, exactly as Chromium does
++// without an API key (no offer, no "Translate to ..." menu item, nothing
++// sent). Brave's own check answered "configured" unconditionally.
++inline bool ClearPathTranslateServiceAvailable() {
++  return false;
++}
++}  // namespace google_apis
++
++#define HasAPIKeyConfigured ClearPathTranslateServiceAvailable
+ #include <components/translate/core/browser/translate_manager.cc>
+ #undef HasAPIKeyConfigured
+diff --git a/chromium_src/components/translate/core/browser/translate_script.cc b/chromium_src/components/translate/core/browser/translate_script.cc
+index db35f94e17678e9171cefc23bd7ee9a11bc5551f..b45acc9dbe70a8d539bddfc7470ad583f567fcd9 100644
+--- a/chromium_src/components/translate/core/browser/translate_script.cc
++++ b/chromium_src/components/translate/core/browser/translate_script.cc
+@@ -28,29 +28,23 @@ std::string GetAPIKey() {
+ 
+ namespace translate {
+ 
+-// Redirect the translate script request to the Brave endpoints.
++// ClearPath: the script address is not rewritten to
++// translate.brave.com (Brave's translation server, which refuses ClearPath
++// and would receive the page's text).
+ GURL ChromiumTranslateScript::AddHostLocaleToUrl(const GURL& url) {
+-  GURL result = ::translate::AddHostLocaleToUrl(url);
+-  const GURL google_translate_script(kScriptURL);
+-  if (result.host() == google_translate_script.host()) {
+-    const GURL brave_translate_script(kBraveTranslateScriptURL);
+-    GURL::Replacements replaces;
+-    replaces.SetHostStr(brave_translate_script.host());
+-    replaces.SetPathStr(brave_translate_script.path());
+-    return result.ReplaceComponents(replaces);
+-  }
+-  return result;
++  return ::translate::AddHostLocaleToUrl(url);
+ }
+ 
++// ClearPath: ClearPath has no page translation, so the translate
++// script is never requested from any server, whatever path asks for it (the
++// offer and the menu item are already off: translate_manager.cc). The caller
++// gets "failed" asynchronously, exactly as Brave's own "translation not
++// available" branch did.
+ void TranslateScript::Request(RequestCallback callback,
+                               bool is_incognito,
+                               PrefService* prefs) {
+-  if (!IsBraveTranslateGoAvailable()) {
+-    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+-        FROM_HERE, base::BindOnce(std::move(callback), false));
+-    return;
+-  }
+-  ChromiumTranslateScript::Request(std::move(callback), is_incognito, prefs);
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE, base::BindOnce(std::move(callback), false));
+ }
+ 
+ void TranslateScript::OnScriptFetchComplete(bool success,
+diff --git a/chromium_src/components/translate/core/common/translate_util.cc b/chromium_src/components/translate/core/common/translate_util.cc
+index 8c77a364087b7cafd98f1ad0b1035b4c1c8f7fec..cdcf33920891ffc816a08c130393e77b2262a7b5 100644
+--- a/chromium_src/components/translate/core/common/translate_util.cc
++++ b/chromium_src/components/translate/core/common/translate_util.cc
+@@ -5,29 +5,17 @@
+ 
+ #include "components/translate/core/common/translate_util.h"
+ 
+-#include "brave/components/translate/core/common/brave_translate_constants.h"
+-
+-#define GetTranslateSecurityOrigin GetTranslateSecurityOrigin_Chromium
++// ClearPath: the security origin is not redirected to
++// translate.brave.com; Chromium's own GetTranslateSecurityOrigin() is used. It
++// names an origin only (nothing is requested): ClearPath never fetches a
++// translate script (translate_script.cc).
+ #define IsTFLiteLanguageDetectionEnabled \
+   IsTFLiteLanguageDetectionEnabled_Chromium
+ #include <components/translate/core/common/translate_util.cc>
+-#undef GetTranslateSecurityOrigin
+ #undef IsTFLiteLanguageDetectionEnabled
+ 
+ namespace translate {
+ 
+-// Redirect native translate requests to the translate.brave.com (expect the
+-// script request).
+-GURL GetTranslateSecurityOrigin() {
+-  std::string security_origin(kBraveTranslateOrigin);
+-  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+-  if (command_line->HasSwitch(switches::kTranslateSecurityOrigin)) {
+-    security_origin =
+-        command_line->GetSwitchValueASCII(switches::kTranslateSecurityOrigin);
+-  }
+-  return GURL(security_origin);
+-}
+-
+ bool IsTFLiteLanguageDetectionEnabled() {
+   // This feature is always disabled in Brave.
+   return false;
+diff --git a/chromium_src/components/url_formatter/elide_url.cc b/chromium_src/components/url_formatter/elide_url.cc
+index f162218eeb266530549f878661a6e4d505f6259f..f0d4fa752181904190bc49a3f4b40d8fa7398304 100644
+--- a/chromium_src/components/url_formatter/elide_url.cc
++++ b/chromium_src/components/url_formatter/elide_url.cc
+@@ -17,7 +17,7 @@ std::u16string FormatOriginForSecurityDisplay(
+     const url::Origin& origin,
+     const SchemeDisplay scheme_display) {
+   const url::Origin updated_origin = url::Origin::CreateFromNormalizedTuple(
+-      origin.scheme() == "chrome" ? "brave" : origin.scheme(), origin.host(),
++      origin.scheme() == "chrome" ? "clearpath" : origin.scheme(), origin.host(),
+       origin.port());
+   return FormatOriginForSecurityDisplay_ChromiumImpl(updated_origin,
+                                                      scheme_display);
+diff --git a/chromium_src/components/variations/variations_seed_store.cc b/chromium_src/components/variations/variations_seed_store.cc
+index 1b51559d78017130d9323b829bbe25ef9fae23f7..2e257c9339d5c3713e4e185560708e9c869de389 100644
+--- a/chromium_src/components/variations/variations_seed_store.cc
++++ b/chromium_src/components/variations/variations_seed_store.cc
+@@ -46,15 +46,24 @@ const crypto::keypair::PublicKey& PublicKeyWrapper::GetPublicKey(
+     return public_key;
+   }
+ 
++  // Web3 browser (ClearPath): Brave's
++  // remote experiment configuration ("variations seed") is not accepted. A
++  // seed can switch engine features on or off that ClearPath depends on
++  // (sync, accounts, preloading), outside ClearPath's own code. ClearPath
++  // never asks for a seed (no seed server is set, brave_main_delegate.cc),
++  // and this is the second layer: a P-256 public key whose private key was
++  // discarded when it was made, so that every seed - one an
++  // earlier version stored, or one that arrives anyway - fails its signature
++  // check, is deleted by Chromium and nothing of it is applied.
+   static constexpr uint8_t kBravePublicKeyBytes[] = {
+       0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
+       0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03,
+-      0x42, 0x00, 0x04, 0xbb, 0x6e, 0xed, 0x61, 0xf1, 0xfb, 0xf5, 0x4c, 0xfe,
+-      0xda, 0x7b, 0xad, 0xb6, 0x18, 0x27, 0x42, 0xa2, 0xbd, 0x14, 0x95, 0xb5,
+-      0x11, 0x2d, 0xf4, 0xc4, 0x89, 0x63, 0x2f, 0x26, 0xa2, 0x18, 0xa1, 0x36,
+-      0xe5, 0x6f, 0x38, 0x45, 0x5d, 0x40, 0x9a, 0x2a, 0x07, 0xbd, 0xcc, 0x35,
+-      0x33, 0xa5, 0x51, 0xcf, 0x8d, 0xe8, 0xf7, 0x98, 0xa3, 0x69, 0xad, 0xe4,
+-      0x88, 0xf9, 0xa1, 0x60, 0xc2, 0x6f, 0x84,
++      0x42, 0x00, 0x04, 0x1a, 0x59, 0xb9, 0xe9, 0xdf, 0xd9, 0x68, 0xca, 0x75,
++      0x03, 0xa9, 0x32, 0x22, 0x44, 0x67, 0x11, 0xa4, 0x77, 0xe0, 0xde, 0xfb,
++      0xaf, 0x5e, 0x2e, 0x10, 0xe0, 0x89, 0x80, 0x6a, 0xbd, 0xe1, 0x2f, 0xc1,
++      0x1c, 0xdf, 0x01, 0x9b, 0x17, 0x06, 0x53, 0x62, 0x67, 0x36, 0xf2, 0x61,
++      0x12, 0xfc, 0x88, 0xf7, 0xe4, 0xc1, 0xbe, 0x49, 0xf4, 0x93, 0xc2, 0x80,
++      0xb7, 0xd7, 0x69, 0x75, 0x55, 0x2e, 0x65,
+   };
+ 
+   static const base::NoDestructor<crypto::keypair::PublicKey> kBravePublicKey(
+diff --git a/chromium_src/components/webui/chrome_urls/resources/app.html.ts.lit_mangler.ts b/chromium_src/components/webui/chrome_urls/resources/app.html.ts.lit_mangler.ts
+index 74f9f5d28330c0148e71916d859f33978e5192c9..32f7748ef4c5ec484dc4c2125e164d8763f9fe25 100644
+--- a/chromium_src/components/webui/chrome_urls/resources/app.html.ts.lit_mangler.ts
++++ b/chromium_src/components/webui/chrome_urls/resources/app.html.ts.lit_mangler.ts
+@@ -5,16 +5,35 @@
+ 
+ import { mangle, mangleAll } from 'lit_mangler'
+ 
++// ClearPath (Android): a row of the URL list whose visible text contains
++// "brave" (case-insensitive) is hidden, so searching the page for "brave" finds nothing. Only the row
++// is hidden: the page behind it still exists and loads when its address is typed. |urlExpr| is the
++// lit expression that evaluates to the row's URL text. The <li> is replaced by an identical one that
++// has the boolean binding ?hidden (setAttribute() cannot create an attribute named "?hidden", the
++// HTML parser can).
++const hideBraveRow = (li: Element, urlExpr: string) => {
++  const holder = li.ownerDocument.createElement('template')
++  holder.innerHTML = `<li ?hidden="\${/brave/i.test(${urlExpr})}"></li>`
++  const row = holder.content.firstElementChild
++  if (!row) {
++    throw new Error('[chrome_urls override] Could not build hidden row')
++  }
++  while (li.firstChild) {
++    row.appendChild(li.firstChild)
++  }
++  li.replaceWith(row)
++}
++
+ // Rewrite H2 text content
+ mangle((element) => {
+   const h2 = element.querySelector('h2')
+   if (!h2) {
+     throw new Error('[chrome_urls override] Missing H2 element')
+   }
+-  h2.textContent = 'List of Brave URLs'
++  h2.textContent = 'List of ClearPath URLs'
+ })
+ 
+-// Rewrite chrome://chrome-urls -> brave://chrome-urls
++// Rewrite chrome://chrome-urls -> clearpath://chrome-urls (ClearPath shows its pages as clearpath://, like its address bar)
+ mangle((element) => {
+   const anchor = element.querySelector('a')
+   if (!anchor) {
+@@ -23,13 +42,10 @@ mangle((element) => {
+   if (anchor.textContent !== 'chrome://chrome-urls') {
+     throw new Error('[chrome_urls override] Unexpected anchor textContent')
+   }
+-  anchor.textContent = 'brave://chrome-urls'
++  anchor.textContent = 'clearpath://chrome-urls'
+ }, x => x.text.includes('href="#"'))
+ 
+-// Rewrite standard chrome URLs to use brave: scheme (these appear under the
+-// "List of Brave URLs" header) and rewrite internal debugging page URLs to use
+-// brave: scheme (these appear under the "Internal Debugging Page URLs" header
+-// when the debugging pages are enabled)
++// Standard chrome URLs and internal debugging page URLs.
+ mangleAll((element) => {
+   const anchor = element.querySelector('a')
+   if (!anchor) {
+@@ -38,13 +54,15 @@ mangleAll((element) => {
+   if (anchor.textContent !== '\${item.url}') {
+     throw new Error('[chrome_urls override] Unexpected anchor textContent')
+   }
+-  anchor.textContent = '\${item.url.replace(/chrome:/, "brave:")}'
++  anchor.textContent = '\${item.url.replace(/chrome:/, "clearpath:")}'
++  const row = anchor.closest('li')
++  if (!row) {
++    throw new Error('[chrome_urls override] Missing list item for anchor')
++  }
++  hideBraveRow(row, 'item.url')
+ }, x => x.text.includes('href="${item.url}"'))
+ 
+-// Rewrite inactive chrome URLs to use brave: scheme (these also appear under
+-// the "List of Brave URLs" header) and rewrite internal debugging page URLs to
+-// use brave: scheme (these appear under the "Internal Debugging Page URLs"
+-// header when the debugging pages are disabled)
++// Inactive chrome URLs and internal debugging page URLs.
+ mangleAll((element) => {
+   const listItem = element.querySelector('li')
+   if (!listItem) {
+@@ -53,11 +71,11 @@ mangleAll((element) => {
+   if (listItem.textContent !== '\${item.url}') {
+     throw new Error('[chrome_urls override] Unexpected list item textContent')
+   }
+-  listItem.textContent = '\${item.url.replace(/chrome:/, "brave:")}'
++  listItem.textContent = '\${item.url.replace(/chrome:/, "clearpath:")}'
++  hideBraveRow(listItem, 'item.url')
+ }, x => x.text.includes('<li>${item.url}</li>'))
+ 
+-// Rewrite command URLs to use brave: scheme (these appear under the
+-// "Command URLs for Debug" header)
++// Command URLs ("Command URLs for Debug").
+ mangle((element) => {
+   const listItem = element.querySelector('li')
+   if (!listItem) {
+@@ -66,5 +84,6 @@ mangle((element) => {
+   if (listItem.textContent !== '\${item}') {
+     throw new Error('[chrome_urls override] Unexpected list item textContent')
+   }
+-  listItem.textContent = '\${item.replace(/chrome:/, "brave:")}'
++  listItem.textContent = '\${item.replace(/chrome:/, "clearpath:")}'
++  hideBraveRow(listItem, 'item')
+ }, x => x.text.includes('<li>${item}</li>'))
+diff --git a/chromium_src/components/webui/flags/resources/app.html.ts.lit_mangler.ts b/chromium_src/components/webui/flags/resources/app.html.ts.lit_mangler.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7de82eb1060cd97dce0fc4a9ab0074069ce6d68
+--- /dev/null
++++ b/chromium_src/components/webui/flags/resources/app.html.ts.lit_mangler.ts
+@@ -0,0 +1,22 @@
++// Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import { mangle } from 'lit_mangler'
++
++// ClearPath chrome://flags has no "try our beta / dev
++// channel" promotion. ClearPath has no such channels to promote (Chromium's
++// text names Chrome; the engine's override script named the engine maker).
++// The whole <p id="promos"> block is removed from the template, so none of its
++// text or links is in the page (hiding it is not enough: the text stayed in
++// the page). Nothing else reads it: shouldShowPromos_() only feeds its own
++// "hidden" binding, and the override script's loop over the two spans finds
++// nothing and is gone too (brave_flags_overrides.js).
++mangle((element) => {
++  const promos = element.querySelector('#promos')
++  if (!promos) {
++    throw new Error('[flags override] Missing #promos block')
++  }
++  promos.remove()
++}, (t) => t.text.includes('id="promos"'))
+diff --git a/chromium_src/components/webui/flags/resources/experiment.html.ts.lit_mangler.ts b/chromium_src/components/webui/flags/resources/experiment.html.ts.lit_mangler.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac0d6c92654232b3f6fb2f06bc41333ff556c98b
+--- /dev/null
++++ b/chromium_src/components/webui/flags/resources/experiment.html.ts.lit_mangler.ts
+@@ -0,0 +1,35 @@
++// Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import { mangle } from 'lit_mangler'
++
++// ClearPath: chrome://flags does not display a flag's id
++// (the "#..." link under its description). The id is a machine identifier: it
++// is the flag's stored internal name and stays unchanged. The link element and
++// its href are kept, only hidden, so chrome://flags/#<id> still jumps to the
++// flag. Both templates (the normal link and the search-hit clone, whose text
++// the search code fills in) get the same style attribute.
++const hideFlagIds = (element: DocumentFragment, what: string) => {
++  const anchor = element.querySelector('a.permalink')
++  if (!anchor) {
++    throw new Error(`[flags override] Missing ${what} permalink anchor`)
++  }
++  anchor.setAttribute(
++    'style',
++    'display: none',
++  )
++}
++
++mangle(
++  (element) => hideFlagIds(element, 'search-hit'),
++  (t) => t.text.includes('permalink clone'),
++)
++
++mangle(
++  (element) => hideFlagIds(element, 'normal'),
++  (t) =>
++    t.text.includes('class="permalink"')
++    && !t.text.includes('permalink clone'),
++)

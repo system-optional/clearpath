@@ -1,0 +1,439 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 031/106] ClearPath: build
+
+---
+ .../common/favicon_ntp.png                    | Bin 641 -> 537 bytes
+ .../common/favicon_ntp.png                    | Bin 1540 -> 1423 bytes
+ build/clearpath_version.gni                   |  16 ++++++
+ build/commands/lib/branding.js                |  52 +++++++++++++----
+ build/commands/lib/gitPatcher.js              |  25 ++++++++-
+ build/config.gni                              |  24 ++++++--
+ build/webpack/webpack.config.ts               |  53 +++++++++++++++++-
+ build/win/BUILD.gn                            |   4 +-
+ 8 files changed, 155 insertions(+), 19 deletions(-)
+ create mode 100644 build/clearpath_version.gni
+
+diff --git a/build/chromium/resources/chrome/app/theme/default_100_percent/common/favicon_ntp.png b/build/chromium/resources/chrome/app/theme/default_100_percent/common/favicon_ntp.png
+index bfdfcfd5fc2453c901802556c3f649426b629111..bb97ffd6c8061ceafbae8353a44fd39d87952fe8 100644
+GIT binary patch
+delta 512
+zcmV+b0{{Ji1(^hpBYy$lNkl<Zc-qyHKWGzi6vw~sewW|n?vg7p*J~~$Xe!i7aWNF?
+zU>k}ex+sW?h;?W;l_DLS935O-1SyzB-KyYFC{>Dsh!#alGgQIU!5Gb-l6u$FBzL`Y
+z5^HVLP5g}S@%{3?UmozUp{)Zm(RY%-Gt3V#k;06V7LWy<2Y;zkiSm?Y$|)nJBqE>I
+zK3~e_GE?Gav0?Te0nt4GAYvdQ5HSFR0Fw}8LFmCQNK9#EbD1ds_{qR0q3n3hFoQsZ
+z27w8Jx8X9^b9RH=tC|?q%5HgM_3Of^wh^|HNF2B#i=7juk`5c<zGegV`RT=xTi^F$
+zJ7GMY?q!_M#ed|1_%3A#l5cn=mcR4p#Sd}Y3wHJ#KNe#>*|dIIOYTTYlBBQ?4I6Lj
+zODOs;?UmJq{e@R|-~Ckt02n{_`b0|UzW=;d6mrfJtlLYEmuIgJ|2D#AT(N8wnCVwS
+zRWN}=m38xv9UMLUa42q=H`GvMPaQ0<=)XnFSVM=b!+EJzCb#Y2(BSR8F}?qpCMG*9
+z{skqe2s^X_Ujsr>6-t;|txEpp?B$X1UkomcJ)PI7uYb8#azFa{^;)=4QM;rnkEmQy
+z#HQD@9?VRfy|(QukDi%6XxIG#tN4C$X8xju|B7#cpO-sBjoA_a0000<MNUMnLSTX}
+CIQZBA
+
+delta 617
+zcmV-v0+#)m1c3#RBYyx1a7bBm000XU000XU0RWnu7ytkO0drDELIAGL9O(c600d`2
+zO+f$vv5yP<VFdsH0v1U`K~#7FeUm?EQ&AMge<ySit;WTFi}By$VhRo-sLdd_C=mxY
+zZFV7wIM;%pi_khKNWm009b$D7gd~Gf5b*^milW9rak3E=Nq>{P>v!L4@`9v2aJc8)
+zcfNDK^WAfe|IFpd@Rtf*cFK(oj<y+H*PzXq1vCfqZ2&k<$T5NP@@xe31-eRUv*Iq$
+z`iK^F`>3^7z@6bdp_O!sWB<6R5PWOEp*&IivI^_cL`4@Acf@GfO<04ukrf`hqIGM=
+zxL#pZ`_(iia)0oq4k<SKtyIik{d&75@TUN77T}5!zc*sPpm?efv$|D=(X?k4VR{VG
+z>^=ZnGID)iz6a0e;ZM^Sha+m`Y%yW7Q3ZZ1WfKMv@L9BGFC|GYq|qMb?3I5AlKmUX
+z`P%Tv`9TI%q#sXaViu>0UJtmf<gWHdH^tyPQ*eJeZhtxyrpLe@Qq$u3x<~_W=O$sj
+zsBV|O#p!tORW&*dvoE@VV6cUlh5q!vy?9Scjt4U?ioNZ~^#0a+!AR0vs)lKtp3TKQ
+z`x&_V+W0MEvsdA*FpGUH%6(KHABNRPac{nj4e8joWnkYJybt<Rg{mdQ2h5$+8wfSh
+zUHr5;PGT30pJMR16pwO8=^a<KMRLOn_=nWCvXsxpMS8BZWeMET$t?=@js|O)JHezo
+zZqDTh-BDf5VV2xME)L7JHHu_tSw)onGcMS|@KgT*p%Ksnmiw#K00000NkvXXu0mjf
+DVR9l|
+
+diff --git a/build/chromium/resources/chrome/app/theme/default_200_percent/common/favicon_ntp.png b/build/chromium/resources/chrome/app/theme/default_200_percent/common/favicon_ntp.png
+index 8387793d0f058c18ebf62fd6601da6e1a19d7c4c..94bfd7598315cf3c233ff5de543c46ff50b7fdff 100644
+GIT binary patch
+delta 1405
+zcmV-@1%mp7437(tBYy=}Nkl<Zc-rk(YlvOd75>)RuXE15=RRhxdCc6XF&f{Z#Wbaf
+z(9#GdM8OwE8);gJAR5HhKmHKZM(i&^s8o?@p-?QP+C~VdC~ADQ(cp-QF+)t^Bbkgd
+zx%bX}oqNtbXK#OKil!4a$!LGn@5g??Ui({n?X|zn0=~!p7=QFl78Q%<m;W>VytOVP
+z0B|m#To@1lSnE;XJhIM^v3b^Bj&nK`z8Vyo1F5AEI@3Zrrjebiw*!FuI`X;0=RVF%
+zYsfK}Bpf7|2+9QzWFTN5DS$u#Bk~Y7L?BD>sEnenAQXcb@GB^(0t#LT!xFW)6=5d=
+z0N}48pI1HSUVkQ90|yX&Ay^Lh^3;I{u-1Y&gLNs0Q)DgyIDvJ25Ib0#A$1O8&27Ir
+zY%7jNK3F|-tswCbKwu)k5r`Os&w4lplK_Fi{MlSE1CAhs0GxxT6eKhP<%3Crg}}b{
+z-uE7UbNMZYd1kzVf#K7u(qWy2-NGbbog*R#3rhqBTz^JPOsVU$WJi5VBw<C*W~?a@
+zl%;1#L4KV2@VpRF7D2GVbhpuX@ZT4m{Y9=B9jNW!{V{+Q$C}ZLhc2(AZ2l~ax}fhO
+zSY;7sF%lW0nKa@9(e|GnX~VPioKCL(Y;7viF{#8#3qUFZ2L%=yQQGT%6z#a~pYPs0
+zdZe8^QGeo6>B3SN`i}$YWm=b@P(;C>598(_C+7f89;)%4OE$lI>&}_%PsoA!)g@O6
+zrV+tGDW~Tm;2{*%FmgN(0S}_<8n12|y>j^p3(-s%TCns_LWp%9pM;{n5Fu4j(hHz$
+z8J-C73EtoM^tQEk&x#U$NtovTc#hEhe|fUBuz&2IjRCzF1*#%1D-a0aNFYImO!d)n
+zQ&H1>yuH!ecl$eUJ@EQW`-x*AuP$138Qa#@q5P7{qWmhH6|TU^-i4?ZPeUO%359$K
+zWIT|k&_RM!^;N{lFy+;{TxC&K+rRbY<Bq_&i*NkBj&r|QP+Ha*$e-FN=PD-j0~zGB
+zE`RH=ke9wl;n3=5n235f7}YV6j-!rowA=(@G|_GDy5@t|{`kakCE=j?;iFr|Hr)2s
+z2ag<e&3)^~wk!-!T~6Ag4&~6!Le$eKkkGIxLzm}20^o^RNy4LH{m)-qa&hHHTlcoQ
+z*prN7!hM8>-H$%nNc&y%4((p?;R_?r&wsiQ9mZpS`N<n~j$DglBql*@VvsKYEucID
+zFUT*ORUtYOw{O^SU^2Ee$<t_{fmHMX641^EG6JW@&AJ0?Zrr@IoS*k_*_`r&dN-r}
+zG=WJmiO96!*g;DJf&fDzj`ZJ8I0sg(dgjtnICz)u<<BaZfjOG<qG`LRyJ<934Sy}w
+zL}p?@J4j6s5)i^7YmIMxY2*5(#}$DqR=zY+42Cby$;zNH9>++Kiarje9YkshP0>W(
+z>mpGJgwIe$Lwgd!FtibHX}edSs^4%-I<R{6bAK(X1uF}3r~qOloFEo4x}t-wYNIRK
+zNOTXGOyE2~7y;!gXkS4E3d&P3zJEm8JUH3evuo+I8#nCzMh;wk_2xgE7B0EjM}a%B
+zMbGxpa&2^U8`D%nY}$xa59~QuMKC!7=_%-(2jwf6oPqWg(&qTV&cwclp1$*!zdPC?
+z|LY2Fx#^Wx&MRHKtlc5Bx)yyGqwSh#aUIiCL!@eHs-jqjx-SC3%J)h7M0UypF?ZYO
+zwRiOz&F8XKW8|rOHXJyn&*-<m8GY~c;yGvT9-q#}Cii?eolL#oj1TQfP<y+Zi$+JE
+zyz7l`tuDC#j%}~?dTRcT13P~G<fiNY@ts#F*IxTK{e7MGe~C{4;kN({74gdr00000
+LNkvXXu0mjf9ZRs7
+
+delta 1523
+zcmV<P1q}L+3xo`iBYyx1a7bBm000&x000&x0ZCFM@Bjb+0drDELIAGL9O(c600d`2
+zO+f$vv5yP<VFdsH1(``iK~#7FrB_jilvNb|&LmW7I2)1WOS5Xe#q3%^La{SuW+6Ch
+zMp1~f5ETWffiFh5LiJ#gZeYGht_1}VIr~tUSTjp+W$iA7m46ye4<+=_PHGUf|D3*i
+z&;S23|NLX?>VZ4=pZni?&v(9a?)lFZT&Czl*or3hp(zSgVb4Ln2>8>4wSXf{@EywX
+z4Gv$<zH&K}sJz7Ph$)HygwIV6!2So^&i|JNffZ#ElUEHuOUU70d`s)H-eRXny+REw
+z51&P-H0s@W1Al*`Uw%Y=P5|^#^kGI0(ULx>x2VC*7MW5<ySLCRjQ|B<@5X0TV@8^o
+z_P`C)B<Byw=_D%&0Qwm6w6?~H*_JZ*LP7<q2?pl(n4<I3=6^Rn6S^pffJr;Z1_2hO
+z-U1;B%T=nTTw4o!^T1PkfuE;<shU~6lw<jVH7BRJ-+!l!xu4kIk^^q<V}Bd)_HM<=
+zNoRnxfv9tT2cn(?unF9a03s{FMK^J?SH1ui=Ws>xTOHW65@<9K$A>Z58v)3~RD4A0
+z;i%yxVN)*HdF0BKJ6VzgMm`P|h#9L|iIh8;7d<fAv;56F{hsE>hsD$XJLeuJy=NvB
+z7aM}5q<?qSh8F!!E;h^!wK3on`}tYLiax;;TY<YdZ!`PReQH251@mo(Fb2xHNmMto
+zJ)NT?I^@_P)g1-ZwX|Uk=j`9sdiQEsbrp%dhvUz3&WUPr?fGfdVor5A*Y<K=4l(-J
+z1%@n?)#Y@4c%TgIsRHkwwIFoC7Rhq5;w(P)2Y+yYbM7o8*WN&K*SK6Jp(`?_GyrYZ
+z;^(g_z+Vk?6&DlBsBl@nHMXQzv9e%_y2%CZb-WVlaX-y!YL1Hmx}fP@Fv#{&LA%Pi
+zv*v;e)2%W0ytb$5sqPdvR_aq-!8Oa-df9TwrWlY4lZ4<GJD7y|{Wv3dC~eJq!)E=$
+zHh*jVGn3DUBkB1s3^G4VwIBEzPeCIEz)MrdeD>3D_UEIDgWHoEem8DWf2J*?PSmU)
+zuO#QbOas2IsZXgIHo;W;lq3K_)dIyMwXv}gYmvNOwIldUzoM8?tiO>~7J-M$!2UMZ
+zzCqw)G{B#0i#{KK8B{I}U<TtY%~8bi?|*_ex?K?NI0U>|6`lmaf<?evRJ?U>G6>B@
+zVe)}l&%biUC%jnZB?w>~=pzK7?wmTxLL_$#ASI54bz2N>e<A(;t^rf*wL0tFe$86v
+zw0Wt8s?NEE(0cXw7iQCW;WK8(!^6P!J<6aI+*eAzcWh8?XuTPN%vfg@%%lN0AAgB`
+zdL{JT2fH<X?*i}u{kx}3*HHPzX~E8oz&o6CuHM?`{gKf9ei!jOOPYanLE^p%B4-I;
+zkuNNwqT~Lu#e%ck^(E%_2e;UwFKO7pVLLr}QvYk6$*gAefvXejGyJEVLeH!KLJ+JA
+zq~KYI0JwH@ui(jDz}hY7DxZupIDfah&#zTQfwUE@{0g4JVCRxd*Nv|6N5ujt<S~Yu
+zAHXH$)?9QF>@176YpQfx(j7qHlSQaF3Lpy8Fg7n`Hr$<F<FerMtE~u$*9qcN4S&Q_
+z($xii`36kT4SlIP&}v1&;5Oj7y%v<O4OtenI#7KH78R<lNL3k^AGA0(0DmPO#lXix
+zRE%0cy8nTilEtk1uFqN#Vg+dHo)AcQY4LrL<#}yR06d8G7-qLCz5{4nZX3Tr#0cyz
+z5QOin7hjgo;6*u!(M#$0UjQD&I$litH-ddsDQkEq2oT;4LTiJz=O*t(qGg##etbG5
+zGaCRo$^!CQ^!s}ud~$MbP;5)Ht`}{O)6gtNBx#>TdB>{Rg={c4fVU>Hp|PdT?-q2*
+zFa3-T$%*d%?k2M`kU)Es8~;N#gg*88T{KR#88UR8_RmH6Rf(=aK?|7B0aW$gR+T$f
+Z`46md8oQ46@}U3#002ovPDHLkV1f_5<Fo((
+
+diff --git a/build/clearpath_version.gni b/build/clearpath_version.gni
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f70aa5c92212973a338970a2a20f7a4be514909
+--- /dev/null
++++ b/build/clearpath_version.gni
+@@ -0,0 +1,16 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++declare_args() {
++  # ClearPath: the version people see, in ClearPath's own scheme (the package
++  # version, e.g. "1.2.3~rc<date>+<commit>"), set by the ClearPath build
++  # scripts. Empty (the default) keeps the engine's behaviour exactly.
++  # DISPLAY ONLY: nothing orders or compares builds by it. chrome://version,
++  # chrome://crashes, the About page, the Settings side bar, the chrome://flags
++  # header and --version show it (//brave/components/web3_flavor,
++  # web3_version.h). versionCode and chrome/VERSION are untouched on every
++  # platform.
++  clearpath_version_name = ""
++}
+diff --git a/build/commands/lib/branding.js b/build/commands/lib/branding.js
+index d8d273237e12d45f76f5ac5bda54898bdf4b16fe..047cfd386f4a142e5ecf674ab4d2a39338532ef3 100644
+--- a/build/commands/lib/branding.js
++++ b/build/commands/lib/branding.js
+@@ -318,15 +318,15 @@ const update = () => {
+       'text_defaults_md.css',
+     ),
+   ])
+-  // Replace chrome dark logo with channel specific brave logo.
++  // Replace chrome dark logo with the ClearPath mark (the header of Settings,
++  // History, Extensions in dark mode).
+   fileMap.add([
+     path.join(
+       config.braveCoreDir,
+-      'node_modules',
+-      '@brave',
+-      'nala',
+-      'icons',
+-      config.getBraveLogoIconName(),
++      'app',
++      'theme',
++      'brave',
++      'product_logo.svg',
+     ),
+     path.join(
+       config.srcDir,
+@@ -357,6 +357,14 @@ const update = () => {
+     ),
+   ])
+ 
++  // ClearPath macOS: on Mac each build (web3_build_flavor) has its own identity
++  // (app name, bundle id; BRANDING.mac-<flavor>) and icons
++  // (mac/clearpath-<flavor>/). DEV and LOCAL TEST share Brave's "development"
++  // channel, so the channel alone cannot tell them apart.
++  const clearpathMacFlavor =
++    config.targetOS === 'mac'
++      ? String(config.extraGnArgs.web3_build_flavor || 'dev')
++      : ''
+   // When the channel is set, we need to copy the channel-specific files.
+   let channelSpecificSourceFiles = new Set()
+   for (const branding of ['brave', 'brave_origin']) {
+@@ -365,7 +373,9 @@ const update = () => {
+       braveAppDir,
+       'theme',
+       branding,
+-      'BRANDING' + (config.channel ? `.${config.channel}` : ''),
++      clearpathMacFlavor && branding === 'brave'
++        ? `BRANDING.mac-${clearpathMacFlavor}`
++        : 'BRANDING' + (config.channel ? `.${config.channel}` : ''),
+     )
+     const brandingDest = path.join(chromeAppDir, 'theme', branding, 'BRANDING')
+     channelSpecificSourceFiles[brandingDest] = brandingSource
+@@ -379,7 +389,9 @@ const update = () => {
+       'theme',
+       branding,
+       'mac',
+-      config.channel,
++      clearpathMacFlavor && branding === 'brave'
++        ? `clearpath-${clearpathMacFlavor}`
++        : config.channel,
+       'app.icns',
+     )
+     const iconDest = path.join(
+@@ -395,14 +407,34 @@ const update = () => {
+     // chrome/app/theme/mac/Assets.car. Each channel's resource catalog is
+     // stored in brave/app/theme/$channel/Assets.car. With this copying, we
+     // don't need to modify chrome/BUILD.gn for this.
+-    const assetCatalogSource = path.join(
++    let assetCatalogSource = path.join(
+       braveAppDir,
+       'theme',
+       branding,
+       'mac',
+-      config.channel,
++      clearpathMacFlavor && branding === 'brave'
++        ? `clearpath-${clearpathMacFlavor}`
++        : config.channel,
+       'Assets.car',
+     )
++    // ClearPath macOS: Apple's Command Line Tools have no actool, so no
++    // ClearPath catalog is made (mac/tools/mbuild.sh). Bundle an empty file,
++    // never Brave's catalog; mac/tools/mpackage.sh removes it and the app
++    // shows its app.icns.
++    if (
++      clearpathMacFlavor
++      && branding === 'brave'
++      && !fs.existsSync(assetCatalogSource)
++    ) {
++      assetCatalogSource = path.join(
++        braveAppDir,
++        'theme',
++        branding,
++        'mac',
++        'clearpath-empty',
++        'Assets.car',
++      )
++    }
+     const assetCatalogDest = path.join(
+       chromeAppDir,
+       'theme',
+diff --git a/build/commands/lib/gitPatcher.js b/build/commands/lib/gitPatcher.js
+index 4f16904ad93df181a9cb0379f52fa898323cb6cc..76d399ac4c1821142ac2ad9315b7b0bbbe2c9dc9 100644
+--- a/build/commands/lib/gitPatcher.js
++++ b/build/commands/lib/gitPatcher.js
+@@ -39,6 +39,29 @@ export const patchApplyReasonMessages = [
+ // https://regex101.com/r/jP1JEP/1
+ const regexGitApplyNumStats = /^((\d|-)+\s+){2}/
+ 
++// ClearPath macOS: one `git` per patch at once (~1300) exceeds the per-user
++// process limit of an 8 GB Mac (kern.maxprocperuid 1333) -> spawn EAGAIN.
++const maxConcurrentGit = 32
++let activeGit = 0
++const gitWaiters = []
++async function withGitSlot(fn) {
++  if (activeGit < maxConcurrentGit) {
++    activeGit++
++  } else {
++    await new Promise((resolve) => gitWaiters.push(resolve))
++  }
++  try {
++    return await fn()
++  } finally {
++    const next = gitWaiters.shift()
++    if (next) {
++      next() // hand the slot over
++    } else {
++      activeGit--
++    }
++  }
++}
++
+ // Create a reverse lookup object
+ const patchApplyReasonsReverse = Object.fromEntries(
+   Object.entries(patchApplyReasons).map(([key, value]) => [value, key]),
+@@ -308,7 +331,7 @@ export class GitPatcher {
+     const applyStatArgs = ['apply', patchPath, '--numstat', '-z', ...applyArgs]
+     // Check which files patch applies to
+     return (
+-      (await util.runGitAsync(this.repoPath, applyStatArgs))
++      (await withGitSlot(() => util.runGitAsync(this.repoPath, applyStatArgs)))
+         .split(os.EOL)
+         .filter((s) => s)
+         // Intrepret `--numstat -z` line format
+diff --git a/build/config.gni b/build/config.gni
+index 9e5a1b1891742cfb3e7a3f987290edbbb5816633..0c277a37cef0c44d611cfb43ae53db316bbe7d11 100644
+--- a/build/config.gni
++++ b/build/config.gni
+@@ -6,13 +6,16 @@
+ import("//brave/build/brave_channel.gni")
+ import("//brave/build/version.gni")
+ import("//brave/components/brave_origin/buildflags/buildflags.gni")
++import("//brave/components/web3_flavor/flavor.gni")
+ import("//build/config/apple/symbols.gni")
+ import("//build/util/branding.gni")
+ import("//chrome/version.gni")
+ 
+ declare_args() {
+-  base_sparkle_update_url = ""
+-  enable_sparkle = !is_component_build && is_mac
++  # ClearPath macOS: no Sparkle. Brave's updater would fetch Brave's update feed
++  # and replace ClearPath with Brave (the feed address itself is
++  # removed, see browser/mac/sparkle_glue.mm).
++  enable_sparkle = false
+   build_sparkle = false
+ 
+   sparkle_dsa_private_key_file = ""
+@@ -64,6 +67,9 @@ if (should_generate_symbols && is_mac) {
+ 
+ if (brave_exe == "") {
+   brave_exe = brave_product_name
++  if (is_win) {
++    brave_exe = "clearpath"  # ClearPath Windows: the executable is clearpath.exe
++  }
+ }
+ 
+ brave_dist_dir = "$root_out_dir/dist"
+@@ -170,9 +176,17 @@ if (is_win) {
+   brave_product_dir_name =
+       "BraveSoftware/Brave-$_product_brand$brave_product_dir_name_suffix"
+ 
+-  if (base_sparkle_update_url == "") {
+-    base_sparkle_update_url =
+-        "https://updates.bravesoftware.com/sparkle/Brave-$_product_brand"
++  # ClearPath macOS: the profile folder (Info.plist CrProductDirName, under
++  # ~/Library/Application Support) of each build, the names the Linux builds
++  # use (web3_flavor::PackageName()). Never Brave's folder: a RELEASE build
++  # would otherwise open the profile of an installed Brave, and DEV and LOCAL
++  # TEST would share one.
++  if (web3_build_flavor == "release") {
++    brave_product_dir_name = "clearpath"
++  } else if (web3_build_flavor == "localtest") {
++    brave_product_dir_name = "clearpath-localtest"
++  } else {
++    brave_product_dir_name = "clearpath-dev"
+   }
+ }
+ 
+diff --git a/build/webpack/webpack.config.ts b/build/webpack/webpack.config.ts
+index 0133607419a198af7b90ef06893f46f492ece739..0fd06418abe4e010b7f1b2ec1be26de54a3dffa0 100644
+--- a/build/webpack/webpack.config.ts
++++ b/build/webpack/webpack.config.ts
+@@ -5,7 +5,7 @@
+ 
+ import fs from 'node:fs'
+ import path from 'node:path'
+-import type { Configuration } from 'webpack'
++import type { Compiler, Configuration } from 'webpack'
+ import {
+   deterministicOptimization,
+   deterministicIdsPlugins,
+@@ -27,6 +27,31 @@ import type { TranspileWebUiCliOptions } from './transpile-web-ui-command.ts'
+ import GenerateDepfilePlugin from './webpack-plugin-depfile.js'
+ import XHRCompileAsyncWasmPlugin from './xhr-compile-async-wasm-plugin.js'
+ 
++// In development mode webpack also writes
++// each concatenated module's readable path into the bundle ("// EXTERNAL
++// MODULE: ../out/Static/gen/...", ";// ../out/Static/gen/..."), whatever
++// output.pathinfo says (webpack/lib/optimize/ConcatenatedModule.js). Those
++// paths are made relative to the context (src/brave) by the compiler's request
++// shortener, so they named the output folder. Here the shortener names the
++// generated-files folder "gen/" instead, so the same source built in two
++// folders gives the same bundles. (Production bundles are minified and carry
++// no comments.)
++function genFolderNeutralIdentifiers(context: string, rootGenDir: string) {
++  const relativeGen = path.relative(context, rootGenDir).split(path.sep).join('/')
++  return {
++    apply(compiler: Compiler) {
++      const shortener = compiler.requestShortener
++      const shorten = shortener.shorten.bind(shortener)
++      shortener.shorten = (request?: null | string) => {
++        const shortened = shorten(request)
++        return typeof shortened === 'string' && relativeGen
++          ? shortened.split(relativeGen + '/').join('gen/')
++          : shortened
++      }
++    },
++  }
++}
++
+ export function createWebpackConfig(
+   options: TranspileWebUiCliOptions,
+ ): Configuration {
+@@ -74,6 +99,28 @@ export function createWebpackConfig(
+     // is stable across architectures.
+     webassemblyModuleFilename: '[id].module.wasm',
+     publicPath: '/',
++    // Nothing in a bundle may depend on the
++    // name of the output folder. In development mode (every non-official
++    // build) webpack wrote a comment with the module's path before each module
++    // ("../out/Static/gen/...") and put the same paths into the inline source
++    // map, so the same source built in two folders gave different
++    // resources.pak / brave_resources.pak.
++    pathinfo: false,
++    devtoolModuleFilenameTemplate: (info: {
++      absoluteResourcePath: string
++      namespace: string
++      resourcePath: string
++      loaders: string
++    }) => {
++      const fromGen = path.relative(rootGenDir, info.absoluteResourcePath)
++      const resource =
++        fromGen && !fromGen.startsWith('..') && !path.isAbsolute(fromGen)
++          ? 'gen/' + fromGen.split(path.sep).join('/')
++          : info.resourcePath
++      return `webpack://${info.namespace}/${resource}${
++        info.loaders ? '?' + info.loaders : ''
++      }`
++    },
+   }
+ 
+   if (options.output_module) {
+@@ -149,6 +196,10 @@ export function createWebpackConfig(
+       provideNodeGlobals,
+       ...chromePrefixReplacers(pathMap),
+       !options.sync_wasm && new XHRCompileAsyncWasmPlugin(),
++      genFolderNeutralIdentifiers(
++        path.resolve(options.webpack_context_dir),
++        rootGenDir,
++      ),
+     ],
+     module: {
+       rules: [
+diff --git a/build/win/BUILD.gn b/build/win/BUILD.gn
+index ed40f473c954a265c9ee7d825da64bdf7c4da2f0..776a670673254eda72fa796cb7692a5ee6643552 100644
+--- a/build/win/BUILD.gn
++++ b/build/win/BUILD.gn
+@@ -23,7 +23,7 @@ group("brave") {
+ copy("copy_exe") {
+   sources = [ "$root_out_dir/chrome.exe" ]
+ 
+-  outputs = [ "$root_out_dir/brave.exe" ]
++  outputs = [ "$root_out_dir/clearpath.exe" ]  # ClearPath Windows
+ 
+   deps = [ "//chrome:reorder_imports" ]
+ }
+@@ -31,7 +31,7 @@ copy("copy_exe") {
+ copy("copy_pdb") {
+   sources = [ "$root_out_dir/chrome.exe.pdb" ]
+ 
+-  outputs = [ "$root_out_dir/brave.exe.pdb" ]
++  outputs = [ "$root_out_dir/clearpath.exe.pdb" ]  # ClearPath Windows
+ 
+   deps = [ "//chrome:reorder_imports" ]
+ }

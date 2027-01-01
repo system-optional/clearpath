@@ -1,20 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 007/135] ClearPath: browser-root
+Subject: [PATCH 007/136] ClearPath: browser-root
 
 ---
  browser/BUILD.gn                          |  10 ++
  browser/about_flags.cc                    |  61 ++-----
  browser/brave_browser_main_extra_parts.cc |  14 +-
- browser/brave_browser_main_parts.cc       | 126 +++++++++++--
+ browser/brave_browser_main_parts.cc       | 123 +++++++++++--
  browser/brave_browser_process_impl.cc     |  30 ++--
  browser/brave_content_browser_client.cc   | 208 +++++++++++++++++-----
  browser/brave_content_browser_client.h    |   1 +
  browser/brave_local_state_prefs.cc        |  16 +-
  browser/brave_profile_prefs.cc            |  89 ++++++++-
- browser/sources.gni                       | 159 ++++++++++++++++-
- 10 files changed, 581 insertions(+), 133 deletions(-)
+ browser/sources.gni                       | 155 +++++++++++++++-
+ 10 files changed, 574 insertions(+), 133 deletions(-)
 
 diff --git a/browser/BUILD.gn b/browser/BUILD.gn
 index 0e846b95107c332cdfab93bccc67b83b3369955f..fc5a012eeba8d5cf102aacd5d39e9c8a2f32c3d2 100644
@@ -237,10 +237,10 @@ index 29c83f5f3ed3abe50db5928dc58e2a296b634708..c64a42f6e0e4677e2e65f8ae74f86c4f
  
  void BraveBrowserMainExtraParts::PostDestroyThreads() {
 diff --git a/browser/brave_browser_main_parts.cc b/browser/brave_browser_main_parts.cc
-index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c8415f4b6af 100644
+index e400bf3ce3b06c2770d1117814ce16944003f6c7..cabf6d6310b3b5a381fabaa7c0dd5c86f13d236a 100644
 --- a/browser/brave_browser_main_parts.cc
 +++ b/browser/brave_browser_main_parts.cc
-@@ -10,13 +10,37 @@
+@@ -10,13 +10,36 @@
  
  #include "base/check.h"
  #include "base/command_line.h"
@@ -249,7 +249,6 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c84
  #include "brave/browser/browsing_data/brave_clear_browsing_data.h"
  #include "brave/browser/image_metadata_stripper/file_upload_controller.h"
 +#include "brave/browser/web3/web3_approval.h"
-+#include "brave/browser/web3/web3_ct_updater.h"
 +#include "brave/browser/web3/web3_cert_components.h"
 +#include "brave/browser/web3/web3_data_updates.h"
 +#include "brave/browser/web3/web3_threat_updates.h"
@@ -279,7 +278,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c84
  #include "brave/components/constants/brave_constants.h"
  #include "brave/components/constants/pref_names.h"
  #include "brave/components/ipfs/buildflags/buildflags.h"
-@@ -85,6 +109,25 @@ int ChromeBrowserMainParts::PreMainMessageLoopRun() {
+@@ -85,6 +108,25 @@ int ChromeBrowserMainParts::PreMainMessageLoopRun() {
                switches::kDisableComponentUpdate),
            &g_browser_process->component_updater()->GetOnDemandUpdater());
  
@@ -305,7 +304,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c84
    return ChromeBrowserMainParts_ChromiumImpl::PreMainMessageLoopRun();
  }
  
-@@ -105,6 +148,53 @@ void ChromeBrowserMainParts::PreBrowserStart() {
+@@ -105,6 +147,51 @@ void ChromeBrowserMainParts::PreBrowserStart() {
  void ChromeBrowserMainParts::PostBrowserStart() {
    ChromeBrowserMainParts_ChromiumImpl::PostBrowserStart();
  
@@ -353,13 +352,11 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c84
 +#endif
 +    web3::LoadWelcomeState();
 +  }));
-+  // Preserve approval migration before the index's saved settings are read.
-+  web3::StartCtUpdaterAfterSettings();
 +
  #if BUILDFLAG(ENABLE_TOR)
    ProfileManager* profile_manager = g_browser_process->profile_manager();
    base::FilePath tor_legacy_path =
-@@ -181,18 +271,17 @@ void ChromeBrowserMainParts::PreShutdown() {
+@@ -181,18 +268,17 @@ void ChromeBrowserMainParts::PreShutdown() {
  }
  
  void ChromeBrowserMainParts::PreProfileInit() {
@@ -386,7 +383,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..f4dad5cec6144c6c8b82835673d77c84
    }
  #endif
  }
-@@ -202,6 +291,23 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -202,6 +288,23 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
    ChromeBrowserMainParts_ChromiumImpl::PostProfileInit(profile,
                                                         is_initial_profile);
  
@@ -1107,10 +1104,10 @@ index b0f4ef4df42b4b9b427b1afff44816ebf683d4e4..0ff519b955d39ec8dc77ed4c9b6837d6
    // New Tab Page
    registry->RegisterBooleanPref(kNewTabPageShowClock, false);
 diff --git a/browser/sources.gni b/browser/sources.gni
-index babcaa36fd36bb5eacde88f22e3081eb7710999a..407e51d1a35d4d0c06373eb53b6538ed2e7e880f 100644
+index babcaa36fd36bb5eacde88f22e3081eb7710999a..8d54bcfbe3f659acb572a684b6f9f36173e59aa5 100644
 --- a/browser/sources.gni
 +++ b/browser/sources.gni
-@@ -83,8 +83,136 @@ brave_chrome_browser_sources = [
+@@ -83,8 +83,132 @@ brave_chrome_browser_sources = [
    "//brave/browser/browser_context_keyed_service_factories.h",
    "//brave/browser/update_util.cc",
    "//brave/browser/update_util.h",
@@ -1125,10 +1122,6 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..407e51d1a35d4d0c06373eb53b6538ed
 +  "//brave/browser/web3/web3_cert_components.cc",
 +  "//brave/browser/web3/web3_cert_components.h",
 +  "//brave/browser/web3/web3_cert_list_age.h",
-+  "//brave/browser/web3/web3_ct_import.cc",
-+  "//brave/browser/web3/web3_ct_import.h",
-+  "//brave/browser/web3/web3_ct_updater.cc",
-+  "//brave/browser/web3/web3_ct_updater.h",
 +  "//brave/browser/web3/web3_data_page.cc",
 +  "//brave/browser/web3/web3_data_page.h",
 +  "//brave/browser/web3/web3_data_updates.cc",
@@ -1247,7 +1240,7 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..407e51d1a35d4d0c06373eb53b6538ed
  brave_chrome_browser_deps = [
    "//base",
    "//brave/app:brave_generated_resources_grit",
-@@ -148,6 +276,22 @@ brave_chrome_browser_deps = [
+@@ -148,6 +272,22 @@ brave_chrome_browser_deps = [
    "//brave/components/debounce/core/browser",
    "//brave/components/misc_metrics",
    "//components/bookmarks/common",
@@ -1270,7 +1263,7 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..407e51d1a35d4d0c06373eb53b6538ed
  
    # Unconditional for gn check as the NTP WebUI always needs the mojom
    # types since typescript cannnot yet conditionally import during typecheck.
-@@ -702,11 +846,6 @@ if (enable_extensions_core) {
+@@ -702,11 +842,6 @@ if (enable_extensions_core) {
      "//extensions/common:common_constants",
      "//extensions/common:extension_features",
    ]
@@ -1282,7 +1275,7 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..407e51d1a35d4d0c06373eb53b6538ed
  }
  
  if (enable_brave_wayback_machine) {
-@@ -857,6 +996,16 @@ if (enable_brave_news) {
+@@ -857,6 +992,16 @@ if (enable_brave_news) {
    ]
  }
  

@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 060/106] ClearPath: components/email_aliases
+
+---
+ components/email_aliases/buildflags/buildflags.gni     | 10 +++++++---
+ .../resources/content/email_aliases_introduction.tsx   |  9 +--------
+ 2 files changed, 8 insertions(+), 11 deletions(-)
+
+diff --git a/components/email_aliases/buildflags/buildflags.gni b/components/email_aliases/buildflags/buildflags.gni
+index b9880981ec8822f1f2af97650ac0052dbe948612..3716802f8f627ea4333668f5e28022a9c3524662 100644
+--- a/components/email_aliases/buildflags/buildflags.gni
++++ b/components/email_aliases/buildflags/buildflags.gni
+@@ -3,6 +3,10 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+-import("//brave/components/brave_origin/buildflags/buildflags.gni")
+-
+-enable_email_aliases = !is_ios && !is_brave_origin_branded
++# Web3 browser: kept a build argument (as in Brave v1.97) and off by default, so
++# that the Email Aliases layer (a Brave account service) is never compiled in,
++# also when a build forgets to pass the argument. Brave v1.99 made it a plain
++# variable and v1.102 turned it on for Android.
++declare_args() {
++  enable_email_aliases = false
++}
+diff --git a/components/email_aliases/resources/content/email_aliases_introduction.tsx b/components/email_aliases/resources/content/email_aliases_introduction.tsx
+index 6a26c6f6ea19c72a6f9167c03c724ae0b835fa3f..2ac68a98e09e9d60ad4950f87d6fc898c2a9e4a6 100644
+--- a/components/email_aliases/resources/content/email_aliases_introduction.tsx
++++ b/components/email_aliases/resources/content/email_aliases_introduction.tsx
+@@ -7,7 +7,6 @@ import { getLocale } from '$web-common/locale'
+ import { radius, spacing } from '@brave/nala/tokens/css/variables'
+ import * as React from 'react'
+ import Card from './styles/Card'
+-import SecureLink from '$web-common/SecureLink'
+ import styled from 'styled-components'
+ import './strings'
+ 
+@@ -25,13 +24,7 @@ export const Introduction = () => (
+       <h4>{getLocale(S.SETTINGS_EMAIL_ALIASES_SHORT_DESCRIPTION)}</h4>
+     </div>
+     <div>
+-      {getLocale(S.SETTINGS_EMAIL_ALIASES_DESCRIPTION)}{' '}
+-      <SecureLink
+-        href='https://support.brave.app/hc/en-us/articles/45530506862349'
+-        target='_blank'
+-      >
+-        {getLocale(S.SETTINGS_EMAIL_ALIASES_LEARN_MORE)}
+-      </SecureLink>
++      {getLocale(S.SETTINGS_EMAIL_ALIASES_DESCRIPTION)}
+     </div>
+   </SectionTitle>
+ )

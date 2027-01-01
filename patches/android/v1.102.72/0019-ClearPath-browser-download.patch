@@ -1,12 +1,223 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 019/135] ClearPath: browser/download
+Subject: [PATCH 019/136] ClearPath: browser/download
 
 ---
- .../org/chromium/chrome/browser/download/BraveMimeUtils.java  | 4 +++-
- 1 file changed, 3 insertions(+), 1 deletion(-)
+ .../download/android/download_dialog_queue.h  |  91 +++++++++++++++
+ .../android/download_dialog_queue_unittest.cc | 104 ++++++++++++++++++
+ .../browser/download/BraveMimeUtils.java      |   4 +-
+ 3 files changed, 198 insertions(+), 1 deletion(-)
+ create mode 100644 browser/download/android/download_dialog_queue.h
+ create mode 100644 browser/download/android/download_dialog_queue_unittest.cc
 
+diff --git a/browser/download/android/download_dialog_queue.h b/browser/download/android/download_dialog_queue.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a869a2235c88bb8d6f89e014521c5a73ca38c92
+--- /dev/null
++++ b/browser/download/android/download_dialog_queue.h
+@@ -0,0 +1,91 @@
++/* Copyright (c) 2027 The ClearPath Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#ifndef BRAVE_BROWSER_DOWNLOAD_ANDROID_DOWNLOAD_DIALOG_QUEUE_H_
++#define BRAVE_BROWSER_DOWNLOAD_ANDROID_DOWNLOAD_DIALOG_QUEUE_H_
++
++#include <algorithm>
++#include <utility>
++
++#include "base/containers/circular_deque.h"
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/location.h"
++#include "base/memory/weak_ptr.h"
++#include "base/task/sequenced_task_runner.h"
++
++// The Save boxes of one profile (a private session has its own): one on screen
++// at a time, the next download asks when it has closed. Nothing is saved
++// without its own box, and no page can pile boxes up.
++class DownloadDialogQueue {
++ public:
++  // Run(true): the box may be shown now. Returns whether it is; Closed() must
++  // follow when it is answered. Run(false): the download is to be cancelled.
++  using Dialog = base::OnceCallback<bool(bool may_show)>;
++
++  static constexpr size_t kMaxWaiting = 10;
++
++  DownloadDialogQueue();
++  DownloadDialogQueue(const DownloadDialogQueue&) = delete;
++  DownloadDialogQueue& operator=(const DownloadDialogQueue&) = delete;
++  ~DownloadDialogQueue();
++
++  // |tab| only tells tabs apart. One dialog of a tab may wait.
++  void Add(const void* tab, Dialog dialog) {
++    const bool full =
++        waiting_.size() >= kMaxWaiting ||
++        std::ranges::any_of(
++            waiting_, [&](const auto& entry) { return entry.first == tab; });
++    if (full || shut_down_) {
++      std::move(dialog).Run(false);
++      return;
++    }
++    waiting_.emplace_back(tab, std::move(dialog));
++    if (!open_) {
++      open_ = true;
++      ShowNext();
++    }
++  }
++
++  // In a later task: the closed dialog still tidies up after its answer.
++  void Closed() {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(&DownloadDialogQueue::ShowNext,
++                                  weak_factory_.GetWeakPtr()));
++  }
++
++  // The profile is going, and its downloads with it: no more boxes.
++  void Shutdown() {
++    weak_factory_.InvalidateWeakPtrs();
++    waiting_.clear();
++    shut_down_ = true;
++  }
++
++  base::WeakPtr<DownloadDialogQueue> GetWeakPtr() {
++    return weak_factory_.GetWeakPtr();
++  }
++
++ private:
++  void ShowNext() {
++    while (!waiting_.empty()) {
++      Dialog next = std::move(waiting_.front().second);
++      waiting_.pop_front();
++      if (std::move(next).Run(true)) {
++        return;
++      }
++    }
++    open_ = false;
++  }
++
++  bool open_ = false;
++  bool shut_down_ = false;
++  base::circular_deque<std::pair<const void*, Dialog>> waiting_;
++  base::WeakPtrFactory<DownloadDialogQueue> weak_factory_{this};
++};
++
++inline DownloadDialogQueue::DownloadDialogQueue() = default;
++inline DownloadDialogQueue::~DownloadDialogQueue() = default;
++
++#endif  // BRAVE_BROWSER_DOWNLOAD_ANDROID_DOWNLOAD_DIALOG_QUEUE_H_
+diff --git a/browser/download/android/download_dialog_queue_unittest.cc b/browser/download/android/download_dialog_queue_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2909c2f8cc36276d72d4f0d64e74654afd882df
+--- /dev/null
++++ b/browser/download/android/download_dialog_queue_unittest.cc
+@@ -0,0 +1,104 @@
++/* Copyright (c) 2027 The ClearPath Authors. All rights reserved.
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++#include "brave/browser/download/android/download_dialog_queue.h"
++
++#include <string>
++
++#include "base/strings/string_number_conversions.h"
++#include "base/test/bind.h"
++#include "base/test/task_environment.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace {
++
++class DownloadDialogQueueTest : public testing::Test {
++ protected:
++  void Add(DownloadDialogQueue& queue,
++           int tab,
++           const std::string& name,
++           bool gone = false) {
++    queue.Add(&tabs_[tab],
++              base::BindLambdaForTesting([this, name, gone](bool may_show) {
++                log_ += (may_show && !gone ? "box " : "cancelled ") + name + ";";
++                return may_show && !gone;
++              }));
++  }
++  void Close(DownloadDialogQueue& queue) {
++    queue.Closed();
++    task_environment_.RunUntilIdle();
++  }
++
++  base::test::TaskEnvironment task_environment_;
++  int tabs_[20] = {};
++  std::string log_;
++};
++
++TEST_F(DownloadDialogQueueTest, EveryDownloadHasItsOwnBox) {
++  DownloadDialogQueue queue;
++  Add(queue, 0, "a");
++  Add(queue, 1, "b");
++  EXPECT_EQ(log_, "box a;");
++  queue.Closed();
++  EXPECT_EQ(log_, "box a;");  // Not from inside the first one's answer.
++  Add(queue, 2, "c");
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(log_, "box a;box b;");
++  Close(queue);
++  EXPECT_EQ(log_, "box a;box b;box c;");
++  Close(queue);
++  Add(queue, 0, "d");
++  EXPECT_EQ(log_, "box a;box b;box c;box d;");
++}
++
++TEST_F(DownloadDialogQueueTest, GoneDownloadsAreSkipped) {
++  DownloadDialogQueue queue;
++  Add(queue, 0, "a", /*gone=*/true);
++  Add(queue, 1, "b");
++  Add(queue, 2, "c", /*gone=*/true);
++  Add(queue, 3, "d");
++  EXPECT_EQ(log_, "cancelled a;box b;");
++  Close(queue);
++  EXPECT_EQ(log_, "cancelled a;box b;cancelled c;box d;");
++}
++
++TEST_F(DownloadDialogQueueTest, BoxesDoNotPileUp) {
++  DownloadDialogQueue queue;
++  Add(queue, 0, "a");
++  Add(queue, 0, "b");
++  Add(queue, 0, "c");  // One of a tab may wait.
++  EXPECT_EQ(log_, "box a;cancelled c;");
++  for (int tab = 1; tab < 10; ++tab) {
++    Add(queue, tab, base::NumberToString(tab));
++  }
++  EXPECT_EQ(log_, "box a;cancelled c;");
++  Add(queue, 10, "e");
++  EXPECT_EQ(log_, "box a;cancelled c;cancelled e;");
++}
++
++TEST_F(DownloadDialogQueueTest, NoBoxAfterTheProfileIsGone) {
++  DownloadDialogQueue queue;
++  Add(queue, 0, "a");
++  Add(queue, 1, "b");
++  queue.Shutdown();
++  Close(queue);
++  Add(queue, 2, "c");
++  EXPECT_EQ(log_, "box a;cancelled c;");
++}
++
++TEST_F(DownloadDialogQueueTest, ProfilesDoNotWaitForEachOther) {
++  DownloadDialogQueue normal;
++  DownloadDialogQueue incognito;
++  Add(normal, 0, "a");
++  Add(incognito, 1, "b");
++  Add(normal, 2, "c");
++  EXPECT_EQ(log_, "box a;box b;");
++  Close(incognito);
++  EXPECT_EQ(log_, "box a;box b;");
++  Close(normal);
++  EXPECT_EQ(log_, "box a;box b;box c;");
++}
++
++}  // namespace
 diff --git a/browser/download/android/java/src/org/chromium/chrome/browser/download/BraveMimeUtils.java b/browser/download/android/java/src/org/chromium/chrome/browser/download/BraveMimeUtils.java
 index 4514e1a77882f7b6a773f0ab7afbef3066b5bab8..4579a6e3fe2a14aed8f8f9dea83038894fdd45de 100644
 --- a/browser/download/android/java/src/org/chromium/chrome/browser/download/BraveMimeUtils.java

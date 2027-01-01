@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 072/136] ClearPath: components/cached_flags
+
+---
+ .../org/chromium/components/cached_flags/BraveCachedFlag.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/components/cached_flags/android/java/src/org/chromium/components/cached_flags/BraveCachedFlag.java b/components/cached_flags/android/java/src/org/chromium/components/cached_flags/BraveCachedFlag.java
+index 12118d3aa2d8ec6826503c734fd366c9b3a5d69a..37826e2cfaafa537d314227fa463fb361cbccb91 100644
+--- a/components/cached_flags/android/java/src/org/chromium/components/cached_flags/BraveCachedFlag.java
++++ b/components/cached_flags/android/java/src/org/chromium/components/cached_flags/BraveCachedFlag.java
+@@ -13,6 +13,9 @@ import java.util.HashMap;
+ public class BraveCachedFlag extends CachedFlag {
+     private static final String ANDROID_OPEN_INCOGNITO_AS_WINDOW = "AndroidOpenIncognitoAsWindow";
+ 
++    // ClearPath: keeps its own tab screens (C++ side: chrome_feature_list.cc patch).
++    private static final String ANDROID_TAB_UI_REFACTOR = "AndroidTabUiRefactor";
++
+     // Set of flags to override. An entry only takes effect while upstream still declares a
+     // CachedFlag with the same name, because maybeOverrideDefaultValue() is reached from the
+     // CachedFlag constructor.
+@@ -21,6 +24,7 @@ public class BraveCachedFlag extends CachedFlag {
+     static {
+         sFlags = new HashMap<String, Boolean>();
+         sFlags.put(ANDROID_OPEN_INCOGNITO_AS_WINDOW, false);
++        sFlags.put(ANDROID_TAB_UI_REFACTOR, false);
+     }
+ 
+     public BraveCachedFlag(

@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 048/136] ClearPath: chromium_src/gin
+
+---
+ chromium_src/gin/public/wrappable_pointer_tags.h | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/chromium_src/gin/public/wrappable_pointer_tags.h b/chromium_src/gin/public/wrappable_pointer_tags.h
+index d04101a4257e32f69ffeb9d81a219c8dd95e87d1..e64d0cd342ee58d67aecd4828e3d0e69a42601c0 100644
+--- a/chromium_src/gin/public/wrappable_pointer_tags.h
++++ b/chromium_src/gin/public/wrappable_pointer_tags.h
+@@ -18,7 +18,8 @@
+   kCardanoProvider,                   \
+   kPolkadotProvider,                  \
+   kPolkadotInjected,                  \
+-  kPsstBindings
++  kPsstBindings,                      \
++  kClearPathWalletProvider
+ // clang-format on
+ 
+ #include <gin/public/wrappable_pointer_tags.h>  // IWYU pragma: export

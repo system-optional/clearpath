@@ -1,0 +1,246 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 060/136] ClearPath: components/brave_mobile_subscription
+
+---
+ .../renderer/android/BUILD.gn                 | 20 ++++++++++++++++---
+ .../subscription_render_frame_observer.cc     | 19 ++++++++++++++++--
+ .../subscription_render_frame_observer.h      | 10 ++++++++--
+ ...ption_render_frame_observer_browsertest.cc | 15 +++++++++++++-
+ 4 files changed, 56 insertions(+), 8 deletions(-)
+
+diff --git a/components/brave_mobile_subscription/renderer/android/BUILD.gn b/components/brave_mobile_subscription/renderer/android/BUILD.gn
+index 19391f64a1eb4ce43816a7fcbc895ee82e32252d..1b2c09cbca27a0645061dbe3ac0c21db2cad22d4 100644
+--- a/components/brave_mobile_subscription/renderer/android/BUILD.gn
++++ b/components/brave_mobile_subscription/renderer/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import("//brave/components/ai_chat/core/common/buildflags/buildflags.gni")
+ import("//brave/components/brave_vpn/common/buildflags/buildflags.gni")
+ 
+ assert(is_android)
+@@ -15,8 +16,7 @@ source_set("android") {
+ 
+   deps = [
+     "//base",
+-    "//brave/components/ai_chat/core/common",
+-    "//brave/components/ai_chat/core/common/mojom",
++    "//brave/components/ai_chat/core/common/buildflags",
+     "//brave/components/brave_origin:features",
+     "//brave/components/brave_origin/mojom",
+     "//brave/components/brave_vpn/common/buildflags",
+@@ -31,6 +31,13 @@ source_set("android") {
+     "//v8",
+   ]
+ 
++  if (enable_ai_chat) {
++    deps += [
++      "//brave/components/ai_chat/core/common",
++      "//brave/components/ai_chat/core/common/mojom",
++    ]
++  }
++
+   if (enable_brave_vpn) {
+     deps += [
+       "//brave/components/brave_vpn/common",
+@@ -47,7 +54,7 @@ source_set("browser_tests") {
+   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+ 
+   deps = [
+-    "//brave/components/ai_chat/core/common",
++    "//brave/components/ai_chat/core/common/buildflags",
+     "//brave/components/brave_mobile_subscription/renderer/android",
+     "//brave/components/brave_origin:features",
+     "//brave/components/brave_vpn/common/buildflags",
+@@ -58,6 +65,13 @@ source_set("browser_tests") {
+     "//url",
+   ]
+ 
++  if (enable_ai_chat) {
++    deps += [
++      "//brave/components/ai_chat/core/common",
++      "//brave/components/ai_chat/core/common/mojom",
++    ]
++  }
++
+   if (enable_brave_vpn) {
+     deps += [
+       "//brave/components/brave_vpn/common",
+diff --git a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.cc b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.cc
+index dc0202328d42c5117903af524931fd31736bc5d1..3e70ab9e1a7821354d51da3ca17fe2280a3fd9f8 100644
+--- a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.cc
++++ b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.cc
+@@ -14,7 +14,6 @@
+ #include "base/no_destructor.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/utf_string_conversions.h"
+-#include "brave/components/ai_chat/core/common/features.h"
+ #include "brave/components/brave_origin/features.h"
+ #include "brave/components/skus/renderer/skus_utils.h"
+ #include "brave/gin/converter_specializations.h"
+@@ -27,6 +26,10 @@
+ #include "third_party/blink/public/web/web_local_frame.h"
+ #include "url/url_util.h"
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
++#include "brave/components/ai_chat/core/common/features.h"
++#endif
++
+ #if BUILDFLAG(ENABLE_BRAVE_VPN)
+ #include "brave/components/brave_vpn/common/brave_vpn_utils.h"
+ #endif
+@@ -66,6 +69,7 @@ bool SubscriptionRenderFrameObserver::EnsureConnected() {
+   }
+ #endif
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   if (ai_chat::features::IsAIChatEnabled() && product_ == Product::kLeo) {
+     if (!ai_chat_subscription_.is_bound()) {
+       render_frame()->GetBrowserInterfaceBroker().GetInterface(
+@@ -73,6 +77,7 @@ bool SubscriptionRenderFrameObserver::EnsureConnected() {
+     }
+     bound |= ai_chat_subscription_.is_bound();
+   }
++#endif
+ 
+   if (base::FeatureList::IsEnabled(brave_origin::features::kBraveOrigin) &&
+       product_ == Product::kOrigin) {
+@@ -115,6 +120,7 @@ void SubscriptionRenderFrameObserver::DidCreateScriptContext(
+     }
+ #endif
+   } else if (product_ == Product::kLeo) {
++#if BUILDFLAG(ENABLE_AI_CHAT)
+     if (ai_chat_subscription_.is_bound()) {
+       // Inject only linkResult object on the
+       // https://account.brave.com/order-link/?product=leo page
+@@ -128,6 +134,7 @@ void SubscriptionRenderFrameObserver::DidCreateScriptContext(
+             weak_factory_.GetWeakPtr()));
+       }
+     }
++#endif
+   } else if (product_ == Product::kOrigin) {
+     if (origin_subscription_.is_bound()) {
+       if (page_ == Page::kResultLandingPage) {
+@@ -203,10 +210,14 @@ void SubscriptionRenderFrameObserver::SetLinkStatus(
+     return;
+   }
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   if (product_ == Product::kLeo && ai_chat_subscription_.is_bound()) {
+     ai_chat_subscription_->SetLinkStatus(
+         status_dict.FindInt("status").value_or(0));
+-  } else if (product_ == Product::kOrigin && origin_subscription_.is_bound()) {
++    return;
++  }
++#endif
++  if (product_ == Product::kOrigin && origin_subscription_.is_bound()) {
+     origin_subscription_->SetLinkStatus(
+         status_dict.FindInt("status").value_or(0));
+   }
+@@ -306,7 +317,11 @@ bool SubscriptionRenderFrameObserver::IsAllowed() {
+   if (product == kProductVPNParamValue) {
+     product_ = Product::kVPN;
+   } else if (product == kProductLeoParamValue) {
++#if BUILDFLAG(ENABLE_AI_CHAT)
+     product_ = Product::kLeo;
++#else
++    product_ = std::nullopt;
++#endif
+   } else if (product == kProductOriginParamValue) {
+     product_ = Product::kOrigin;
+   } else {
+diff --git a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.h b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.h
+index a4e7a95f7b9f1d55c15414a44817240c031bdd90..f2bcc54d33c66193a647e2298c24e167b5344a75 100644
+--- a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.h
++++ b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer.h
+@@ -13,8 +13,7 @@
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/values.h"
+-#include "brave/components/ai_chat/core/common/mojom/ai_chat.mojom.h"
+-#include "brave/components/ai_chat/core/common/mojom/common.mojom.h"
++#include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+ #include "brave/components/brave_origin/mojom/brave_origin_settings.mojom.h"
+ #include "brave/components/brave_vpn/common/buildflags/buildflags.h"
+ #include "content/public/renderer/render_frame.h"
+@@ -22,6 +21,11 @@
+ #include "mojo/public/cpp/bindings/remote.h"
+ #include "v8/include/v8.h"
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
++#include "brave/components/ai_chat/core/common/mojom/ai_chat.mojom.h"
++#include "brave/components/ai_chat/core/common/mojom/common.mojom.h"
++#endif
++
+ #if BUILDFLAG(ENABLE_BRAVE_VPN)
+ #include "brave/components/brave_vpn/common/mojom/brave_vpn.mojom.h"
+ #endif
+@@ -88,7 +92,9 @@ class SubscriptionRenderFrameObserver : public content::RenderFrameObserver {
+ #if BUILDFLAG(ENABLE_BRAVE_VPN)
+   mojo::Remote<brave_vpn::mojom::ServiceHandler> vpn_service_;
+ #endif
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   mojo::Remote<ai_chat::mojom::IAPSubscription> ai_chat_subscription_;
++#endif
+   mojo::Remote<brave_origin::mojom::OriginIAPSubscription> origin_subscription_;
+   base::WeakPtrFactory<SubscriptionRenderFrameObserver> weak_factory_{this};
+ };
+diff --git a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer_browsertest.cc b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer_browsertest.cc
+index 3462356678f0902812368fe1a8ec7f825e8aed9b..3ef3ad32c1035f9e7dd214af1296952ef38bea4c 100644
+--- a/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer_browsertest.cc
++++ b/components/brave_mobile_subscription/renderer/android/subscription_render_frame_observer_browsertest.cc
+@@ -9,12 +9,15 @@
+ #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+ #include "brave/components/brave_origin/features.h"
+ #include "brave/components/brave_vpn/common/buildflags/buildflags.h"
+-#include "brave/components/brave_vpn/common/features.h"
+ #include "brave/components/skus/common/features.h"
+ #include "content/public/common/isolated_world_ids.h"
+ #include "content/public/test/content_mock_cert_verifier.h"
+ #include "content/public/test/render_view_test.h"
+ 
++#if BUILDFLAG(ENABLE_BRAVE_VPN)
++#include "brave/components/brave_vpn/common/features.h"
++#endif
++
+ #if BUILDFLAG(ENABLE_AI_CHAT)
+ #include "brave/components/ai_chat/core/common/features.h"
+ #endif
+@@ -28,7 +31,9 @@ class SubscriptionRenderFrameObserverBrowserTest
+     scoped_feature_list_.InitWithFeatures(
+         {
+             skus::features::kSkusFeature,
++#if BUILDFLAG(ENABLE_BRAVE_VPN)
+             brave_vpn::features::kBraveVPN,
++#endif
+ #if BUILDFLAG(ENABLE_AI_CHAT)
+             ai_chat::features::kAIChat,
+ #endif
+@@ -61,8 +66,12 @@ TEST_F(SubscriptionRenderFrameObserverBrowserTest, StatusCheck) {
+   LoadHTMLWithUrlOverride(R"(<html><body></body></html>)",
+                           "https://account.brave.com/order-link/?product=leo");
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   command =
+       u"Number(linkResult != undefined && linkResult.setStatus != undefined)";
++#else
++  command = u"Number(typeof linkResult === 'undefined')";
++#endif
+   EXPECT_TRUE(ExecuteJavascript(command));
+ }
+ 
+@@ -81,7 +90,11 @@ TEST_F(SubscriptionRenderFrameObserverBrowserTest, IsAllowed) {
+       R"(<html><body></body></html>)",
+       "https://account.brave.com/?intent=link-order&product=leo");
+ 
++#if BUILDFLAG(ENABLE_AI_CHAT)
+   EXPECT_TRUE(observer.IsAllowed());
++#else
++  EXPECT_FALSE(observer.IsAllowed());
++#endif
+ 
+   // Origin
+   LoadHTMLWithUrlOverride(

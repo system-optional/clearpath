@@ -1,0 +1,454 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 126/136] ClearPath: ios
+
+---
+ .../Brave/Frontend/ClientPreferences.swift    |  25 ++-
+ .../Sources/Brave/Migration/Migration.swift   |  93 +--------
+ .../Tests/ClientTests/MigrationTests.swift    | 192 ------------------
+ .../Tests/ClientTests/PageDataTests.swift     |  22 +-
+ ios/brave-ios/fastlane/Fastfile               |   2 +-
+ 5 files changed, 26 insertions(+), 308 deletions(-)
+
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/ClientPreferences.swift b/ios/brave-ios/Sources/Brave/Frontend/ClientPreferences.swift
+index f90b6b2760b11f071f3890f2c0572492f18f88e2..052fea44cd4dfd6d72cda68008cdb7bb88e89bde 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/ClientPreferences.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/ClientPreferences.swift
+@@ -16,12 +16,10 @@ enum TabBarVisibility: Int, CaseIterable {
+   case landscapeOnly
+ }
+ 
+-/// Raw values are spelled out so that reordering, inserting or renaming a case cannot remap
+-/// already stored preferences, which is what broke the integer backed predecessor.
+-public enum TopSitesMode: String, CaseIterable, Identifiable {
+-  case none = "none"
+-  case mostVisited = "most-visited"
+-  case favourite = "favourite"
++public enum TopSitesMode: Int, CaseIterable, Identifiable {
++  case none
++  case mostVisited
++  case favourite
+ 
+   public var id: Self { self }
+ 
+@@ -354,15 +352,16 @@ extension Preferences {
+       default: false
+     )
+ 
+-    /// Mode to display top sites in the new tab page.
++    /// Tells the app whether we should show Favourites in new tab page view controller
++    public static let showNewTabFavourites =
++      Option<Bool>(key: "newtabpage.show-newtab-favourites", default: true)
++
++    /// Mode to display NTP tiles in NTP
+     ///
+-    /// The key intentionally does not match the name: 1.99.x burned
+-    /// `newtabpage.topsites-mode` by reordering the integer raw values of the enum stored under
+-    /// it while reusing the key, so values already on disk are ambiguous and are migrated here
+-    /// exactly once rather than reinterpreted. String raw values mean editing the `TopSitesMode`
+-    /// cases can never remap stored preferences again.
++    /// Defaults to favourites so the mode matches what the NTP renders for users who never picked
++    /// one. Most visited is an explicit choice until the NTP reads the mode itself.
+     public static let topSitesMode = Option<TopSitesMode>(
+-      key: "newtabpage.topsites-mode-v2",
++      key: "newtabpage.topsites-mode",
+       default: .favourite
+     )
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Migration/Migration.swift b/ios/brave-ios/Sources/Brave/Migration/Migration.swift
+index c941a7f4ad9e5f1d13b1988ce93c305ecb88138b..77fe506b19ee32b1cdd0eef99ce1ad025e36b652 100644
+--- a/ios/brave-ios/Sources/Brave/Migration/Migration.swift
++++ b/ios/brave-ios/Sources/Brave/Migration/Migration.swift
+@@ -34,7 +34,7 @@ public class BraveProfileMigrations {
+     migrateMediaBackgroundingPreference()
+     migrateBlockAllCookiesPreference()
+     migrateDefaultWalletPreferences()
+-    migrateTopSitesModePreference()
++    migrateShowNewFavoritesPreference()
+     migrateSponsoredAdsEnabledPreference()
+     migrateHTTPSUpgradeLevelPreference()
+     migrateShieldStatsPreferences()
+@@ -206,51 +206,15 @@ public class BraveProfileMigrations {
+     }
+   }
+ 
+-  /// Migrates the deprecated top sites preferences to `Preferences.NewTabPage.topSitesMode`.
+-  private func migrateTopSitesModePreference() {
+-    // Collect before the guard so that the deprecated keys are always cleared, even on devices
+-    // that already have a mode and skip the write.
+-    var deprecatedRawValue: Int?
+-    var showNewTabFavourites: Bool?
+-    Preferences.DeprecatedPreferences.topSitesMode.migrate { deprecatedRawValue = $0 }
+-    Preferences.DeprecatedPreferences.showNewTabFavourites.migrate { showNewTabFavourites = $0 }
+-    guard !Preferences.NewTabPage.topSitesMode.isRawValueStored,
+-      let mode = BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: deprecatedRawValue,
+-        showNewTabFavourites: showNewTabFavourites
+-      )
+-    else { return }
+-    Preferences.NewTabPage.topSitesMode.value = mode
+-  }
+-
+-  /// The mode that the deprecated top sites preferences represent, or `nil` when neither was
+-  /// stored and `Preferences.NewTabPage.topSitesMode` should keep its default.
+-  ///
+-  /// Both deprecated preferences only carry whether top sites were shown, not which source they
+-  /// drew from: no release that wrote them could render most visited sites, so the new tab page
+-  /// checked the mode against `none` and nothing else.
+-  ///
+-  /// `showNewTabFavourites` wins when it is stored. 1.97.x is the only release where it was
+-  /// settable, and the only value its new tab page read, while the mode there was a launch time
+-  /// seed that nothing read. Every release since removes it on first launch and makes the mode
+-  /// settable, so a stored flag and a mode the user actually chose cannot coexist.
+-  ///
+-  /// A stored `mostVisited` is therefore the 1.97.x seed rather than a choice, and maps to
+-  /// `favourite` to preserve what the user was looking at. `none` is ambiguous: it means `none`
+-  /// up to 1.98.x but `favourite` from 1.99.x. It is read as `none` to honour an explicit opt out
+-  /// by the far larger release channel, which resets testers who picked favourites.
+-  static func topSitesMode(
+-    forDeprecatedRawValue deprecatedRawValue: Int?,
+-    showNewTabFavourites: Bool?
+-  ) -> TopSitesMode? {
+-    if let showNewTabFavourites {
+-      return showNewTabFavourites ? .favourite : TopSitesMode.none
+-    }
+-    if let deprecatedRawValue {
+-      return deprecatedRawValue == DeprecatedTopSitesMode.none.rawValue
+-        ? TopSitesMode.none : .favourite
++  private func migrateShowNewFavoritesPreference() {
++    Preferences.NewTabPage.showNewTabFavourites.migrate { value in
++      if value {
++        Preferences.NewTabPage.topSitesMode.value =
++          Favorite.hasFavorites ? TopSitesMode.favourite : TopSitesMode.mostVisited
++      } else {
++        Preferences.NewTabPage.topSitesMode.value = TopSitesMode.none
++      }
+     }
+-    return nil
+   }
+ 
+   /// Migrates deprecated `backgroundMediaTypeRaw` to `kBraveAdsSponsoredEnabledPrefName`.
+@@ -478,17 +442,6 @@ private enum DeprecatedYoutubeHighQualityPreference: String {
+   case off
+ }
+ 
+-/// The raw values stored under `newtabpage.topsites-mode`.
+-///
+-/// 1.99.x inserted `none` at 0 and shifted the rest while reusing the key, so the same integer
+-/// means different things depending on which release wrote it. These are the values as written up
+-/// to 1.98.x.
+-private enum DeprecatedTopSitesMode: Int {
+-  case mostVisited = 0
+-  case favourite = 1
+-  case none = 2
+-}
+-
+ private enum DeprecatedBackgroundMediaType: Int {
+   case defaultImages = 0
+   case sponsoredImages = 1
+@@ -524,24 +477,6 @@ extension Preferences {
+       default: true
+     )
+ 
+-    /// Whether favourites were shown in the new tab page.
+-    ///
+-    /// 1.97.x is the only release where this was settable, and the only value its new tab page
+-    /// read. Superseded by `topSitesMode`.
+-    static let showNewTabFavourites = Option<Bool>(
+-      key: "newtabpage.show-newtab-favourites",
+-      default: true
+-    )
+-
+-    /// Mode to display tiles in the new tab page.
+-    ///
+-    /// Superseded by `Preferences.NewTabPage.topSitesMode`, which uses a different key because
+-    /// values stored here are ambiguous. See `DeprecatedTopSitesMode`.
+-    static let topSitesMode = Option<Int>(
+-      key: "newtabpage.topsites-mode",
+-      default: DeprecatedTopSitesMode.favourite.rawValue
+-    )
+-
+     /// Used to specify the type of background media to display.
+     /// Superseded by the `kSponsoredEnabled` PrefService pref.
+     static let backgroundMediaTypeRaw = Option<Int>(
+@@ -928,13 +863,3 @@ extension Preferences.Option {
+     (container.object(forKey: key) as? ValueType) != nil
+   }
+ }
+-
+-extension Preferences.Option where ValueType: RawRepresentable {
+-  /// Whether a value is stored in the container.
+-  ///
+-  /// `isValueStored` cannot be used here: the container holds the raw value rather than a
+-  /// `ValueType`, so the cast it performs never succeeds.
+-  var isRawValueStored: Bool {
+-    (container.object(forKey: key) as? ValueType.RawValue) != nil
+-  }
+-}
+diff --git a/ios/brave-ios/Tests/ClientTests/MigrationTests.swift b/ios/brave-ios/Tests/ClientTests/MigrationTests.swift
+index f9c767a17439a2bb54ac791f3b6adce9a3185ef6..292b5dd27a9c9edf6e12aae58332c3b51f8d0acf 100644
+--- a/ios/brave-ios/Tests/ClientTests/MigrationTests.swift
++++ b/ios/brave-ios/Tests/ClientTests/MigrationTests.swift
+@@ -4,7 +4,6 @@
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import Foundation
+-import Preferences
+ import XCTest
+ 
+ @testable import Brave
+@@ -32,194 +31,3 @@ class MigrationTests: XCTestCase {
+     )
+   }
+ }
+-
+-/// The raw values stored under `newtabpage.topsites-mode`, as written by each release.
+-///
+-/// 1.99.x inserted `none` at 0 and shifted the rest, so the same integer means different things
+-/// depending on which release stored it. Spelled out here so that the expectations below describe
+-/// what a device actually has on disk.
+-private enum DeprecatedRawValue {
+-  /// Seeded at launch by 1.97.x, and written by 1.98.x for a mode neither could render.
+-  static let mostVisitedUpTo198 = 0
+-  static let favouriteUpTo198 = 1
+-  static let noneUpTo198 = 2
+-
+-  static let noneFrom199 = 0
+-  static let mostVisitedFrom199 = 1
+-  static let favouriteFrom199 = 2
+-}
+-
+-@MainActor
+-class TopSitesModeMigrationTests: XCTestCase {
+-
+-  private var container: UserDefaults { Preferences.defaultContainer }
+-  private var key: String { Preferences.NewTabPage.topSitesMode.key }
+-
+-  override func setUp() {
+-    super.setUp()
+-    resetPreferences()
+-  }
+-
+-  override func tearDown() {
+-    resetPreferences()
+-    super.tearDown()
+-  }
+-
+-  /// Clears the stored value and the in-memory value of the long lived `Option` singleton.
+-  private func resetPreferences() {
+-    Preferences.NewTabPage.topSitesMode.reset()
+-    container.removeObject(forKey: key)
+-  }
+-
+-  // MARK: - Stored representation
+-
+-  /// Pins the stored representation. This bug was a reordering of integer raw values silently
+-  /// remapping preferences already on disk, so editing a case must fail loudly instead.
+-  func testRawValuesAreStable() {
+-    XCTAssertEqual(TopSitesMode.none.rawValue, "none")
+-    XCTAssertEqual(TopSitesMode.mostVisited.rawValue, "most-visited")
+-    XCTAssertEqual(TopSitesMode.favourite.rawValue, "favourite")
+-  }
+-
+-  func testStoresAndReadsBackStringRawValues() {
+-    Preferences.NewTabPage.topSitesMode.value = .mostVisited
+-
+-    XCTAssertEqual(container.string(forKey: key), "most-visited")
+-    XCTAssertEqual(
+-      Preferences.Option<TopSitesMode>(key: key, default: TopSitesMode.none).value,
+-      .mostVisited
+-    )
+-  }
+-
+-  func testUnrecognizedStoredValueFallsBackToTheDefault() {
+-    container.setValue("random_value", forKey: key)
+-
+-    XCTAssertEqual(
+-      Preferences.Option<TopSitesMode>(key: key, default: .favourite).value,
+-      .favourite
+-    )
+-  }
+-
+-  /// The migration skips devices that already have a value, which it cannot determine with
+-  /// `isValueStored` because the container holds the raw value rather than a `TopSitesMode`.
+-  func testIsRawValueStoredReflectsTheContainer() {
+-    XCTAssertFalse(Preferences.NewTabPage.topSitesMode.isRawValueStored)
+-
+-    Preferences.NewTabPage.topSitesMode.value = TopSitesMode.none
+-
+-    XCTAssertTrue(Preferences.NewTabPage.topSitesMode.isRawValueStored)
+-  }
+-
+-  // MARK: - topSitesMode(forDeprecatedRawValue:showNewTabFavourites:)
+-
+-  /// The reported bug: favourites on 1.97.x, then an upgrade forced most visited sites.
+-  func testDeprecatedFavouriteMapsToFavourites() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.favouriteUpTo198,
+-        showNewTabFavourites: nil
+-      ),
+-      .favourite
+-    )
+-  }
+-
+-  /// A fresh 1.97.x install seeded `mostVisited`, because launch happens before any favourite can
+-  /// exist, and adding favourites afterwards never reseeded it. No release that wrote this value
+-  /// could render most visited sites, so favourites is what the user was looking at.
+-  func testDeprecatedMostVisitedMapsToFavourites() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.mostVisitedUpTo198,
+-        showNewTabFavourites: nil
+-      ),
+-      .favourite
+-    )
+-  }
+-
+-  func testDeprecatedNoneMapsToNone() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.noneUpTo198,
+-        showNewTabFavourites: nil
+-      ),
+-      TopSitesMode.none
+-    )
+-  }
+-
+-  func testUnrecognizedDeprecatedRawValueMapsToFavourites() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(forDeprecatedRawValue: 7, showNewTabFavourites: nil),
+-      .favourite
+-    )
+-  }
+-
+-  /// The flag wins: 1.97.x is the only release where it was settable, and the mode there was an
+-  /// unread launch seed. Reading the seed instead discarded an explicit opt out.
+-  func testShowNewTabFavouritesTakesPrecedenceOverDeprecatedMode() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.mostVisitedUpTo198,
+-        showNewTabFavourites: false
+-      ),
+-      TopSitesMode.none
+-    )
+-  }
+-
+-  func testShowNewTabFavouritesEnabledMapsToFavourites() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(forDeprecatedRawValue: nil, showNewTabFavourites: true),
+-      .favourite
+-    )
+-  }
+-
+-  func testShowNewTabFavouritesDisabledMapsToNone() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(forDeprecatedRawValue: nil, showNewTabFavourites: false),
+-      TopSitesMode.none
+-    )
+-  }
+-
+-  /// `showNewTabFavourites` defaults to `true`, so an untouched toggle must not be read as an opt
+-  /// out. Treating a default as a stored value is what made the previous migration a no-op for
+-  /// everyone who never flipped that switch.
+-  func testNothingStoredMapsToNothing() {
+-    XCTAssertNil(
+-      BraveProfileMigrations.topSitesMode(forDeprecatedRawValue: nil, showNewTabFavourites: nil)
+-    )
+-  }
+-
+-  // MARK: - 1.99.x and later testers
+-
+-  /// Documents the accepted cost of the ambiguous raw value: `2` is read as the 1.98.x `none`,
+-  /// which resets a tester who picked favourites on 1.99.x. Honouring an explicit opt out on the
+-  /// far larger release channel is the safer side to err on.
+-  func testUserWhoPickedFavouritesIsResetToNone() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.favouriteFrom199,
+-        showNewTabFavourites: nil
+-      ),
+-      TopSitesMode.none
+-    )
+-  }
+-
+-  func testUserWhoPickedMostVisitedIsResetToFavourites() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.mostVisitedFrom199,
+-        showNewTabFavourites: nil
+-      ),
+-      .favourite
+-    )
+-  }
+-
+-  func testUserWhoTurnedTopSitesOffGetsThemBack() {
+-    XCTAssertEqual(
+-      BraveProfileMigrations.topSitesMode(
+-        forDeprecatedRawValue: DeprecatedRawValue.noneFrom199,
+-        showNewTabFavourites: nil
+-      ),
+-      .favourite
+-    )
+-  }
+-}
+diff --git a/ios/brave-ios/Tests/ClientTests/PageDataTests.swift b/ios/brave-ios/Tests/ClientTests/PageDataTests.swift
+index d8ffd62f13b7c1d7fc13b8ee23e026b071e98d3b..c2227c1f767ebe745ce2e130c473414f46c64784 100644
+--- a/ios/brave-ios/Tests/ClientTests/PageDataTests.swift
++++ b/ios/brave-ios/Tests/ClientTests/PageDataTests.swift
+@@ -52,24 +52,12 @@ final class PageDataTests: XCTestCase {
+       )
+ 
+       // Then
+-
+-      // On iOS 27+ WebKit handles GPC natively when the feature is enabled
+-      var isGPCHandledByWebKit = false
+-      if #available(iOS 27.0, *) {
+-        // kWebKitGlobalPrivacyControl is enabled by default, but we can't
+-        // check against it here. Mentioning so it's hopefully found if that
+-        // changes
+-        isGPCHandledByWebKit = true
+-      }
+-
+       // We get only entries of the main frame
+       // NOTE: If we were to add some engines we might see additional types
+-      var expectedMainFrameTypes: Set<UserScriptType> = [
++      let expectedMainFrameTypes: Set<UserScriptType> = [
+         .siteStateListener, .farblingProtection(etld: "example.com"),
++        .gpc(true),
+       ]
+-      if !isGPCHandledByWebKit {
+-        expectedMainFrameTypes.insert(.gpc(true))
+-      }
+       XCTAssertEqual(mainFrameRequestTypes, expectedMainFrameTypes)
+ 
+       // When
+@@ -101,12 +89,10 @@ final class PageDataTests: XCTestCase {
+         isBlockFingerprintingEnabled: true,
+         isGPCEnabled: true
+       )
+-      var expectedMainAndSubFrameTypes: Set<UserScriptType> = [
++      let expectedMainAndSubFrameTypes: Set<UserScriptType> = [
+         .siteStateListener, .farblingProtection(etld: "example.com"),
++        .gpc(true),
+       ]
+-      if !isGPCHandledByWebKit {
+-        expectedMainAndSubFrameTypes.insert(.gpc(true))
+-      }
+       XCTAssertEqual(expectedMainAndSubFrameTypes, addedSubFrameFrameRequestTypes)
+ 
+       // When
+diff --git a/ios/brave-ios/fastlane/Fastfile b/ios/brave-ios/fastlane/Fastfile
+index 442bc46a53d044414dabaac10f338c930dceb01a..f756853e8a2f9e5ec63d85da4a0df74e0aa0447e 100644
+--- a/ios/brave-ios/fastlane/Fastfile
++++ b/ios/brave-ios/fastlane/Fastfile
+@@ -173,7 +173,7 @@ platform :ios do
+     {
+       project: "App/Client.xcodeproj",
+       scheme: "Debug (No Core)",
+-      devices: ["iPhone 18 Pro (27.2)"],
++      devices: ["iPhone 17 (26.2)"],
+       code_coverage: true,
+       output_types: "junit",
+       output_files: "junit.xml",

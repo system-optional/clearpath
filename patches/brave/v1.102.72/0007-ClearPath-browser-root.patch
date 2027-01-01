@@ -1,20 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 007/105] ClearPath: browser-root
+Subject: [PATCH 007/106] ClearPath: browser-root
 
 ---
  browser/about_flags.cc                    |  54 +------
  browser/brave_browser_main_extra_parts.cc |   3 +-
- browser/brave_browser_main_parts.cc       | 158 ++++++++++++++++--
+ browser/brave_browser_main_parts.cc       | 154 ++++++++++++++++--
  browser/brave_browser_process_impl.cc     |  29 +---
  browser/brave_browser_process_impl.h      |   1 -
  browser/brave_content_browser_client.cc   | 187 +++++++++++++++++++---
  browser/brave_content_browser_client.h    |   5 +
  browser/brave_local_state_prefs.cc        |  16 +-
- browser/brave_profile_prefs.cc            |  65 +++++++-
- browser/sources.gni                       | 164 +++++++++++++++++++
- 10 files changed, 561 insertions(+), 121 deletions(-)
+ browser/brave_profile_prefs.cc            |  61 ++++++-
+ browser/sources.gni                       | 162 +++++++++++++++++++
+ 10 files changed, 552 insertions(+), 120 deletions(-)
 
 diff --git a/browser/about_flags.cc b/browser/about_flags.cc
 index 942d42c84276fa914bf93d83fe8e6486fbeecaef..5b7b52f1b26925ee61b5c2b9e376565882b7e63d 100644
@@ -132,10 +132,10 @@ index 29c83f5f3ed3abe50db5928dc58e2a296b634708..6fa3a1499026efbe204b9aac54c23be8
  #if BUILDFLAG(ENABLE_BRAVE_ADS)
    // Initialize ads stats helper
 diff --git a/browser/brave_browser_main_parts.cc b/browser/brave_browser_main_parts.cc
-index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51e8265fdf 100644
+index e400bf3ce3b06c2770d1117814ce16944003f6c7..005bd784ab1503500160f82d8fbd6a2c5ddc27e0 100644
 --- a/browser/brave_browser_main_parts.cc
 +++ b/browser/brave_browser_main_parts.cc
-@@ -10,13 +10,45 @@
+@@ -10,13 +10,44 @@
  
  #include "base/check.h"
  #include "base/command_line.h"
@@ -146,7 +146,6 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
 +#include "brave/browser/web3/web3_protection_alert.h"
 +#include "brave/browser/web3/web3_approval.h"
 +#include "brave/browser/web3/web3_data_updates.h"
-+#include "brave/browser/web3/web3_ct_updater.h"
 +#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 +#include "brave/browser/web3/web3_app_updates.h"
 +#endif
@@ -182,7 +181,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
  #include "brave/components/constants/brave_constants.h"
  #include "brave/components/constants/pref_names.h"
  #include "brave/components/ipfs/buildflags/buildflags.h"
-@@ -57,7 +89,6 @@
+@@ -57,7 +88,6 @@
  #endif
  
  #if !BUILDFLAG(IS_ANDROID)
@@ -190,7 +189,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
  #include "brave/browser/infobars/brave_sync_account_deleted_infobar_delegate.h"
  #include "brave/browser/infobars/sync_cannot_run_infobar_delegate.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
-@@ -85,6 +116,25 @@ int ChromeBrowserMainParts::PreMainMessageLoopRun() {
+@@ -85,6 +115,25 @@ int ChromeBrowserMainParts::PreMainMessageLoopRun() {
                switches::kDisableComponentUpdate),
            &g_browser_process->component_updater()->GetOnDemandUpdater());
  
@@ -216,7 +215,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
    return ChromeBrowserMainParts_ChromiumImpl::PreMainMessageLoopRun();
  }
  
-@@ -105,6 +155,65 @@ void ChromeBrowserMainParts::PreBrowserStart() {
+@@ -105,6 +154,62 @@ void ChromeBrowserMainParts::PreBrowserStart() {
  void ChromeBrowserMainParts::PostBrowserStart() {
    ChromeBrowserMainParts_ChromiumImpl::PostBrowserStart();
  
@@ -238,10 +237,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
 +  // Is there a desktop keyring for saved passwords? (Nothing is
 +  // saved until the answer is known; see web3_password_keyring.h.)
 +  web3::StartPasswordKeyringCheck();
-+  // Certificate Transparency list upkeep: the stored list is put in use at
-+  // once; the first download check follows about a minute later.
-+  web3::Web3CtUpdater::Get()->Start();
-+  // Every window says so when the blocking engine is not working.
++  // every window says so when the blocking engine is not working.
 +  web3::StartProtectionAlert();
 +#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 +  // ClearPath macOS app updates: reports a healthy start of a just-installed
@@ -282,7 +278,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
  #if BUILDFLAG(ENABLE_TOR)
    ProfileManager* profile_manager = g_browser_process->profile_manager();
    base::FilePath tor_legacy_path =
-@@ -156,9 +265,7 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -156,9 +261,7 @@ void ChromeBrowserMainParts::PostBrowserStart() {
        infobars::ContentInfoBarManager* infobar_manager =
            infobars::ContentInfoBarManager::FromWebContents(active_web_contents);
        if (infobar_manager) {
@@ -293,7 +289,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
          BraveSyncAccountDeletedInfoBarDelegate::Create(active_web_contents,
                                                         profile);
        }
-@@ -181,20 +288,26 @@ void ChromeBrowserMainParts::PreShutdown() {
+@@ -181,20 +284,26 @@ void ChromeBrowserMainParts::PreShutdown() {
  }
  
  void ChromeBrowserMainParts::PreProfileInit() {
@@ -329,7 +325,7 @@ index e400bf3ce3b06c2770d1117814ce16944003f6c7..862b7afb1185b59989884c647dc50e51
  }
  
  void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
-@@ -202,6 +315,23 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+@@ -202,6 +311,23 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
    ChromeBrowserMainParts_ChromiumImpl::PostProfileInit(profile,
                                                         is_initial_profile);
  
@@ -831,7 +827,7 @@ index 9dcbdc3a58b4bd3a08dc3ba0b091cdfc5df6bc43..799b71da2adbec67d55a4c25eb004bf6
    brave_stats::RegisterLocalStatePrefs(registry);
  #endif
 diff --git a/browser/brave_profile_prefs.cc b/browser/brave_profile_prefs.cc
-index b0f4ef4df42b4b9b427b1afff44816ebf683d4e4..a515432f20bb31b3a39f98a4ab68a62a1afb1f9d 100644
+index b0f4ef4df42b4b9b427b1afff44816ebf683d4e4..2013165d85d52a0dff3a3c527f268f8a4f024458 100644
 --- a/browser/brave_profile_prefs.cc
 +++ b/browser/brave_profile_prefs.cc
 @@ -16,6 +16,7 @@
@@ -946,18 +942,7 @@ index b0f4ef4df42b4b9b427b1afff44816ebf683d4e4..a515432f20bb31b3a39f98a4ab68a62a
    brave_perf_predictor::PerfPredictorTabHelper::RegisterProfilePrefs(registry);
    brave_perf_predictor::P3ABandwidthSavingsTracker::RegisterProfilePrefs(
        registry);
-@@ -441,7 +497,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
-   registry->RegisterBooleanPref(kShowSidePanelButton,
-                                 !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED));
-   registry->RegisterBooleanPref(kShowScreenshotButton, false);
--  registry->RegisterBooleanPref(kLocationBarIsWide, false);
-+  // ClearPath: the address bar fills the space, as in the approved top bar.
-+  // Settings > Appearance still switches it off.
-+  registry->RegisterBooleanPref(kLocationBarIsWide, true);
-   registry->RegisterBooleanPref(kTabMuteIndicatorNotClickable, false);
- 
-   brave_sync::Prefs::RegisterProfilePrefs(registry);
-@@ -497,8 +555,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -497,8 +553,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
  #endif
  
    // Importer: selected data types
@@ -970,10 +955,10 @@ index b0f4ef4df42b4b9b427b1afff44816ebf683d4e4..a515432f20bb31b3a39f98a4ab68a62a
    // New Tab Page
    registry->RegisterBooleanPref(kNewTabPageShowClock, false);
 diff --git a/browser/sources.gni b/browser/sources.gni
-index babcaa36fd36bb5eacde88f22e3081eb7710999a..8bdd7d37351f2dcba2ca8b35ae33af3084b4e4a1 100644
+index babcaa36fd36bb5eacde88f22e3081eb7710999a..769fc2da18da97a78869eb994d898fbb49f527d7 100644
 --- a/browser/sources.gni
 +++ b/browser/sources.gni
-@@ -63,6 +63,108 @@ brave_chrome_browser_visibility = [
+@@ -63,6 +63,106 @@ brave_chrome_browser_visibility = [
  ]
  
  brave_chrome_browser_sources = [
@@ -1009,10 +994,8 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..8bdd7d37351f2dcba2ca8b35ae33af30
 +  "//brave/browser/web3/web3_cert_components.cc",
 +  "//brave/browser/web3/web3_cert_components.h",
 +  "//brave/browser/web3/web3_cert_list_age.h",
-+  "//brave/browser/web3/web3_ct_updater.cc",
 +  "//brave/browser/web3/web3_threat_updates.cc",
 +  "//brave/browser/web3/web3_threat_updates.h",
-+  "//brave/browser/web3/web3_ct_updater.h",
 +  "//brave/browser/web3/web3_frame_policy.cc",
 +  "//brave/browser/web3/web3_frame_policy.h",
 +  "//brave/browser/web3/web3_index_pages.cc",
@@ -1082,7 +1065,7 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..8bdd7d37351f2dcba2ca8b35ae33af30
    "//brave/browser/brave_browser_main_extra_parts.cc",
    "//brave/browser/brave_browser_main_extra_parts.h",
    "//brave/browser/brave_browser_main_parts.cc",
-@@ -86,6 +188,28 @@ brave_chrome_browser_sources = [
+@@ -86,6 +186,28 @@ brave_chrome_browser_sources = [
  ]
  
  brave_chrome_browser_deps = [
@@ -1111,7 +1094,7 @@ index babcaa36fd36bb5eacde88f22e3081eb7710999a..8bdd7d37351f2dcba2ca8b35ae33af30
    "//base",
    "//brave/app:brave_generated_resources_grit",
    "//brave/browser:brave_browser_features",
-@@ -530,8 +654,48 @@ if (enable_commander) {
+@@ -530,8 +652,48 @@ if (enable_commander) {
    ]
  }
  

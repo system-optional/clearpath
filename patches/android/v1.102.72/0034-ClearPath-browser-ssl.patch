@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 034/136] ClearPath: browser/ssl
+
+---
+ .../certificate_transparency_browsertest.cc   | 32 +++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/browser/ssl/certificate_transparency_browsertest.cc b/browser/ssl/certificate_transparency_browsertest.cc
+index 9a1095d5d2ed653eb90d6a8b3bdbc0e8390b75ca..0c728726df4ee02feaf5cc991d11cb2d0da1e8cf 100644
+--- a/browser/ssl/certificate_transparency_browsertest.cc
++++ b/browser/ssl/certificate_transparency_browsertest.cc
+@@ -95,3 +95,35 @@ IN_PROC_BROWSER_TEST_F(CertificateTransparencyBrowserTest, ExemptedHost) {
+       ssl_test_util::CertError::NONE, security_state::SECURE,
+       ssl_test_util::AuthState::NONE);
+ }
++
++// ClearPath ships without Google's list of certificate logs: without any test
++// setting, a site whose certificate carries no log receipts opens normally,
++// whatever the age of the build.
++class CertificateTransparencyOffBrowserTest : public InProcessBrowserTest {
++ public:
++  void SetUpOnMainThread() override {
++    host_resolver()->AddRule("*", "127.0.0.1");
++    embedded_https_test_server().SetCertHostnames({"example.com"});
++    ASSERT_TRUE(embedded_https_test_server().Start());
++  }
++};
++
++IN_PROC_BROWSER_TEST_F(CertificateTransparencyOffBrowserTest,
++                       NotRequiredByDefault) {
++  ASSERT_FALSE(
++      SystemNetworkContextManager::IsCertificateTransparencyEnabled());
++
++  scoped_refptr<net::X509Certificate> root_cert =
++      net::ImportCertFromFile(net::EmbeddedTestServer::GetRootCertPemPath());
++  ASSERT_TRUE(root_cert);
++  net::ScopedTestKnownRoot scoped_known_root(root_cert.get());
++
++  ASSERT_TRUE(ui_test_utils::NavigateToURL(
++      browser(),
++      embedded_https_test_server().GetURL("example.com", "/ssl/google.html")));
++
++  ssl_test_util::CheckSecurityState(
++      browser()->tab_strip_model()->GetActiveWebContents(),
++      ssl_test_util::CertError::NONE, security_state::SECURE,
++      ssl_test_util::AuthState::NONE);
++}

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 082/136] ClearPath: components/email_aliases
+
+---
+ components/email_aliases/buildflags/buildflags.gni | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/components/email_aliases/buildflags/buildflags.gni b/components/email_aliases/buildflags/buildflags.gni
+index b9880981ec8822f1f2af97650ac0052dbe948612..3716802f8f627ea4333668f5e28022a9c3524662 100644
+--- a/components/email_aliases/buildflags/buildflags.gni
++++ b/components/email_aliases/buildflags/buildflags.gni
+@@ -3,6 +3,10 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+-import("//brave/components/brave_origin/buildflags/buildflags.gni")
+-
+-enable_email_aliases = !is_ios && !is_brave_origin_branded
++# Web3 browser: kept a build argument (as in Brave v1.97) and off by default, so
++# that the Email Aliases layer (a Brave account service) is never compiled in,
++# also when a build forgets to pass the argument. Brave v1.99 made it a plain
++# variable and v1.102 turned it on for Android.
++declare_args() {
++  enable_email_aliases = false
++}

@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 055/136] ClearPath: components/ai_chat
+
+---
+ components/ai_chat/core/common/utils.cc          | 8 +++-----
+ components/ai_chat/core/common/utils_unittest.cc | 4 +++-
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/components/ai_chat/core/common/utils.cc b/components/ai_chat/core/common/utils.cc
+index b3932398933430e213490bbf656e4ee30baa0d53..bf48c531a498b36edafce0b8469e25bc54a9bd3b 100644
+--- a/components/ai_chat/core/common/utils.cc
++++ b/components/ai_chat/core/common/utils.cc
+@@ -20,11 +20,9 @@ bool IsBraveSearchURL(const GURL& url) {
+ }
+ 
+ bool IsOpenAIChatButtonFromBraveSearchURL(const GURL& url) {
+-  // Use search.brave.com in all cases because href on search site is
+-  // hardcoded to search.brave.com for all environments.
+-  return url.is_valid() && url.SchemeIs(url::kHttpsScheme) &&
+-         url.host() == "search.brave.com" && url.path() == "/leo" &&
+-         !url.ref().empty();
++  // ClearPath: ClearPath has no Brave Search page that hands a
++  // conversation to the assistant, so no address is such a button.
++  return false;
+ }
+ 
+ }  // namespace ai_chat
+diff --git a/components/ai_chat/core/common/utils_unittest.cc b/components/ai_chat/core/common/utils_unittest.cc
+index 69dc3e06f6b606698698635969b1f7416e369ac7..cdf6ebf6fee6d5b65a9a7ac79c2ddcc8c4a3f12e 100644
+--- a/components/ai_chat/core/common/utils_unittest.cc
++++ b/components/ai_chat/core/common/utils_unittest.cc
+@@ -21,7 +21,9 @@ TEST(AIChatCommonUtilsUnitTest, IsBraveSearchURL) {
+ }
+ 
+ TEST(AIChatCommonUtilsUnitTest, IsOpenAIChatButtonFromBraveSearchURL) {
+-  EXPECT_TRUE(IsOpenAIChatButtonFromBraveSearchURL(
++  // ClearPath: no address is the "open assistant" button of a search
++  // page.
++  EXPECT_FALSE(IsOpenAIChatButtonFromBraveSearchURL(
+       GURL("https://search.brave.com/leo#5566")));
+   EXPECT_FALSE(IsOpenAIChatButtonFromBraveSearchURL(GURL()));
+   EXPECT_FALSE(

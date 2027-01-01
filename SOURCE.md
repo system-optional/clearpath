@@ -3,7 +3,7 @@
 ClearPath is a free, open-source desktop and Android web browser for the Web3 naming systems (`.sns`, `.eth`, ArNS,
 Unstoppable) and verified IPFS / Arweave content, with Web2 sites opened in their own place. It is a set of
 changes on top of [Brave](https://github.com/brave/brave-core) (`brave-core`), which is itself built on Chromium.
-This is the source of ClearPath 1.0.1.
+This is the source of ClearPath 1.0.2.
 ClearPath ships no telemetry, no Brave services, no ads and no wallet of its own.
 
 Downloads are direct: GitHub Releases and the ClearPath download site (also reachable as `clearpath.sns`). There are
@@ -49,26 +49,26 @@ The released apps are built from ClearPath's internal source. This public copy d
   home network addresses, folder paths, names, wallet addresses and internal labels.
 - **Internal working documents** (`docs/`) and an artwork record file are left out.
 - **Two data files are left out:** the protection rules (`clearpath-rules.cprs`) and the starter list of sites (`starter.cpix`).
-  A release build of the Android app needs both, and so do the desktop packages. From the released APK `ClearPath-1.0.1-429900129-android-arm64.apk`:
+  A release build of the Android app needs both, and so do the desktop packages. From the released APK `ClearPath-1.0.2-429900131-android-arm64.apk`:
   1. Unzip `assets/clearpath/starter.cpix` and `assets/clearpath/clearpath-rules.cprs`.
   2. Put `starter.cpix` in `components/web3_assets/android/assets/`
-     (SHA-256 `c0b7ed4a4fac68311db71a3116123cbb8f09214f49da6384b2da1f91da511914`).
+     (SHA-256 `3f7471c6dce8df67320b8f27ac581151fc4770109ab1515d1cf8aed6704d9947`).
   3. Set these build settings:
      `web3_release_rules_file` = the full path of the unzipped rules file,
      `web3_release_rules_sha256` = `be2c4af45fc827020f339fcc24c00c8ca30b809f11ea1c408a68ca96510a9762`,
      `web3_release_rules_key` = `dac9fd8203c7df5fdb64d4b2c769b01478275c25159f2d8483b5a7cded4e63e0` (the public key that checks it).
 
-For the desktop packages, the released Linux package `clearpath_1.0.1_amd64.deb` holds the same two files
+For the desktop packages, the released Linux package `clearpath_1.0.2_amd64.deb` holds the same two files
 (`dpkg-deb -x <package> <folder>`): `opt/clearpath/clearpath-rules/clearpath-rules.cprs` and
 `opt/clearpath/clearpath-index/starter.cpix`, each with a `BUILD_REPORT.json` next to it. Set `WEB3_RULES_FILE` and
 `WEB3_STARTER_INDEX` to their paths, set `WEB3_BRAVE_ROOT` to the folder that holds your built `src/` (release build in
-`src/out/Release`), set `WEB3_PKG_VERSION=1.0.1` (the package version; there is no default) and run
+`src/out/Release`), set `WEB3_PKG_VERSION=1.0.2` (the package version; there is no default) and run
 `core/packaging/linux/build-deb.sh release`. It also needs Node (`WEB3_NODE_BIN` = its `bin`
 folder; the version Brave's `package.json` asks for), `gpg`, `python3` and `dpkg-deb`. The package it makes names
 ClearPath's own update channel (`core/release/update-channel.json`, public information) and depends on the
 `clearpath-updater` package, like the released one.
 Build the browser with `WEB3_RELEASE_RULES_KEY` set to the public key above; without it you get a test candidate that does not accept these rules.
-Set `WEB3_CLEARPATH_VERSION_NAME=1.0.1` for that build too, so that the browser shows its version.
+Set `WEB3_CLEARPATH_VERSION_NAME=1.0.2` for that build too, so that the browser shows its version.
 
 ### Build scripts and rules data
 
@@ -119,11 +119,12 @@ in build scripts.
 
 ### Files that differ by more than comments
 
-These 27 files differ from what the apps were built from in more than comments, because private or internal details were rewritten:
+These 28 files differ from what the apps were built from in more than comments, because private or internal details were rewritten:
 
-A comment or a note for translators that sits inside a text value was reworded.
+Comment or translator note held inside a string:
 
 - `browser/ui/android/strings/android_brave_strings.grd` (Android)
+- `chromium_src/net/tools/transport_security_state_generator/input_file_parsers.cc` (desktop and Android)
 - `components/brave_account/resources/brave_account_email_input.html.ts` (desktop and Android)
 - `rewrite/chrome/browser/browser_process_impl.cc.yaml` (desktop)
 - `rewrite/chrome/browser/flags/android/chrome_feature_list.cc.yaml` (Android)
@@ -133,38 +134,27 @@ A comment or a note for translators that sits inside a text value was reworded.
 - `rewrite/components/feature_engagement/public/feature_constants.cc.yaml` (desktop)
 - `rewrite/components/history/core/browser/features.cc.yaml` (Android)
 
-A patch file: a public mailing-list address is removed from two of its `@@` header lines, where it has no effect.
-
-- `patches/zz-clearpath-android-messages.patch` (Android)
-
-**App code.** The label of one demo entry: a person's name is replaced by a neutral description. The released apps show the name.
-
-- `components/web3_resolver/core/ens/ens_offchain.cc` (desktop and Android)
-
-Tests: private home network addresses are replaced by other private addresses.
-
-- `browser/web3/android/tests/update_network_unittest.cc` (Android)
-- `components/web3_update/android/javatests/src/org/chromium/clearpath/update/LocalNetworkRerunTest.java` (Android)
-- `components/web3_update/android/javatests/src/org/chromium/clearpath/update/LocalNetworkUpdateTest.java` (Android)
-- `components/web3_update/update_places_unittest.cc` (Android)
-
-A test: a name in the sample text is replaced.
+Test: a name replaced:
 
 - `components/web3_index/test/site_text_unittest.cc` (desktop and Android)
 
-A test: real names and wallet addresses are removed.
-
-- `components/web3_resolver/test/sns_addresses_unittest.cc` (desktop and Android)
-
-A test: the wording of one test value changed.
+Test: wording of a test string:
 
 - `components/web3_protection/test/ruleset_unittest.cc` (desktop)
 
-A test: an internal label is renamed.
+APP CODE: demo entry label, a person's name replaced:
+
+- `components/web3_resolver/core/ens/ens_offchain.cc` (desktop and Android)
+
+Test: internal label renamed:
 
 - `components/web3_resolver/test/arweave_chunks_unittest.cc` (desktop)
 
-Documents and data descriptions that are not built into the apps: internal notes and folder paths are removed.
+Test: real names and wallet addresses removed:
+
+- `components/web3_resolver/test/sns_addresses_unittest.cc` (desktop and Android)
+
+Document or data description (not built): internal notes and paths removed:
 
 - `browser/web3/android/tests/README.md` (Android)
 - `components/web3_assets/android/assets.json` (Android)
@@ -174,6 +164,17 @@ Documents and data descriptions that are not built into the apps: internal notes
 - `third_party/android_deps/clearpath_mwa/mwa-transport-hardening.json` (Android)
 - `third_party/android_deps/clearpath_mwa/transport-provenance.json` (Android)
 - `third_party/android_deps/clearpath_mwa/transport-sources/README.md` (Android)
+
+Test: home network addresses replaced:
+
+- `browser/web3/android/tests/update_network_unittest.cc` (Android)
+- `components/web3_update/android/javatests/src/org/chromium/clearpath/update/LocalNetworkRerunTest.java` (Android)
+- `components/web3_update/android/javatests/src/org/chromium/clearpath/update/LocalNetworkUpdateTest.java` (Android)
+- `components/web3_update/update_places_unittest.cc` (Android)
+
+Patch file: a mailing-list address in two hunk headers (context text, no effect) removed:
+
+- `patches/zz-clearpath-android-messages.patch` (Android)
 
 ## Security
 

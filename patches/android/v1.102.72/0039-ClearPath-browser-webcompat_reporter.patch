@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 039/136] ClearPath: browser/webcompat_reporter
+
+---
+ browser/webcompat_reporter/BUILD.gn           |  8 -----
+ ...ebcompat_report_service_factory_android.cc | 32 -------------------
+ 2 files changed, 40 deletions(-)
+ delete mode 100644 browser/webcompat_reporter/android/webcompat_report_service_factory_android.cc
+
+diff --git a/browser/webcompat_reporter/BUILD.gn b/browser/webcompat_reporter/BUILD.gn
+index 0a69f056514a9e330b0beaee3045610ed94ec446..821e16e408ede482a3ae024921ea82cdccc8b3c8 100644
+--- a/browser/webcompat_reporter/BUILD.gn
++++ b/browser/webcompat_reporter/BUILD.gn
+@@ -37,12 +37,4 @@ source_set("webcompat_reporter") {
+     "//components/keyed_service/content",
+     "//components/prefs",
+   ]
+-
+-  if (is_android) {
+-    sources += [ "android/webcompat_report_service_factory_android.cc" ]
+-    deps += [
+-      "//brave/browser/android:android_browser_process",
+-      "//brave/build/android:jni_headers",
+-    ]
+-  }
+ }
+diff --git a/browser/webcompat_reporter/android/webcompat_report_service_factory_android.cc b/browser/webcompat_reporter/android/webcompat_report_service_factory_android.cc
+deleted file mode 100644
+index c39141e1c5803f0b997e90e10b40d7289f889cf5..0000000000000000000000000000000000000000
+--- a/browser/webcompat_reporter/android/webcompat_report_service_factory_android.cc
++++ /dev/null
+@@ -1,32 +0,0 @@
+-/* Copyright (c) 2024 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-#include "base/android/jni_android.h"
+-#include "brave/browser/webcompat_reporter/webcompat_reporter_service_factory.h"
+-#include "chrome/android/chrome_jni_headers/WebcompatReporterServiceFactory_jni.h"
+-#include "chrome/browser/profiles/profile.h"
+-#include "mojo/public/cpp/bindings/pending_receiver.h"
+-
+-namespace chrome {
+-
+-namespace android {
+-
+-static jlong
+-JNI_WebcompatReporterServiceFactory_GetInterfaceToWebcompatReporterService(
+-    JNIEnv* env,
+-    const base::android::JavaRef<jobject>& profile_android) {
+-  auto* profile = Profile::FromJavaObject(profile_android);
+-  auto pending =
+-      webcompat_reporter::WebcompatReporterServiceFactory::GetInstance()
+-          ->GetRemoteForProfile(profile);
+-
+-  return static_cast<jlong>(pending.PassPipe().release().value());
+-}
+-
+-}  // namespace android
+-
+-}  // namespace chrome
+-
+-DEFINE_JNI(WebcompatReporterServiceFactory)

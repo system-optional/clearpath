@@ -1,0 +1,1157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 130/136] ClearPath: rewrite
+
+---
+ .../TabGroupListCoordinator.java.yaml         | 10 +++++
+ .../TabGroupListMediator.java.yaml            | 22 +++++++++
+ .../TabGroupVisualDataDialogManager.java.yaml | 14 ++++++
+ .../tab_management/TabListMediator.java.yaml  |  7 +++
+ ...edTabsAutoDeletePromoCoordinator.java.yaml |  6 +++
+ .../browser/ChromeTabbedActivity.java.yaml    |  8 ++++
+ .../browser/app/ChromeActivity.java.yaml      |  7 +++
+ .../browser/ntp/RecentTabsManager.java.yaml   | 42 +++++++++++++++++
+ .../browser/bookmarks/BookmarkModel.java.yaml | 18 ++++++++
+ .../chrome/browser/browser_features.cc.yaml   |  7 +--
+ .../pki_metadata_component_installer.cc.yaml  | 19 --------
+ .../flags/android/chrome_feature_list.cc.yaml | 13 ++++++
+ .../browser/history/HistoryAdapter.java.yaml  | 26 +++++++++++
+ .../history/HistoryContentManager.java.yaml   | 30 +++++++++++++
+ .../external_process_importer_host.cc.yaml    | 28 ++++++++++++
+ .../ChromePreferenceKeys.java.yaml            | 10 +++++
+ .../settings/a11y_page/a11y_page.ts.yaml      | 22 +++++++++
+ .../languages_page/translate_page.ts.yaml     | 20 +++++++++
+ .../tab_search/tab_search_item.ts.yaml        |  8 ++--
+ .../spellcheck_hunspell_dictionary.cc.yaml    | 10 -----
+ .../ask_before_http_dialog_controller.cc.yaml |  4 +-
+ .../browser/tab/TabArchiveSettings.java.yaml  | 14 ++++++
+ .../BottomBarContainerCoordinator.java.yaml   | 12 +++++
+ .../BookmarkSigninPromoDelegate.java.yaml     |  6 +++
+ .../HistoryPageSigninPromoDelegate.java.yaml  | 10 +++++
+ .../RecentTabsSigninPromoDelegate.java.yaml   | 10 +++++
+ .../dialogs/outdated_upgrade_bubble.cc.yaml   | 12 +++++
+ .../tabs/recent_tabs_sub_menu_model.cc.yaml   | 10 +++++
+ rewrite/chrome/browser/ui/ui_features.cc.yaml | 16 +++++++
+ .../safety_hub_handler_unittest.cc.yaml       | 45 +++++++++++++++++++
+ ...ettings_localized_strings_provider.cc.yaml | 22 ++-------
+ rewrite/chrome/version.gni.yaml               | 15 ++++++-
+ .../core/captive_portal_detector.cc.yaml      | 15 -------
+ .../public/feature_constants.cc.yaml          |  8 ++++
+ .../history/core/browser/features.cc.yaml     |  9 ++++
+ .../infobars/core/infobar_delegate.h.yaml     |  4 +-
+ .../omnibox/common/omnibox_features.cc.yaml   |  9 ++++
+ .../webui/flags/resources/app.ts.yaml         | 17 +++++++
+ .../navigation_entry_impl.cc.yaml             | 10 ++---
+ .../browser/content_browser_client.h.yaml     | 15 +++++++
+ .../net/cert/cert_verify_proc_builtin.cc.yaml | 38 ++++++++++++++++
+ .../chrome_root_store/additional.certs.yaml   | 16 +++++++
+ .../root_store.textproto.yaml                 | 24 ++++++++++
+ .../signer_set.textproto.yaml                 | 18 ++++++++
+ .../runtime_enabled_features.json5.yaml       | 13 +++---
+ .../application/ReportingApiView.ts.yaml      | 13 ------
+ 46 files changed, 612 insertions(+), 100 deletions(-)
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+ create mode 100644 rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+ create mode 100644 rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+ create mode 100644 rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+ delete mode 100644 rewrite/chrome/browser/component_updater/pki_metadata_component_installer.cc.yaml
+ create mode 100644 rewrite/chrome/browser/flags/android/chrome_feature_list.cc.yaml
+ create mode 100644 rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+ create mode 100644 rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+ create mode 100644 rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+ create mode 100644 rewrite/chrome/browser/resources/settings/languages_page/translate_page.ts.yaml
+ delete mode 100644 rewrite/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc.yaml
+ create mode 100644 rewrite/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+ create mode 100644 rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+ delete mode 100644 rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+ create mode 100644 rewrite/components/webui/flags/resources/app.ts.yaml
+ create mode 100644 rewrite/net/cert/cert_verify_proc_builtin.cc.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+ create mode 100644 rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+ delete mode 100644 rewrite/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts.yaml
+
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3139e54a38b1de11445bc6c8ffa1c07028c46e75
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListCoordinator.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "import\\ static\\ org\\.chromium\\.build\\.NullUtil\\.assumeNonNull;\\\n"
++      replace: ""
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService\\ =\\ SyncServiceFactory\\.getForProfile\\(profile\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(syncService\\);"
++      replace: "        @Nullable SyncService syncService = SyncServiceFactory.getForProfile(profile);"
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3d97ea080359a9d70133286babb2eafd663afdf
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupListMediator.java.yaml
+@@ -0,0 +1,22 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ final\\ SyncService\\ mSyncService;"
++      replace: "    private final @Nullable SyncService mSyncService;"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService,"
++      replace: "            @Nullable SyncService syncService,"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.getActiveDataTypes\\(\\)\\.contains\\(DataType\\.SAVED_TAB_GROUP\\);"
++      replace: "                            mSyncService != null && mSyncService.getActiveDataTypes().contains(DataType.SAVED_TAB_GROUP);"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.addSyncStateChangedListener\\(mSyncStateChangeListener\\);"
++      replace: "        if (mSyncService != null) mSyncService.addSyncStateChangedListener(mSyncStateChangeListener);"
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.removeSyncStateChangedListener\\(mSyncStateChangeListener\\);"
++      replace: "        if (mSyncService != null) mSyncService.removeSyncStateChangedListener(mSyncStateChangeListener);"
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..3179d04c3d286a831e5424dfbf4a59ae2688dd58
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabGroupVisualDataDialogManager.java.yaml
+@@ -0,0 +1,14 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ Tracker\\ tracker\\ =\\ TrackerFactory\\.getTrackerForProfile\\(profile\\);"
++      replace: "            Tracker tracker = TrackerFactory.getTrackerForProfile(profile);\n            @Nullable SyncService syncService = SyncServiceFactory.getForProfile(profile);"
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(!tabModel\\.isIncognitoBranded\\(\\)\\\n"
++      replace: "            if (!tabModel.isIncognitoBranded() && syncService != null\n"
++  - description: Keep tab group creation independent of optional browser sync and avoid an inapplicable sync promotion.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ SyncService\\ syncService\\ =\\ assumeNonNull\\(SyncServiceFactory\\.getForProfile\\(profile\\)\\);\\\n"
++      replace: ""
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediator.java.yaml
+index 8fea3935e223c3fed95f798c87e2382f2cba06ec..c9a4c8b72f1632cc533a88688aaa8caffdf878fd 100644
+--- a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediator.java.yaml
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediator.java.yaml
+@@ -12,3 +12,10 @@ substitutions:
+         new (TabGridItemTouchHelperCallback\()
+       replace: |-
+         new Brave\1
++  - description: |-
++      ClearPath: give the favicon fetcher the tab's page URL as well.
++    regex:
++      re_pattern: |-
++        (getFaviconFromBitmapFetcher\(icon, iconUrl)(\)\);)
++      replace: |-
++        \1, tab.getUrl()\2
+diff --git a/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..f27ffc2494e293cddf7a0638626d0838f1785e83
+--- /dev/null
++++ b/rewrite/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/archived_tabs_auto_delete_promo/ArchivedTabsAutoDeletePromoCoordinator.java.yaml
+@@ -0,0 +1,6 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mTabArchiveSettings\\.setAutoDeleteEnabled\\(true\\);\\\n"
++      replace: ""
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java.yaml
+index c75d00af469803dad3d5d7496654b14de091ca19..3fe632a0ddc1af880350e5e2c91e6b775366db35 100644
+--- a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java.yaml
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java.yaml
+@@ -45,3 +45,11 @@ substitutions:
+                     if (mIsRecreating) {
+                         CipherLazyHolder.sCipherInstance.getCipher(javax.crypto.Cipher.ENCRYPT_MODE);
+                     }
++  - description: |-
++      ClearPath: let the activity decide when the status bar is coloured with
++      the edge-to-edge helper.
++    regex:
++      re_pattern: |-
++        (createSystemBarColorHelperSupplier\(\) \{\n +if \()EdgeToEdgeUtils\.isEdgeToEdgeEverywhereEnabled\(\)
++      replace: |-
++        \1canColorStatusBarWithEdgeToEdgeHelper()
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java.yaml
+index b098aef0cb76663ebc85c58adc17cbe6ca3af4d0..f42e8f1016515629e3e15a8439f7ad735e7b13dc 100644
+--- a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java.yaml
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java.yaml
+@@ -22,3 +22,10 @@ substitutions:
+     add_before_line:
+       line: 'private void clearToolbarResourceCache() {'
+       code: '    public void onTabStateInitializedHandler() {}'
++  - description: |-
++      ClearPath: keyboard help opens ClearPath's own help page.
++    regex:
++      re_pattern: |-
++        https://support\.google\.com/chrome\?p=help&ctx=keyboard
++      replace: |-
++        https://boundary.web3.internal/help#help
+diff --git a/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..10df5e05e27558b84de4186f9f55f2ff0ac9b4dc
+--- /dev/null
++++ b/rewrite/chrome/android/java/src/org/chromium/chrome/browser/ntp/RecentTabsManager.java.yaml
+@@ -0,0 +1,42 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Treat disabled account sync as an optional dependency.
++    regex:
++      re_pattern: "private\\ final\\ SyncService\\ mSyncService;"
++      replace: "private final @Nullable SyncService mSyncService;"
++  - description: Preserve the actual absent-service state.
++    regex:
++      re_pattern: "mSyncService\\ =\\ assumeNonNull\\(SyncServiceFactory\\.getForProfile\\(mProfile\\)\\);"
++      replace: "mSyncService = SyncServiceFactory.getForProfile(mProfile);"
++  - description: Local recently-closed history must not request cloud session sync.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mForeignSessionHelper\\.triggerSessionSync\\(\\);"
++      replace: "        if (mSyncService != null) mForeignSessionHelper.triggerSessionSync();"
++  - description: Register only available cloud/account observers; keep local-entry callbacks.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.addSyncStateChangedListener\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ mSignInManager\\.addSignInStateObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ mProfileDataCache\\.addObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ AccountManagerFacadeProvider\\.getInstance\\(\\)\\.addObserver\\(this\\);"
++      replace: "        if (mSyncService != null) {\n            mSyncService.addSyncStateChangedListener(this);\n            mSignInManager.addSignInStateObserver(this);\n            mProfileDataCache.addObserver(this);\n            AccountManagerFacadeProvider.getInstance().addObserver(this);\n        }"
++  - description: Do not schedule absent cloud-session invalidations.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SessionsInvalidationManager\\.get\\(mProfile\\)\\.onRecentTabsPageOpened\\(\\);"
++      replace: "        if (mSyncService != null) SessionsInvalidationManager.get(mProfile).onRecentTabsPageOpened();"
++  - description: Match optional observer teardown to registration.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSyncService\\.removeSyncStateChangedListener\\(this\\);"
++      replace: "        if (mSyncService != null) mSyncService.removeSyncStateChangedListener(this);"
++  - description: Match optional account observer lifetime.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mSignInManager\\.removeSignInStateObserver\\(this\\);"
++      replace: "        if (mSyncService != null) mSignInManager.removeSignInStateObserver(this);"
++  - description: Avoid touching the account facade for local-only history teardown.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mProfileDataCache\\.removeObserver\\(this\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ AccountManagerFacadeProvider\\.getInstance\\(\\)\\.removeObserver\\(this\\);"
++      replace: "        if (mSyncService != null) {\n            mProfileDataCache.removeObserver(this);\n            AccountManagerFacadeProvider.getInstance().removeObserver(this);\n        }"
++  - description: Balance only the cloud-session lifetime that was opened.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ SessionsInvalidationManager\\.get\\(mProfile\\)\\.onRecentTabsPageClosed\\(\\);"
++      replace: "        if (mSyncService != null) SessionsInvalidationManager.get(mProfile).onRecentTabsPageClosed();"
++  - description: Absent sync cannot offer account/history synchronization.
++    regex:
++      re_pattern: "final\\ boolean\\ shouldShowPromo\\ =\\ mSigninPromoCoordinator\\.canShowPromo\\(\\);"
++      replace: "final boolean shouldShowPromo = mSyncService != null && mSigninPromoCoordinator.canShowPromo();"
+diff --git a/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml b/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..dec74fb4125bfaeb9c0bf92954a1cd258ed3c83b
+--- /dev/null
++++ b/rewrite/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkModel.java.yaml
+@@ -0,0 +1,18 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Use the same saved bookmark identity for toolbar indication and editing.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ return\\ isBookmarked\\(tab\\.getOriginalUrl\\(\\)\\);"
++      replace: "        return isClearPathHomeAlias(tab.getOriginalUrl())\n                ? getUserBookmarkIdForTab(tab) != null : isBookmarked(tab.getOriginalUrl());"
++  - description: Home and new-tab aliases share a read-only saved-bookmark lookup; preserve legacy records without migration.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ return\\ getMostRecentlyAddedUserBookmarkIdForUrl\\(tab\\.getOriginalUrl\\(\\)\\);"
++      replace: "        GURL url = tab.getOriginalUrl();\n        if (isClearPathHomeAlias(url)) {\n            if (!isBookmarkModelLoaded()) return null;\n            for (String alias : List.of(\"https://boundary.web3.internal/home\",\n                    \"https://boundary.web3.internal/\", \"chrome://newtab/\",\n                    \"chrome-native://newtab/\")) {\n                BookmarkId saved = getMostRecentlyAddedUserBookmarkIdForUrl(new GURL(alias));\n                if (saved != null) return saved;\n            }\n            return null;\n        }\n        return getMostRecentlyAddedUserBookmarkIdForUrl(url);"
++  - description: Import the existing URL type for read-only Home identity lookup.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.components\\.bookmarks\\.BookmarkType;"
++      replace: "import org.chromium.components.bookmarks.BookmarkType;\nimport org.chromium.url.GURL;"
++  - description: Centralize exact Home aliases without changing unrelated bookmark lookup or unloaded-model behavior.
++    regex:
++      re_pattern: "\\ \\ \\ \\ /\\*\\*\\\n\\ \\ \\ \\ \\ \\*\\ @param\\ tab\\ Tab\\ whose\\ current\\ URL\\ is\\ checked\\ against\\.\\\n\\ \\ \\ \\ \\ \\*\\ @return\\ BookmarkId\\ or\\ \\{@link\\ null\\}\\ if\\ bookmark\\ backend\\ is\\ not\\ loaded\\.\\\n\\ \\ \\ \\ \\ \\*/"
++      replace: "    private static boolean isClearPathHomeAlias(GURL url) {\n        String spec = url.getSpec();\n        return spec.equals(\"https://boundary.web3.internal/home\")\n                || spec.equals(\"https://boundary.web3.internal/\")\n                || spec.equals(\"chrome://newtab/\")\n                || spec.equals(\"chrome-native://newtab/\");\n    }\n\n    /**\n     * @param tab Tab whose current URL is checked against.\n     * @return BookmarkId or {@link null} if bookmark backend is not loaded.\n     */"
+diff --git a/rewrite/chrome/browser/browser_features.cc.yaml b/rewrite/chrome/browser/browser_features.cc.yaml
+index f725202528712fa0fca79b7a65ecfd6d3099f7e4..a78c89df9a6d9315cc67d4066a4e5930cb43c0a3 100644
+--- a/rewrite/chrome/browser/browser_features.cc.yaml
++++ b/rewrite/chrome/browser/browser_features.cc.yaml
+@@ -15,15 +15,16 @@ substitutions:
+       value: base::FEATURE_DISABLED_BY_DEFAULT
+ 
+   - description: |-
+-      Ship kCertificateTransparencyAskBeforeEnabling enabled.
++      Ship kCertificateTransparencyAskBeforeEnabling disabled.
+ 
+-      Google has asked embedders not to enforce these pins:
++      ClearPath neither downloads nor depends on Google's list of certificate
++      logs. Google has asked embedders not to enforce it without permission:
+       https://groups.google.com/a/chromium.org/g/embedder-dev/c/XsNTwEiN1lI/m/TMXh-ZvOAAAJ
+     regex:
+       re_pattern: 'BASE_FEATURE\(kCertificateTransparencyAskBeforeEnabling,.+?#endif[^\n]*\n'
+       replace: |
+         BASE_OVERRIDDEN_FEATURE(kCertificateTransparencyAskBeforeEnabling,
+-                                base::FEATURE_ENABLED_BY_DEFAULT);
++                                base::FEATURE_DISABLED_BY_DEFAULT);
+       re_flags: [DOTALL]
+ 
+   - description: |-
+diff --git a/rewrite/chrome/browser/component_updater/pki_metadata_component_installer.cc.yaml b/rewrite/chrome/browser/component_updater/pki_metadata_component_installer.cc.yaml
+deleted file mode 100644
+index 0cab2c85c8f78d2f07bd8398f97a5095dcd43c7c..0000000000000000000000000000000000000000
+--- a/rewrite/chrome/browser/component_updater/pki_metadata_component_installer.cc.yaml
++++ /dev/null
+@@ -1,19 +0,0 @@
+-# Copyright (c) 2026 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-substitutions:
+-  - description: |-
+-      Ignore component-updated key pins.
+-
+-      Brave enforces only its own compiled-in pins. The component's pins go to
+-      both the network service and the cert verifier service, so they are
+-      dropped here, before either gets them, still reporting the step done.
+-    preempt_function_impl:
+-      function_name: PKIMetadataComponentInstallerService::ProcessKeyPinsListOnUI
+-      code: |-
+-        if ((true)) {
+-          std::move(done_callback).Run();
+-          return;
+-        }
+diff --git a/rewrite/chrome/browser/flags/android/chrome_feature_list.cc.yaml b/rewrite/chrome/browser/flags/android/chrome_feature_list.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d840e1d127dac80cc2bc60088a3c37d4271ef438
+--- /dev/null
++++ b/rewrite/chrome/browser/flags/android/chrome_feature_list.cc.yaml
+@@ -0,0 +1,13 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      Ship kAndroidTabUiRefactor disabled.
++
++      ClearPath keeps its own tab screens.
++    set_feature_flag_default_state:
++      feature_name: kAndroidTabUiRefactor
++      value: base::FEATURE_DISABLED_BY_DEFAULT
+diff --git a/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml b/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..9dcb27e71a679f2421499107e1e6bca714892b14
+--- /dev/null
++++ b/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryAdapter.java.yaml
+@@ -0,0 +1,26 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Use truthful local-history copy for every app/history mode, without account-cloud links.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ void\\ updatePrivacyDisclaimerText\\(\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ Context\\ context\\ =\\ mPrivacyDisclaimerTextView\\.getContext\\(\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ CharSequence\\ text\\ =\\ null;\\\n\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(!HistoryFeatures\\.isAppSpecificHistoryEnabled\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ getPrivacyDisclaimerClickableSpanString\\(\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ context,\\ R\\.string\\.android_history_other_forms_of_history\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(mManager\\.launchedForApp\\(\\)\\)\\ \\{\\ //\\ In\\-app\\ History\\ UI\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(hasPrivacyDisclaimers\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_app_history_open_full_other_forms;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ getPrivacyDisclaimerClickableSpanString\\(context,\\ res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ context\\.getString\\(R\\.string\\.android_app_history_open_full\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ if\\ \\(mManager\\.showAppFilter\\(\\)\\)\\ \\{\\ //\\ History\\ UI\\ in\\ BrApp\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(hasPrivacyDisclaimers\\(\\)\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_history_from_other_apps_other_forms_of_history;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ getPrivacyDisclaimerClickableSpanString\\(context,\\ res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\ else\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ int\\ res\\ =\\ R\\.string\\.android_history_from_other_apps;\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ text\\ =\\ context\\.getString\\(res\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\}\\\n\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(text\\ !=\\ null\\)\\ mPrivacyDisclaimerTextView\\.setText\\(text\\);\\\n\\ \\ \\ \\ \\}\\\n"
++      replace: "    private void updatePrivacyDisclaimerText() {\n        int message = R.string.clearpath_history_local_notice;\n        if (HistoryFeatures.isAppSpecificHistoryEnabled()) {\n            if (mManager.launchedForApp()) {\n                message = R.string.clearpath_history_app_notice;\n            } else if (mManager.showAppFilter()) {\n                message = R.string.clearpath_history_apps_notice;\n            }\n        }\n        mPrivacyDisclaimerTextView.setText(message);\n    }\n"
++  - description: Remove the obsolete cloud-account span builder; preserve native local history controls.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ CharSequence\\ getPrivacyDisclaimerClickableSpanString\\(\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ Context\\ context,\\ @StringRes\\ int\\ resId\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ var\\ s\\ =\\ context\\.getString\\(resId\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ var\\ link\\ =\\ new\\ ChromeClickableSpan\\(context,\\ _\\ \\->\\ mManager\\.onPrivacyDisclaimerLinkClicked\\(\\)\\);\\\n\\ \\ \\ \\ \\ \\ \\ \\ return\\ SpanApplier\\.applySpans\\(s,\\ new\\ SpanApplier\\.SpanInfo\\(\"<link>\",\\ \"</link>\",\\ link\\)\\);\\\n\\ \\ \\ \\ \\}\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ androidx\\.annotation\\.StringRes;\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.ui\\.text\\.ChromeClickableSpan;\\\n"
++      replace: ""
++  - description: Remove imports used only by the retired cloud-account notice.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.ui\\.text\\.SpanApplier;\\\n"
++      replace: ""
++  - description: Preserve full local-history navigation and give it the ClearPath label in every locale.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ clearBrowsingDataButton\\.setOnClickListener\\(_\\ \\->\\ mManager\\.onOpenFullChromeHistoryClicked\\(\\)\\);"
++      replace: "        clearBrowsingDataButton.setText(R.string.clearpath_history_open_full);\n        clearBrowsingDataButton.setOnClickListener(_ -> mManager.onOpenFullChromeHistoryClicked());"
+diff --git a/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml b/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4fd1e2a0d73e7ed8e0aa0241a78fe5722defa7d
+--- /dev/null
++++ b/rewrite/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryContentManager.java.yaml
+@@ -0,0 +1,30 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Retain the actual optional account dependency for a balanced lifetime.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninManager\\.SignInStateObserver;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninManager;\nimport org.chromium.chrome.browser.signin.services.SigninManager.SignInStateObserver;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: A local history view must not require account services.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ final\\ Profile\\ mProfile;"
++      replace: "    private final Profile mProfile;\n    private final @Nullable SigninManager mSigninManager;"
++  - description: Resolve the account observer only when sync exists; do not initialize it for local-only history.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mProfile\\ =\\ profile;"
++      replace: "        mProfile = profile;\n        mSigninManager = SyncServiceFactory.getForProfile(profile) == null\n                ? null : IdentityServicesProvider.get().getSigninManager(profile);"
++  - description: No account picker/coordinator is constructed without an available sync/account service.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ if\\ \\(canShowSigninPromo\\)\\ \\{"
++      replace: "        if (canShowSigninPromo && mSigninManager != null) {"
++  - description: Register only the available optional observer.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(IdentityServicesProvider\\.get\\(\\)\\.getSigninManager\\(profile\\)\\)\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\.addSignInStateObserver\\(this\\);"
++      replace: "        if (mSigninManager != null) mSigninManager.addSignInStateObserver(this);"
++  - description: Remove the exact observer registered at creation, even when the profile service factory is already unavailable.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(IdentityServicesProvider\\.get\\(\\)\\.getSigninManager\\(mProfile\\)\\)\\\n\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\.removeSignInStateObserver\\(this\\);"
++      replace: "        if (mSigninManager != null) mSigninManager.removeSignInStateObserver(this);"
++  - description: A retained privacy action opens ClearPath local privacy information, never Google Activity.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ openUrl\\(new\\ GURL\\(UrlConstants\\.MY_ACTIVITY_URL_IN_HISTORY\\),\\ null,\\ true,\\ true\\);"
++      replace: "        openUrl(new GURL(\"https://boundary.web3.internal/privacy\"), null, true, true);"
+diff --git a/rewrite/chrome/browser/importer/external_process_importer_host.cc.yaml b/rewrite/chrome/browser/importer/external_process_importer_host.cc.yaml
+index 81a9e54be413b767a84f5cb86b633aebaaea4be4..78443cabd18ce0d8da142c1ce67c5bb0e12201b4 100644
+--- a/rewrite/chrome/browser/importer/external_process_importer_host.cc.yaml
++++ b/rewrite/chrome/browser/importer/external_process_importer_host.cc.yaml
+@@ -28,3 +28,31 @@ substitutions:
+       header:
+         - brave/browser/importer/brave_external_process_importer_client.h
+         - brave/browser/importer/brave_in_process_importer_bridge.h
++
++  - description: |-
++      ClearPath: importing another browser's data, or a bookmarks file, is not
++      part of this browser.
++
++      Every import route (settings, bookmark manager, first run) arrives in
++      StartImportSettings and ends as a cancelled import.
++    regex:
++      re_pattern: |2-
++          if \(!CheckForFirefoxLock\(source_profile\)\) \{
++            Cancel\(\);
++            return;
++          \}
++
++          CheckForLoadedModels\(items\);
++
++          LaunchImportIfReady\(\);
++      replace: |2-
++          // ClearPath: importing another browser's data, or a bookmarks file, is not
++          // part of this Web3 browser. Every import route (settings, bookmark manager,
++          // first run) arrives here and ends as a cancelled import.
++          LOG(WARNING) << "WEB3 import refused";
++          Cancel();
++
++  - description: 'ClearPath: include for the LOG line above'
++    add_include:
++      header:
++        - base/logging.h
+diff --git a/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml b/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..736fc952eee37094f5dea5e524de486015625128
+--- /dev/null
++++ b/rewrite/chrome/browser/preferences/android/java/src/org/chromium/chrome/browser/preferences/ChromePreferenceKeys.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ public\\ static\\ final\\ String\\ TAB_DECLUTTER_AUTO_DELETE_DECISION_MADE\\ ="
++      replace: "    public static final String TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED =\n            \"Chrome.Tab.ClearPathAutoDeleteConfirmed\";\n    public static final String TAB_DECLUTTER_AUTO_DELETE_DECISION_MADE ="
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\\n"
++      replace: "                TAB_DECLUTTER_AUTO_DELETE_ENABLED,\n                TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED,\n"
+diff --git a/rewrite/chrome/browser/resources/settings/a11y_page/a11y_page.ts.yaml b/rewrite/chrome/browser/resources/settings/a11y_page/a11y_page.ts.yaml
+index 167699745d06742c87748001fa684f11b766f38d..0e7db9dc1aee90716cfde6b86a74b50b698c6e74 100644
+--- a/rewrite/chrome/browser/resources/settings/a11y_page/a11y_page.ts.yaml
++++ b/rewrite/chrome/browser/resources/settings/a11y_page/a11y_page.ts.yaml
+@@ -28,3 +28,25 @@ substitutions:
+       re_flags: [MULTILINE]
+       replace:
+         '\1// eslint-disable-next-line @webui-eslint/lit-member-visibility\n\1\2'
++
++  - description: |-
++      ClearPath: no Chrome Web Store; how to add such tools is in Help.
++    regex:
++      pattern: |-
++        window.open(
++                'https://chrome.google.com/webstore/category/collection/3p_accessibility_extensions');
++      replace: |-
++        // ClearPath: no Chrome Web Store; how to add such tools is in Help.
++            window.open(
++                'https://boundary.web3.internal/help#settings-accessibility');
++
++  - description: |-
++      ClearPath: exempt `onMoreFeaturesLinkClick_` from the lint.
++
++      ClearPath's mangler removes the "Add accessibility features" row, the
++      only markup that calls it.
++    regex:
++      re_pattern: '^( *)(protected onMoreFeaturesLinkClick_\()'
++      re_flags: [MULTILINE]
++      replace:
++        '\1// eslint-disable-next-line @webui-eslint/lit-member-visibility\n\1\2'
+diff --git a/rewrite/chrome/browser/resources/settings/languages_page/translate_page.ts.yaml b/rewrite/chrome/browser/resources/settings/languages_page/translate_page.ts.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2398393491a3d60dcda8b5014bd4b8dd9b3be70
+--- /dev/null
++++ b/rewrite/chrome/browser/resources/settings/languages_page/translate_page.ts.yaml
+@@ -0,0 +1,20 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: exempt this file from the template-member lint.
++
++      ClearPath's mangler replaces the translate controls with a note, so most
++      of the members they used are no longer read by the template.
++    regex:
++      pattern: |-
++        /**
++         * @fileoverview 'settings-translate-page' is
++      replace: |-
++        /* eslint-disable @webui-eslint/lit-member-visibility */
++
++        /**
++         * @fileoverview 'settings-translate-page' is
+diff --git a/rewrite/chrome/browser/resources/tab_search/tab_search_item.ts.yaml b/rewrite/chrome/browser/resources/tab_search/tab_search_item.ts.yaml
+index f1a42cf8240dec88f03be30735f04b88fe92864f..af2d5859327d9af9c4ae58e691ce66707e0c261f 100644
+--- a/rewrite/chrome/browser/resources/tab_search/tab_search_item.ts.yaml
++++ b/rewrite/chrome/browser/resources/tab_search/tab_search_item.ts.yaml
+@@ -5,17 +5,17 @@
+ 
+ substitutions:
+   - description: |
+-      Display the brave:// scheme instead of chrome:// for internal tab URLs
++      ClearPath: display the clearpath:// scheme instead of chrome:// for internal tab URLs
+       in the Tab Search dialog.
+ 
+       Upstream prepends a hardcoded 'chrome://' text node to the secondary
+-      text of chrome-internal tabs. Brave shows such URLs with the brave://
++      text of chrome-internal tabs. ClearPath shows such URLs with the clearpath://
+       scheme everywhere else (location bar, hover cards, etc.) via
+       brave_utils::ReplaceChromeToBraveScheme, but that C++ display formatting
+-      never runs for this WebUI dialog. Swap the displayed prefix to match.
++      never runs for this WebUI dialog. ClearPath shows clearpath://.
+       Only the display string changes; the `protocol === 'chrome:'` guard is
+       left untouched because the tab's underlying URL keeps the real chrome://
+       scheme used for navigation.
+     regex:
+       re_pattern: "(document\\.createTextNode\\(')chrome://('\\))"
+-      replace: '\1brave://\2'
++      replace: '\1clearpath://\2'
+diff --git a/rewrite/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc.yaml b/rewrite/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc.yaml
+deleted file mode 100644
+index 87929a476ba21045c299e37da24761a13c7ecd15..0000000000000000000000000000000000000000
+--- a/rewrite/chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc.yaml
++++ /dev/null
+@@ -1,10 +0,0 @@
+-# Copyright (c) 2026 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-substitutions:
+-  - description: "Download Hunspell dictionaries from Brave's mirror."
+-    regex:
+-      pattern: '"https://redirector.gvt1.com/edgedl/chrome/dict/"'
+-      replace: '"https://dict.brave.com/edgedl/chrome/dict/"'
+diff --git a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+index 5364ea94d1360d91420af01d767c45a0a25d38a1..3a9919b51ceeb30194a7def26161f0402dc6d7d8 100644
+--- a/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
++++ b/rewrite/chrome/browser/ssl/ask_before_http_dialog_controller.cc.yaml
+@@ -4,9 +4,9 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ substitutions:
+-  - description: 'Point Learn More link to the Brave support article.'
++  - description: 'Point Learn More link to ClearPath help.'
+     regex:
+       re_pattern: '(kLearnMoreLink[^=]*=\s*)(?:"[^"]*"\s*)+;'
+-      replace: '\1"https://support.brave.app/hc/en-us/articles/15513090104717";'
++      replace: '\1"https://boundary.web3.internal/help#help";'
+ 
+     count: 1
+diff --git a/rewrite/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml b/rewrite/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c03c43bd07cbada0165ed7377217395a97813ef5
+--- /dev/null
++++ b/rewrite/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabArchiveSettings.java.yaml
+@@ -0,0 +1,14 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ \\ ChromePreferenceKeys\\.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\\n"
++      replace: "                    ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\n                    ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED,\n"
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ public\\ boolean\\ isAutoDeleteEnabled\\(\\)\\ \\{\\\n\\ \\ \\ \\ \\ \\ \\ \\ return\\ getArchiveEnabled\\(\\)\\\n"
++      replace: "    public boolean isAutoDeleteEnabled() {\n        return getArchiveEnabled()\n                && mPrefsManager.readBoolean(\n                        ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED, false)\n"
++  - description: Require an explicit settings choice before automatic deletion; inherited notice dismissal is not consent and legacy enabled flags are unconfirmed.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ mPrefsManager\\.writeBoolean\\(ChromePreferenceKeys\\.TAB_DECLUTTER_AUTO_DELETE_ENABLED,\\ enabled\\);"
++      replace: "        mPrefsManager.writeBoolean(ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_ENABLED, enabled);\n        mPrefsManager.writeBoolean(ChromePreferenceKeys.TAB_DECLUTTER_AUTO_DELETE_USER_CONFIRMED, true);"
+diff --git a/rewrite/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarContainerCoordinator.java.yaml b/rewrite/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarContainerCoordinator.java.yaml
+index 24e6a0ab995d25ee374a69651b6e4c139e99626f..0b03740ffbc7cdb2ec7c455b7b52de521101ddd9 100644
+--- a/rewrite/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarContainerCoordinator.java.yaml
++++ b/rewrite/chrome/browser/ui/android/bottombar/java/src/org/chromium/chrome/browser/ui/bottombar/BottomBarContainerCoordinator.java.yaml
+@@ -15,3 +15,15 @@ substitutions:
+         new (BottomBarCoordinator\()
+       replace: |-
+         new Brave\1
++  - description: |-
++      ClearPath: a new palette must also refresh the bar's bitmap.
++
++      The scrolling compositor keeps a bitmap until its model token changes, so a
++      background color change has to invalidate it as well as the layer color.
++    regex:
++      re_pattern: |-
++        (public void onBackgroundColorChanged\(\) \{\n)
++      replace: |-
++        \1        // The scrolling compositor keeps a bitmap until its model token changes.
++                // A new palette must invalidate that bitmap as well as the layer color.
++                onModelTokenChange();\n
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7bc15ae1b686f3eff04906bc4db60f7c8c1c884e
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/BookmarkSigninPromoDelegate.java.yaml
+@@ -0,0 +1,6 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Honor an absent optional sync service while retaining local browser functionality.
++    regex:
++      re_pattern: "\\ \\ \\ \\ \\ \\ \\ \\ assumeNonNull\\(syncService\\);"
++      replace: "        if (syncService == null) return false;"
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d17b5ee00a86a59701e31aa541a48691382c8632
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/HistoryPageSigninPromoDelegate.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Treat unavailable sync as an unavailable history-account offer.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninPreferencesManager;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninPreferencesManager;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: Check service availability before reading account/history-sync state.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ @PromoState\\ int\\ computePromoState\\(\\)\\ \\{"
++      replace: "    private @PromoState int computePromoState() {\n        if (SyncServiceFactory.getForProfile(mProfile) == null) return PromoState.NONE;"
+diff --git a/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..eefbfaa79e8e2f7e64e9ed50338e587553a9a303
+--- /dev/null
++++ b/rewrite/chrome/browser/ui/android/signin/java/src/org/chromium/chrome/browser/ui/signin/signin_promo/RecentTabsSigninPromoDelegate.java.yaml
+@@ -0,0 +1,10 @@
++# Copyright 2026 The ClearPath Authors. MPL-2.0.
++substitutions:
++  - description: Check availability before computing account/history promotions.
++    regex:
++      re_pattern: "import\\ org\\.chromium\\.chrome\\.browser\\.signin\\.services\\.SigninPreferencesManager;"
++      replace: "import org.chromium.chrome.browser.signin.services.SigninPreferencesManager;\nimport org.chromium.chrome.browser.sync.SyncServiceFactory;"
++  - description: Do not dereference HistorySyncHelper when sync is disabled.
++    regex:
++      re_pattern: "\\ \\ \\ \\ private\\ @PromoState\\ int\\ computePromoState\\(\\)\\ \\{"
++      replace: "    private @PromoState int computePromoState() {\n        if (SyncServiceFactory.getForProfile(mProfile) == null) return PromoState.NONE;"
+diff --git a/rewrite/chrome/browser/ui/dialogs/outdated_upgrade_bubble.cc.yaml b/rewrite/chrome/browser/ui/dialogs/outdated_upgrade_bubble.cc.yaml
+index f898b53e22a687053eda53d9961d18ed42e7a0dd..b14d7f4aaf1ebb0d20c22afd9ce393f64da3952e 100644
+--- a/rewrite/chrome/browser/ui/dialogs/outdated_upgrade_bubble.cc.yaml
++++ b/rewrite/chrome/browser/ui/dialogs/outdated_upgrade_bubble.cc.yaml
+@@ -14,3 +14,15 @@ substitutions:
+         'auto update_url =
+         std::string\(kUpdateBrowserRedirectUrl\)\s*\+\s*GetUpdateUrlChannelSuffix\(chrome::GetChannel\(\)\);'
+       replace: 'auto update_url = BraveGetUpdateUrl().spec();'
++
++  - description: |
++      ClearPath: the bubble's button on Linux opens ClearPath's updates page.
++
++      Upstream's Linux button only closes the bubble.
++    regex:
++      pattern: |2-
++          std::ignore = page_navigator;
++          dialog_builder.AddOkButton(base::DoNothing());
++      replace: |2-
++          dialog_builder.AddOkButton(
++              base::BindOnce(&ClearPathOpenUpdatesPage, page_navigator));
+diff --git a/rewrite/chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc.yaml b/rewrite/chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc.yaml
+index 5c1e4d68530efb93f9a00c810ffe41e2d0949947..0cc621ccedcc0fb6b2e6e9e7a444857757df0e4f 100644
+--- a/rewrite/chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc.yaml
++++ b/rewrite/chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc.yaml
+@@ -26,3 +26,13 @@ substitutions:
+         CreateOtherDeviceSubMenu(session, tabs_in_session);
+             MaybeAppendOverflowStubTab(tabs_in_session, kMaxSessionsToShow,
+                                        device_menu_model.get());
++
++  - description: |-
++      ClearPath: no "Your devices" section without tab sync.
++
++      The macro is defined in the chromium_src override of this source and
++      returns early. Keep this substitution last: the macro has no semicolon.
++    preempt_function_impl:
++      function_name: RecentTabsSubMenuModel::BuildTabsFromOtherDevices
++      code: |-
++        BRAVE_RECENT_TABS_SUB_MENU_MODEL_BUILD_TABS_FROM_OTHER_DEVICES_START
+diff --git a/rewrite/chrome/browser/ui/ui_features.cc.yaml b/rewrite/chrome/browser/ui/ui_features.cc.yaml
+index 6f987ff0a66d1c5f02cc812ad5a786c438f682e1..3f9c6f1b9fcf9bef97d197b657a6eb76664461a9 100644
+--- a/rewrite/chrome/browser/ui/ui_features.cc.yaml
++++ b/rewrite/chrome/browser/ui/ui_features.cc.yaml
+@@ -38,3 +38,19 @@ substitutions:
+     set_feature_flag_default_state:
+       feature_name: kToolbarGlowUp
+       value: base::FEATURE_DISABLED_BY_DEFAULT
++
++  - description: |-
++      Ship kTabStripDeclutter disabled.
++
++      ClearPath keeps its own tab strip.
++    set_feature_flag_default_state:
++      feature_name: kTabStripDeclutter
++      value: base::FEATURE_DISABLED_BY_DEFAULT
++
++  - description: |-
++      Ship kWebuiRefresh2026 disabled.
++
++      ClearPath keeps its own look of the built-in pages.
++    set_feature_flag_default_state:
++      feature_name: kWebuiRefresh2026
++      value: base::FEATURE_DISABLED_BY_DEFAULT
+diff --git a/rewrite/chrome/browser/ui/webui/settings/safety_hub_handler_unittest.cc.yaml b/rewrite/chrome/browser/ui/webui/settings/safety_hub_handler_unittest.cc.yaml
+index b1637a97b31b18d1957d1b6ab50a9ffae15b06f5..c5ac5158064d7637c7dc2b1c94ff89508a2ab81a 100644
+--- a/rewrite/chrome/browser/ui/webui/settings/safety_hub_handler_unittest.cc.yaml
++++ b/rewrite/chrome/browser/ui/webui/settings/safety_hub_handler_unittest.cc.yaml
+@@ -36,3 +36,48 @@ substitutions:
+                   ContentSettingsType::BRAVE_WEBCOMPAT_WEB_SOCKETS_POOL,
+                   ContentSettingsType::BRAVE_WEBCOMPAT_ALL,
+     count: 1
++
++  - description: |-
++      ClearPath: include the factory the private-window test uses.
++    regex:
++      pattern: |-
++        #include "chrome/browser/ui/safety_hub/safety_hub_constants.h"
++      replace: |-
++        #include "chrome/browser/ui/safety_hub/revoked_permissions_service_factory.h"
++        #include "chrome/browser/ui/safety_hub/safety_hub_constants.h"
++
++  - description: |-
++      ClearPath: the fixture is a friend of SafetyHubHandler, TEST_F bodies are
++      not, so they reach the private method through this helper.
++    regex:
++      re_pattern: |-
++        (  SafetyHubHandler\* handler\(\) \{ return handler_\.get\(\); \}\n)(?=  HostContentSettingsMap\* hcsm\(\) \{ return hcsm_\.get\(\); \}\n  base::SimpleTestClock\* clock\(\) \{ return &clock_; \}\n  password_manager::)
++      replace: |
++        \1  // ClearPath: the fixture is a friend of SafetyHubHandler, TEST_F bodies are
++          // not, so they reach the private method through this helper.
++          static base::ListValue PopulateUnusedSitePermissionsDataFor(
++              SafetyHubHandler& handler) {
++            return handler.PopulateUnusedSitePermissionsData();
++          }
++
++  - description: |-
++      ClearPath: test that a private window's profile gets an empty list
++      instead of crashing the browser.
++    regex:
++      re_pattern: |-
++        (TEST_F\(SafetyHubHandlerTest, HandleAllowPermissionsAgainForUnusedSite\) \{\n)
++      replace: |-
++        // ClearPath: RevokedPermissionsService is original-profile only, so a private
++        // window's profile has none. The settings page asks the handler for it (the
++        // Privacy page's Safety Hub entry point); this used to CHECK-crash the browser.
++        TEST_F(SafetyHubHandlerTest, PopulateUnusedSitePermissionsDataIncognito) {
++          Profile* otr_profile =
++              profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++          ASSERT_TRUE(otr_profile->IsOffTheRecord());
++          ASSERT_EQ(nullptr,
++                    RevokedPermissionsServiceFactory::GetForProfile(otr_profile));
++          SafetyHubHandler otr_handler(otr_profile);
++          EXPECT_TRUE(PopulateUnusedSitePermissionsDataFor(otr_handler).empty());
++        }
++
++        \1
+diff --git a/rewrite/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc.yaml b/rewrite/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc.yaml
+index 0b0a850037a9d6fe3a101aeab7d9e27f1a3eb559..bdb417f2d4de71e86c6362c7c9c241d07aa902b9 100644
+--- a/rewrite/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc.yaml
++++ b/rewrite/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc.yaml
+@@ -64,25 +64,9 @@ substitutions:
+       replace: |-
+         IDS_SETTINGS_BRAVE_SAFEBROWSING_STANDARD_DESC
+ 
+-  - description: |-
+-      Use the Brave diagnostic reports description string
+-
+-      Brave uses custom strings for diagnostic (crashes, hangs) reporting.
+-    regex:
+-      pattern: |-
+-        IDS_SETTINGS_ENABLE_LOGGING_PREF_DESC
+-      replace: |-
+-        IDS_BRAVE_DIAGNOSTIC_REPORTS_PREF_DESC
+-
+-  - description: |-
+-      Use the Brave diagnostic reports string
+-
+-      Brave uses custom strings for diagnostic (crashes, hangs) reporting.
+-    regex:
+-      pattern: |-
+-        IDS_SETTINGS_ENABLE_LOGGING_PREF
+-      replace: |-
+-        IDS_BRAVE_DIAGNOSTIC_REPORTS_PREF
++  # ClearPath: Brave's two diagnostic-report substitutions are left out on
++  # purpose. The row keeps IDS_SETTINGS_ENABLE_LOGGING_PREF / _DESC (on
++  # computers brave_main_delegate.cc gives them ClearPath's text).
+ 
+   - description: |-
+       Use the Brave sync autofill label
+diff --git a/rewrite/chrome/version.gni.yaml b/rewrite/chrome/version.gni.yaml
+index 96551ef966cb54a39208aebd141d3562c0171f86..8b2b713394c56b9e4428015af0a9a534092a7965 100644
+--- a/rewrite/chrome/version.gni.yaml
++++ b/rewrite/chrome/version.gni.yaml
+@@ -4,11 +4,22 @@
+ # You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ substitutions:
++  # Each import lands above the one before it.
++  - description: Provides the ClearPath version.
++    add_import:
++      import: //brave/build/clearpath_version.gni
++
+   - description: Provides the Brave version.
+     add_import:
+       import: //brave/build/version.gni
+ 
+-  - description: Use the Brave version as the Android version name.
++  - description: >-
++      Use the ClearPath version as the Android version name, falling back to the
++      browser version when no ClearPath version is set.
+     regex:
+       pattern: 'chrome_version_name = chrome_version_full'
+-      replace: 'chrome_version_name = brave_version'
++      replace: |-
++        chrome_version_name = brave_version
++          if (clearpath_version_name != "") {
++            chrome_version_name = clearpath_version_name
++          }
+diff --git a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml b/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
+deleted file mode 100644
+index cb1808ec48a2bb6e5371e23e4ed37367dd5a422d..0000000000000000000000000000000000000000
+--- a/rewrite/components/captive_portal/core/captive_portal_detector.cc.yaml
++++ /dev/null
+@@ -1,15 +0,0 @@
+-# Copyright (c) 2026 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-substitutions:
+-  - description: |
+-      Use Brave's own endpoint for detecting captive portals.
+-
+-      Brave replaces the detection URL outright, so the upstream body never
+-      needs to run.
+-    preempt_function_impl:
+-      function_name: CaptivePortalDetector::GetDefaultUrl
+-      code: |-
+-        if ((true)) return kBraveDefaultURL;
+diff --git a/rewrite/components/feature_engagement/public/feature_constants.cc.yaml b/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
+index fadfeff8f5599f95d18b9a68fba88d520d1599ae..2f225b3a9c1d5659ff76078bd67babd412bd614f 100644
+--- a/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
++++ b/rewrite/components/feature_engagement/public/feature_constants.cc.yaml
+@@ -72,3 +72,11 @@ substitutions:
+     set_feature_flag_default_state:
+       feature_name: kIPHVerticalTabstripTutorialFeature
+       value: base::FEATURE_DISABLED_BY_DEFAULT
++
++  - description: |-
++      Ship kIPHOnStartupSettingsNewLabel disabled.
++
++      ClearPath: A "new" tip on a settings row.
++    set_feature_flag_default_state:
++      feature_name: kIPHOnStartupSettingsNewLabel
++      value: base::FEATURE_DISABLED_BY_DEFAULT
+diff --git a/rewrite/components/history/core/browser/features.cc.yaml b/rewrite/components/history/core/browser/features.cc.yaml
+index 734deedf99b87b4826f8c3ec6fd5482961fadeb4..559450d9a1d6d4b51381f4d40be9fc37e85e8972 100644
+--- a/rewrite/components/history/core/browser/features.cc.yaml
++++ b/rewrite/components/history/core/browser/features.cc.yaml
+@@ -8,3 +8,12 @@ substitutions:
+     set_feature_flag_default_state:
+       feature_name: kOrganicRepeatableQueries
+       value: base::FEATURE_DISABLED_BY_DEFAULT
++
++  - description: |-
++      Ship kBrowsingHistorySimilarVisitsGrouping disabled.
++
++      ClearPath: phone only. It was off on phones until 160; the history page
++      stays as it was.
++    set_feature_flag_default_state:
++      feature_name: kBrowsingHistorySimilarVisitsGrouping
++      value: base::FEATURE_DISABLED_BY_DEFAULT
+diff --git a/rewrite/components/infobars/core/infobar_delegate.h.yaml b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+index 127bed2a186dd8318bbcfbf68b042ae9f3d372ad..8ab90062a6b242d819a1db1c1f6aec8c3e88cdbf 100644
+--- a/rewrite/components/infobars/core/infobar_delegate.h.yaml
++++ b/rewrite/components/infobars/core/infobar_delegate.h.yaml
+@@ -29,4 +29,6 @@ substitutions:
+             SEARCH_RESULT_AD_CLICKED_INFOBAR_DELEGATE = 510,
+             NEW_TAB_TAKEOVER_INFOBAR_DELEGATE = 511,
+             BRAVE_PSST_INFOBAR_DELEGATE = 512,
+-            BRAVE_WAYBACK_MACHINE_INFOBAR_DELEGATE = 513,\2
++            BRAVE_WAYBACK_MACHINE_INFOBAR_DELEGATE = 513,
++            WEB3_PAGE_SCRIPT_ERROR_INFOBAR_DELEGATE = 520,
++            WEB3_HELD_FRAME_INFOBAR_DELEGATE = 521,\2
+diff --git a/rewrite/components/omnibox/common/omnibox_features.cc.yaml b/rewrite/components/omnibox/common/omnibox_features.cc.yaml
+index 368cd5017f20afc889a2e1ce4605849f2e5b383e..c2f4d6384f15191c6918edbc147774002db14b17 100644
+--- a/rewrite/components/omnibox/common/omnibox_features.cc.yaml
++++ b/rewrite/components/omnibox/common/omnibox_features.cc.yaml
+@@ -14,6 +14,15 @@ substitutions:
+       feature_name: kMlUrlScoring
+       value: base::FEATURE_DISABLED_BY_DEFAULT
+ 
++  - description: |-
++      Ship kOmniboxAndroidIntranetRedirect disabled.
++
++      ClearPath: a single word typed in the phone's address bar is searched; it
++      is not also tried as a host name on the network.
++    set_feature_flag_default_state:
++      feature_name: kOmniboxAndroidIntranetRedirect
++      value: base::FEATURE_DISABLED_BY_DEFAULT
++
+   - description: |-
+       Ship kOmniboxMobileParityUpdateV2 disabled on Android only.
+     set_feature_flag_default_state:
+diff --git a/rewrite/components/webui/flags/resources/app.ts.yaml b/rewrite/components/webui/flags/resources/app.ts.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d5e186fd5df369b57d40c6908fb541fa02fd68b
+--- /dev/null
++++ b/rewrite/components/webui/flags/resources/app.ts.yaml
+@@ -0,0 +1,17 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: exempt `shouldShowPromos_` from the lint.
++
++      ClearPath's mangler removes the beta / dev channel promotion, the only
++      markup that reads it, and `@webui-eslint/lit-member-visibility` rejects
++      protected methods the template doesn't reference.
++    regex:
++      re_pattern: '^( *)(protected shouldShowPromos_\()'
++      re_flags: [MULTILINE]
++      replace:
++        '\1// eslint-disable-next-line @webui-eslint/lit-member-visibility\n\1\2'
+diff --git a/rewrite/content/browser/renderer_host/navigation_entry_impl.cc.yaml b/rewrite/content/browser/renderer_host/navigation_entry_impl.cc.yaml
+index 83726a52a30d1a112d3f22021aa96d36ac459a57..939bb85f1aa4e7bf026b45df19f2493f92d2483b 100644
+--- a/rewrite/content/browser/renderer_host/navigation_entry_impl.cc.yaml
++++ b/rewrite/content/browser/renderer_host/navigation_entry_impl.cc.yaml
+@@ -5,18 +5,18 @@
+ 
+ substitutions:
+   - description: |-
+-      Never store a brave:// virtual URL.
++      Never store a brave:// or clearpath:// virtual URL.
+ 
+-      brave:// is a display-only alias of chrome://, so virtual URLs are always
++      Both are display-only aliases of chrome://, so virtual URLs are always
+       stored with the chrome:// scheme.
+     preempt_function_impl:
+       function_name: NavigationEntryImpl::SetVirtualURL
+       code: |-
+-        DCHECK(!url.SchemeIs(kBraveUIScheme))
+-            << "Virtual URL should not use brave:// scheme";
++        DCHECK(!url.SchemeIs(kBraveUIScheme) && !url.SchemeIs(kClearPathUIScheme))
++            << "Virtual URL should not use brave:// or clearpath:// scheme";
+ 
+   - description: |-
+-      Show brave:// rather than chrome:// in URL-derived display titles.
++      Show clearpath:// rather than chrome:// in URL-derived display titles.
+ 
+       When the page title is empty, the display title falls back to the
+       formatted virtual URL, which is stored as chrome://.
+diff --git a/rewrite/content/public/browser/content_browser_client.h.yaml b/rewrite/content/public/browser/content_browser_client.h.yaml
+index 8b50040c18ef96c6262ca114499f1f6debdf98b0..23959a0a69484d7f46d889bf806e2f1a223c27bc 100644
+--- a/rewrite/content/public/browser/content_browser_client.h.yaml
++++ b/rewrite/content/public/browser/content_browser_client.h.yaml
+@@ -37,3 +37,18 @@ substitutions:
+             WebSocketOptions options,
+             int process_id,
+             const url::Origin& initiator_origin);
++
++  - description: |
++      ClearPath: declare `ContentBrowserClient::OnWebUIJavaScriptError()`, so
++      that the embedder can tell the person about a script error on a
++      chrome:// page and offer a reload.
++    regex:
++      pattern: |2-
++          virtual void LogWebUIUsage(std::variant<WebUI*, GURL> webui_variant);
++      replace: |2-
++          virtual void LogWebUIUsage(std::variant<WebUI*, GURL> webui_variant);
++
++          // Called when a script error happens on a chrome:// page whose WebUI asks
++          // for errors to be caught in development builds (instead of crashing). The
++          // embedder may tell the person and offer a reload. Does nothing by default.
++          virtual void OnWebUIJavaScriptError(WebContents* web_contents) {}
+diff --git a/rewrite/net/cert/cert_verify_proc_builtin.cc.yaml b/rewrite/net/cert/cert_verify_proc_builtin.cc.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..068e871dcf068989daf4cbd2f21fe7e3f121b1c4
+--- /dev/null
++++ b/rewrite/net/cert/cert_verify_proc_builtin.cc.yaml
+@@ -0,0 +1,38 @@
++# Copyright (c) 2026 The Brave Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: keep the end dates of certificate authorities without the
++      certificate log list.
++
++      The root store gives some authorities an end date (sct_not_after):
++      certificates issued later are not accepted. Upstream reads the issue
++      date from log receipts and skips the limit when it has no current log
++      list. ClearPath does not use that list, so the start date written in the
++      certificate itself is compared instead. sct_all_after stays skipped, as
++      upstream does without a list.
++
++      Goes after the SCT checks of CheckPathSatisfiesChromeRootConstraint(),
++      before the next kind of constraint; their order does not matter.
++    regex:
++      pattern: "    if (!constraint.permitted_dns_names.empty()) {\n"
++      replace: |2
++            // Without a current log list, the certificate's own start date stands
++            // in for the log receipt date. A date that cannot be encoded sets no
++            // limit.
++            if (constraint.sct_not_after.has_value() &&
++                !(ct_policy_enforcer_->IsCtEnabled() &&
++                  ct_policy_enforcer_->IsLogDataTimely(current_time_))) {
++              bssl::der::GeneralizedTime sct_not_after_generalizedtime;
++              if (EncodeTimeAsGeneralizedTime(constraint.sct_not_after.value(),
++                                              &sct_not_after_generalizedtime) &&
++                  path->certs.front()->tbs().validity_not_before >
++                      sct_not_after_generalizedtime) {
++                return false;
++              }
++            }
++
++            if (!constraint.permitted_dns_names.empty()) {
+diff --git a/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..86a385302eb4beffdcfc9e2a38fbd6eb23934469
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/additional.certs.yaml
+@@ -0,0 +1,16 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop the PEM block of DEFENSA-EC-WPG2016 (eutl only; its
++      signed bytes carry an e-mail address). Matches root_store.textproto.yaml.
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: 814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
++  - description: 'ClearPath: drop the PEM block of Evrotrust RSA QOperational CA 2024 (same reason).'
++    regex:
++      re_pattern: 'List: "[^"\n]*"\nSHA-256 hash: fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663\n(?:[^\n]*\n)*?-----END CERTIFICATE-----\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9cef18be92905c50ccfd5d3930f73344dd3aed7
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/root_store.textproto.yaml
+@@ -0,0 +1,24 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: drop two EU Trusted List (eutl-only) certificates whose
++      signed bytes carry an e-mail address.
++
++      Both are additional_certs with eutl: true and no tls_trust_anchor, so
++      they are never TLS trust anchors. Their issuing roots (DEFENSA-EC-RAIZ,
++      Evrotrust RSA Root CA) are not in the Chrome Root Store, so no TLS path
++      through them can reach a trust anchor. Dropping them only means a QWAC
++      issued by these two CAs is not shown as EU-qualified in Page Info.
++      additional.certs.yaml drops the matching PEM blocks (root_store_tool
++      refuses unused or missing certificates).
++    regex:
++      re_pattern: '# "CN=DEFENSA-EC-WPG2016,[^\n]*\nadditional_certs \{\n  sha256_hex: "814406331b979fb14e87d1cb38ed0ef2bb5bee0a1e728937d6bdd5d494fcd5e6"\n  eutl: true\n\}\n\n'
++      replace: ''
++  - description: 'ClearPath: drop Evrotrust RSA QOperational CA 2024 (see above).'
++    regex:
++      re_pattern: '# "CN=Evrotrust RSA QOperational CA 2024,[^\n]*\nadditional_certs \{\n  sha256_hex: "fcba8818597d593bf2d57b04cbd12de5d232ad4640602de44714b3128ffce663"\n  eutl: true\n\}\n\n'
++      replace: ''
+diff --git a/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7fe5c5f84b8689ad48d744f823651800f47a744
+--- /dev/null
++++ b/rewrite/net/data/ssl/chrome_root_store/signer_set.textproto.yaml
+@@ -0,0 +1,18 @@
++# Copyright (c) 2026 The ClearPath Authors. All rights reserved.
++# This Source Code Form is subject to the terms of the Mozilla Public
++# License, v. 2.0. If a copy of the MPL was not distributed with this file,
++# You can obtain one at https://mozilla.org/MPL/2.0/.
++
++substitutions:
++  - description: |-
++      ClearPath: no operator e-mail addresses in the compiled signer set.
++
++      The serialized SignerSet proto is compiled into the browser byte for
++      byte (signer-set-inc.cc), so every operator e-mail address ends up in
++      the shipped binary. The field is optional and display-only: the browser
++      copies it into ChromeRootStoreSignerSet::operators() and nothing outside
++      unit tests reads it. Operator names, issuers, mirrors and keys stay.
++    regex:
++      re_pattern: '\n *email: "[^"\n]*"'
++      replace: ''
++    count: 0
+diff --git a/rewrite/third_party/blink/renderer/platform/runtime_enabled_features.json5.yaml b/rewrite/third_party/blink/renderer/platform/runtime_enabled_features.json5.yaml
+index 28bcb5e63c4b00d2e3ffed0352ef640621ca92a6..adf891fbb0e0ff1da9fc4f79dcc0430bef79abbd 100644
+--- a/rewrite/third_party/blink/renderer/platform/runtime_enabled_features.json5.yaml
++++ b/rewrite/third_party/blink/renderer/platform/runtime_enabled_features.json5.yaml
+@@ -198,12 +198,11 @@ substitutions:
+       feature_name: WebAppInstallation
+       value: disabled
+ 
+-  - description: 'Ship the WebMCP API base feature enabled.'
++  - description: |-
++      Ship the WebMCP API disabled.
++
++      ClearPath has no AI assistant. WebMCP (document.modelContext) lets a page
++      offer tools to one; Brave ships it on. Disabled also stops origin trials.
+     set_blink_runtime_enabled_feature_state:
+       feature_name: WebMCP
+-      value: enabled
+-
+-  - description: 'Ship the WebMCP runtime flag stable.'
+-    regex:
+-      re_pattern: '(\bname: "WebMCP",[^}]*?status: )"experimental"'
+-      replace: '\1"stable"'
++      value: disabled
+diff --git a/rewrite/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts.yaml b/rewrite/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts.yaml
+deleted file mode 100644
+index f4d64ee9f57f98fc3ce192e70411069c511d33b9..0000000000000000000000000000000000000000
+--- a/rewrite/third_party/devtools-frontend/src/front_end/panels/application/ReportingApiView.ts.yaml
++++ /dev/null
+@@ -1,13 +0,0 @@
+-# Copyright (c) 2026 The Brave Authors. All rights reserved.
+-# This Source Code Form is subject to the terms of the Mozilla Public
+-# License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-# You can obtain one at https://mozilla.org/MPL/2.0/.
+-
+-substitutions:
+-  - description: |-
+-      Replace ReportingApiView with the Brave subclass.
+-
+-      The subclass notes in the panel when Brave has the Reporting API disabled.
+-    add_at_end_of_the_file:
+-      code: |-
+-        import { PatchReportingApiView } from './ReportingApiView.patch.js'; (ReportingApiView as any) = PatchReportingApiView(ReportingApiView);

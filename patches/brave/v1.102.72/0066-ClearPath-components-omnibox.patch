@@ -1,0 +1,471 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 066/106] ClearPath: components/omnibox
+
+---
+ ...brave_featured_search_provider_unittest.cc |  12 +-
+ .../omnibox/browser/promotion_unittest.cc     |  50 ++++---
+ .../browser/vector_icons/brave/product.icon   | 139 +++++-------------
+ .../brave/product_chrome_refresh.icon         | 139 +++++-------------
+ 4 files changed, 96 insertions(+), 244 deletions(-)
+
+diff --git a/components/omnibox/browser/brave_featured_search_provider_unittest.cc b/components/omnibox/browser/brave_featured_search_provider_unittest.cc
+index 49ecba54aa3d9c7506c7c03ca3aafa9932ce1c98..b9b8644f26f3e164d670b6b82101db3cde038022 100644
+--- a/components/omnibox/browser/brave_featured_search_provider_unittest.cc
++++ b/components/omnibox/browser/brave_featured_search_provider_unittest.cc
+@@ -26,15 +26,11 @@
+ 
+ namespace {
+ 
+-constexpr char16_t kAskBraveSearchKeyword[] = u"@ask";
+-
+ const auto* kBookmarksUrl =
+     template_url_starter_pack_data::bookmarks.destination_url;
+ const auto* kHistoryUrl =
+     template_url_starter_pack_data::history.destination_url;
+ const auto* kTabsUrl = template_url_starter_pack_data::tabs.destination_url;
+-const auto* kAskBraveSearchUrl =
+-    template_url_starter_pack_data::ask_brave_search.destination_url;
+ 
+ struct TestData {
+   const std::u16string input;
+@@ -97,11 +93,11 @@ TEST_F(BraveFeaturedSearchProviderTest, BraveStarterPacks) {
+       {u"@askk", {}},
+ 
+       // Typing '@' should give all the starter pack suggestions.
+-      {u"@", {kAskBraveSearchUrl, kBookmarksUrl, kHistoryUrl, kTabsUrl}},
++      {u"@", {kBookmarksUrl, kHistoryUrl, kTabsUrl}},
+ 
+-      // Typing a portion of "@ask" should give the Ask Brave Search suggestion.
+-      {std::u16string(kAskBraveSearchKeyword, 0, 2), {kAskBraveSearchUrl}},
+-      {kAskBraveSearchKeyword, {kAskBraveSearchUrl}},
++      // ClearPath: "@ask" (Ask Brave Search) no longer exists.
++      {u"@as", {}},
++      {u"@ask", {}},
+   };
+ 
+   RunTest(typing_scheme_cases);
+diff --git a/components/omnibox/browser/promotion_unittest.cc b/components/omnibox/browser/promotion_unittest.cc
+index c006f2e33828c455256f5736e7f36dc4c080887c..8d6da3e15c3863b31002a4f9955ebcaeffb4a32d 100644
+--- a/components/omnibox/browser/promotion_unittest.cc
++++ b/components/omnibox/browser/promotion_unittest.cc
+@@ -34,7 +34,6 @@
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ using brave_search_conversion::ConversionType;
+-using brave_search_conversion::GetPromoURL;
+ using ::testing::Eq;
+ using ::testing::NiceMock;
+ using ::testing::Return;
+@@ -97,9 +96,14 @@ class OmniboxPromotionTest : public testing::Test {
+           search_engines_test_environment,
+       bool incognito) {
+     // Set non brave search provider to get promotion match.
+-    auto bing_data = TemplateURLDataFromPrepopulatedEngine(
+-        TemplateURLPrepopulateData::brave_bing);
+-    auto bing_template_url = std::make_unique<TemplateURL>(*bing_data);
++    // The Bing engine definition is gone: a local test copy.
++    TemplateURLData bing_data;
++    bing_data.SetShortName(u"Bing");
++    bing_data.SetKeyword(u"bing.com");
++    bing_data.SetURL("https://www.bing.com/search?q={searchTerms}");
++    bing_data.prepopulate_id =
++        TemplateURLPrepopulateData::PREPOPULATED_ENGINE_ID_BING;
++    auto bing_template_url = std::make_unique<TemplateURL>(bing_data);
+     auto* template_url_service =
+         search_engines_test_environment.template_url_service();
+     template_url_service->Load();
+@@ -156,7 +160,9 @@ class OmniboxPromotionTest : public testing::Test {
+   std::unique_ptr<brave_l10n::test::ScopedDefaultLocale> scoped_default_locale_;
+ };
+ 
+-// Promotion match should not be added for private profile.
++// ClearPath: the conversion promotion is switched off in code, so no
++// promotion match is added for any profile even when the griffin feature that
++// turns it on is enabled.
+ // Brave Search conversion promotions are suppressed in branded builds.
+ #if !BUILDFLAG(IS_BRAVE_ORIGIN_BRANDED)
+ TEST_F(OmniboxPromotionTest, ProfileTest) {
+@@ -164,6 +170,8 @@ TEST_F(OmniboxPromotionTest, ProfileTest) {
+   feature_list.InitAndEnableFeatureWithParameters(
+       brave_search_conversion::features::kOmniboxBanner,
+       {{brave_search_conversion::features::kBannerTypeParamName, "type_B"}});
++  ASSERT_TRUE(base::FeatureList::IsEnabled(
++      brave_search_conversion::features::kOmniboxBanner));
+   AutocompleteInput input(u"brave", metrics::OmniboxEventProto::OTHER,
+                           classifier_);
+ 
+@@ -172,7 +180,9 @@ TEST_F(OmniboxPromotionTest, ProfileTest) {
+         search_engines_test_environment;
+     auto controller = CreateController(search_engines_test_environment, false);
+     controller->Start(input);
+-    EXPECT_TRUE(HasPromotionMatch(controller.get()));
++    // The dummy providers did produce results; only the promotion is absent.
++    EXPECT_FALSE(controller->result().empty());
++    EXPECT_FALSE(HasPromotionMatch(controller.get()));
+   }
+ 
+   {
+@@ -184,12 +194,9 @@ TEST_F(OmniboxPromotionTest, ProfileTest) {
+   }
+ }
+ 
+-TEST_F(OmniboxPromotionTest, PromotionEntrySortTest) {
+-  constexpr int kTotalMatchCount = 6;
+-
++TEST_F(OmniboxPromotionTest, NoPromotionEntryWhenFeatureEnabledTest) {
+   AutocompleteInput input(u"brave", metrics::OmniboxEventProto::OTHER,
+                           classifier_);
+-  int promotion_match_count = 0;
+   base::test::ScopedFeatureList feature_list_banner;
+   feature_list_banner.InitAndEnableFeatureWithParameters(
+       brave_search_conversion::features::kOmniboxBanner,
+@@ -199,28 +206,25 @@ TEST_F(OmniboxPromotionTest, PromotionEntrySortTest) {
+   auto controller = CreateController(search_engines_test_environment, false);
+   EXPECT_TRUE(controller->result().empty());
+   controller->Start(input);
++
++  // Matches exist, but none of them is a promotion entry.
++  EXPECT_FALSE(controller->result().empty());
++  int promotion_match_count = 0;
+   for (const auto& match : controller->result()) {
+     if (IsBraveSearchPromotionMatch(match)) {
+       promotion_match_count++;
+     }
++    // No match points at a promotion address.
++    EXPECT_FALSE(match.destination_url.spec().find("makeDefault") !=
++                 std::string::npos);
+   }
++  EXPECT_EQ(0, promotion_match_count);
+ 
+-  // There is one banner promotion entry.
+-  EXPECT_EQ(1, promotion_match_count);
+-
+-  auto brave_search_conversion_match =
+-      std::ranges::find_if(controller->result(), IsBraveSearchPromotionMatch);
+-  EXPECT_NE(brave_search_conversion_match, controller->result().end());
+-
+-  // Located as last entry for banner type.
+-  EXPECT_EQ(kTotalMatchCount - 1, std::distance(controller->result().begin(),
+-                                                brave_search_conversion_match));
+-
++  // Same result with the feature off.
+   feature_list_banner.Reset();
+   feature_list_banner.InitAndDisableFeature(
+       brave_search_conversion::features::kOmniboxBanner);
+ 
+-  // Check promotion match is not added when feature is off.
+   controller->Start(input);
+   EXPECT_FALSE(HasPromotionMatch(controller.get()));
+ }
+@@ -234,7 +238,6 @@ TEST_F(OmniboxPromotionTest, AutocompleteResultTest) {
+   ACMatches matches = CreateTestMatches();
+   // Make 3rd match as banner type promotion and check that promotion is
+   // reordered at last.
+-  matches[2].destination_url = GetPromoURL(input.text());
+   SetConversionTypeToMatch(ConversionType::kBannerTypeB, &matches[2]);
+   result.AppendMatches(matches);
+   SortBraveSearchPromotionMatch(&result);
+@@ -242,7 +245,6 @@ TEST_F(OmniboxPromotionTest, AutocompleteResultTest) {
+ 
+   result.Reset();
+   matches = CreateTestMatches();
+-  matches[2].destination_url = GetPromoURL(input.text());
+   SetConversionTypeToMatch(ConversionType::kBannerTypeB, &matches[2]);
+   result.AppendMatches(matches);
+   // Make first match is not search query with default provider.
+diff --git a/components/omnibox/browser/vector_icons/brave/product.icon b/components/omnibox/browser/vector_icons/brave/product.icon
+index e47740dfa3a3f733d2bca5887e99230cc7427427..cbc8ba15e1cb7a995b2f50424a5005b016c32156 100644
+--- a/components/omnibox/browser/vector_icons/brave/product.icon
++++ b/components/omnibox/browser/vector_icons/brave/product.icon
+@@ -1,109 +1,36 @@
+-// Copyright (c) 2022 The Brave Authors. All rights reserved.
+-// This Source Code Form is subject to the terms of the Mozilla Public
+-// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-// You can obtain one at http://mozilla.org/MPL/2.0/.
++// Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++// Public License, v. 2.0. If a copy of the MPL was not distributed with this
++// file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++// ClearPath's mark in one colour: the silhouette path of the clearpath-3 "Fresca" SVG
++// (sha256 2d855e69bde2757e45a35f2bbd361bcc6dbefe6a1a7ee748283289865542ffab, the clipPath clearpath-outline: lines and cubic curves unchanged, scaled and centred).
++// Generated from the ClearPath mark. Do not edit by hand.
+ 
+ CANVAS_DIMENSIONS, 32,
+-// BRAVE ORANGE
+-PATH_COLOR_ARGB, 0xFF, 0xFB, 0x54, 0x2B,
+-MOVE_TO, 27.14f, 8.73f,
+-R_LINE_TO, 0.63f, -1.4f,
+-R_ARC_TO, 0.35f, 0.35f, 0, 0, 0, -0.08f, -0.4f,
+-LINE_TO, 26, 5.24f,
+-R_ARC_TO, 2.67f, 2.67f, 0, 0, 0, -2.78f, -0.64f,
+-R_LINE_TO, -0.45f, 0.16f,
+-LINE_TO, 20.29f, 2,
+-R_H_LINE_TO, -8.58f,
+-R_LINE_TO, -2.5f, 2.76f,
+-R_LINE_TO, -0.45f, -0.16f,
+-ARC_TO, 2.67f, 2.67f, 0, 0, 0, 6, 5.24f,
+-LINE_TO, 4.31f, 6.93f,
+-R_ARC_TO, 0.35f, 0.35f, 0, 0, 0, -0.08f, 0.4f,
+-R_LINE_TO, 0.63f, 1.4f,
+-LINE_TO, 4, 11.08f,
+-R_LINE_TO, 0.56f, 2.11f,
+-R_LINE_TO, 2.55f, 9.63f,
+-ARC_TO, 4.91f, 4.91f, 0, 0, 0, 9, 25.57f,
+-R_CUBIC_TO, 0, 0, 3.09f, 2.17f, 6.14f, 4.14f,
+-R_ARC_TO, 1.36f, 1.36f, 0, 0, 0, 1.68f, 0,
+-R_CUBIC_TO, 3.05f, -2, 6.14f, -4.14f, 6.14f, -4.14f,
+-R_ARC_TO, 4.91f, 4.91f, 0, 0, 0, 1.91f, -2.75f,
+-R_LINE_TO, 2.55f, -9.63f,
+-R_LINE_TO, 0.58f, -2.11f,
+-CLOSE,
+-NEW_PATH,
+-// BRAVE WHITE
+-PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+-MOVE_TO, 22.08f, 6.52f,
+-R_LINE_TO, -2.8f, 0.53f,
+-R_CUBIC_TO, -0.13f, 0, -3, -0.78f, -3.24f, -0.78f,
+-CUBIC_TO_SHORTHAND, 13.46f, 7, 13.46f, 7,
+-CUBIC_TO, 13.21f, 7, 10, 6.52f, 10, 6.52f,
+-R_LINE_TO, -2.71f, 3.6f,
+-R_ARC_TO, 5.49f, 5.49f, 0, 0, 0, -0.37f, 0.62f,
+-R_ARC_TO, 2.86f, 2.86f, 0, 0, 0, -0.11f, 0.73f,
+-R_LINE_TO, 3.5f, 4,
+-R_ARC_TO, 0.79f, 0.79f, 0, 0, 1, 0.14f, 0.78f,
+-LINE_TO, 10, 17.3f,
+-R_ARC_TO, 1.4f, 1.4f, 0, 0, 0, 0, 0.88f,
+-R_ARC_TO, 5.4f, 5.4f, 0, 0, 0, 0.83f, 1.28f,
+-R_LINE_TO, 0.43f, 0.35f,
+-R_ARC_TO, 0.84f, 0.84f, 0, 0, 0, 0.8f, 0.09f,
+-R_CUBIC_TO, 0, 0, 2.13f, -1.07f, 2.32f, -1.25f,
+-R_LINE_TO, 1.24f, -1.11f,
+-R_ARC_TO, 0.48f, 0.48f, 0, 0, 0, 0, -0.7f,
+-LINE_TO, 12.78f, 15,
+-R_ARC_TO, 0.55f, 0.55f, 0, 0, 1, -0.17f, -0.68f,
+-R_LINE_TO, 1.08f, -2,
+-R_ARC_TO, 1, 1, 0, 0, 0, 0.06f, -0.81f,
+-R_ARC_TO, 43.11f, 43.11f, 0, 0, 0, -4, -1.82f,
+-R_CUBIC_TO, -0.24f, -0.1f, -0.23f, -0.19f, 0, -0.22f,
+-R_LINE_TO, 2, -0.18f,
+-R_ARC_TO, 2.91f, 2.91f, 0, 0, 1, 0.93f, 0.08f,
+-R_LINE_TO, 1.74f, 0.48f,
+-R_ARC_TO, 0.54f, 0.54f, 0, 0, 1, 0.37f, 0.59f,
+-R_LINE_TO, -0.68f, 3.7f,
+-R_ARC_TO, 1.79f, 1.79f, 0, 0, 0, 0, 0.62f,
+-R_CUBIC_TO, 0, 0.09f, 0.26f, 0.21f, 0.52f, 0.26f,
+-R_LINE_TO, 1.05f, 0.22f,
+-R_ARC_TO, 2, 2, 0, 0, 0, 0.37f, 0,
+-R_ARC_TO, 1.88f, 1.88f, 0, 0, 0, 0.36f, 0,
+-R_LINE_TO, 1.03f, -0.24f,
+-R_CUBIC_TO, 0.25f, -0.05f, 0.48f, -0.17f, 0.51f, -0.26f,
+-R_ARC_TO, 2, 2, 0, 0, 0, 0, -0.62f,
+-R_LINE_TO, -0.68f, -3.7f,
+-R_ARC_TO, 0.53f, 0.53f, 0, 0, 1, 0.37f, -0.59f,
+-R_LINE_TO, 1.73f, -0.48f,
+-R_ARC_TO, 2.91f, 2.91f, 0, 0, 1, 0.93f, -0.08f,
+-R_LINE_TO, 2, 0.18f,
+-R_CUBIC_TO, 0.26f, 0, 0.28f, 0.12f, 0, 0.22f,
+-R_ARC_TO, 41.83f, 41.83f, 0, 0, 0, -4, 1.82f,
+-R_ARC_TO, 1, 1, 0, 0, 0, 0.05f, 0.81f,
+-R_LINE_TO, 1.08f, 2,
+-R_ARC_TO, 0.53f, 0.53f, 0, 0, 1, -0.17f, 0.68f,
+-R_LINE_TO, -2.79f, 1.87f,
+-R_ARC_TO, 0.48f, 0.48f, 0, 0, 0, 0, 0.7f,
+-R_LINE_TO, 1.23f, 1.11f,
+-R_CUBIC_TO, 0.2f, 0.18f, 2.33f, 1.25f, 2.33f, 1.25f,
+-R_ARC_TO, 0.83f, 0.83f, 0, 0, 0, 0.79f, -0.09f,
+-R_LINE_TO, 0.44f, -0.35f,
+-R_ARC_TO, 5.76f, 5.76f, 0, 0, 0, 0.83f, -1.28f,
+-R_ARC_TO, 1.4f, 1.4f, 0, 0, 0, 0, -0.88f,
+-R_LINE_TO, -0.46f, -1.06f,
+-R_ARC_TO, 0.79f, 0.79f, 0, 0, 1, 0.14f, -0.78f,
+-R_LINE_TO, 3.5f, -4,
+-R_ARC_TO, 2.48f, 2.48f, 0, 0, 0, -0.1f, -0.73f,
+-R_CUBIC_TO, -0.06f, -0.13f, -3.08f, -4.22f, -3.09f, -4.22f,
+-CLOSE,
+-NEW_PATH,
+-// BRAVE WHITE
+-PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+-MOVE_TO, 19.62f, 21,
+-LINE_TO, 16, 19.42f,
+-LINE_TO, 12.38f, 21,
+-R_ARC_TO, 0.26f, 0.26f, 0, 0, 0, 0, 0.49f,
+-R_LINE_TO, 3.34f, 2.64f,
+-R_ARC_TO, 0.46f, 0.46f, 0, 0, 0, 0.62f, 0,
+-R_LINE_TO, 3.34f, -2.64f,
+-R_ARC_TO, 0.26f, 0.26f, 0, 0, 0, -0.06f, -0.49f,
++MOVE_TO, 8.68f, 3.26f,
++LINE_TO, 30.78f, 3.25f,
++CUBIC_TO, 29.82f, 5.19f, 28.58f, 7.06f, 27.1f, 8.66f,
++CUBIC_TO, 25.61f, 10.27f, 23.88f, 11.62f, 21.96f, 12.7f,
++CUBIC_TO, 23.62f, 12.92f, 25.49f, 13.34f, 26.84f, 14.44f,
++CUBIC_TO, 28.2f, 15.54f, 29.04f, 17.34f, 28.97f, 19.05f,
++CUBIC_TO, 28.91f, 20.77f, 27.93f, 22.41f, 26.58f, 23.52f,
++CUBIC_TO, 25.22f, 24.63f, 23.49f, 25.2f, 21.77f, 25.57f,
++CUBIC_TO, 20.04f, 25.95f, 18.33f, 26.12f, 16.59f, 26.21f,
++CUBIC_TO, 14.85f, 26.3f, 13.08f, 26.3f, 11.32f, 26.38f,
++CUBIC_TO, 9.57f, 26.45f, 7.83f, 26.6f, 6.11f, 26.94f,
++CUBIC_TO, 4.39f, 27.27f, 2.69f, 27.78f, 1.22f, 28.75f,
++CUBIC_TO, 1.99f, 27.77f, 2.82f, 26.89f, 3.78f, 26.13f,
++CUBIC_TO, 4.75f, 25.36f, 5.86f, 24.71f, 6.95f, 24.2f,
++CUBIC_TO, 8.05f, 23.69f, 9.13f, 23.31f, 10.34f, 22.96f,
++CUBIC_TO, 11.55f, 22.61f, 12.88f, 22.28f, 14.02f, 22.03f,
++CUBIC_TO, 15.15f, 21.78f, 16.08f, 21.61f, 17.38f, 21.25f,
++CUBIC_TO, 18.68f, 20.9f, 20.36f, 20.35f, 21.07f, 19.51f,
++CUBIC_TO, 21.77f, 18.67f, 21.52f, 17.54f, 20.57f, 16.8f,
++CUBIC_TO, 19.63f, 16.06f, 18, 15.73f, 16.71f, 15.58f,
++CUBIC_TO, 15.43f, 15.42f, 14.5f, 15.45f, 13.28f, 15.56f,
++CUBIC_TO, 12.05f, 15.67f, 10.53f, 15.87f, 9.55f, 16.19f,
++CUBIC_TO, 11.46f, 14.58f, 13.44f, 13.04f, 15.47f, 11.58f,
++CUBIC_TO, 17.49f, 10.12f, 19.56f, 8.72f, 21.7f, 7.43f,
++LINE_TO, 5.1f, 7.41f,
++LINE_TO, 8.68f, 3.26f,
+ CLOSE
+diff --git a/components/omnibox/browser/vector_icons/brave/product_chrome_refresh.icon b/components/omnibox/browser/vector_icons/brave/product_chrome_refresh.icon
+index e47740dfa3a3f733d2bca5887e99230cc7427427..cbc8ba15e1cb7a995b2f50424a5005b016c32156 100644
+--- a/components/omnibox/browser/vector_icons/brave/product_chrome_refresh.icon
++++ b/components/omnibox/browser/vector_icons/brave/product_chrome_refresh.icon
+@@ -1,109 +1,36 @@
+-// Copyright (c) 2022 The Brave Authors. All rights reserved.
+-// This Source Code Form is subject to the terms of the Mozilla Public
+-// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+-// You can obtain one at http://mozilla.org/MPL/2.0/.
++// Web3 browser. This Source Code Form is subject to the terms of the Mozilla
++// Public License, v. 2.0. If a copy of the MPL was not distributed with this
++// file, You can obtain one at https://mozilla.org/MPL/2.0/.
++
++// ClearPath's mark in one colour: the silhouette path of the clearpath-3 "Fresca" SVG
++// (sha256 2d855e69bde2757e45a35f2bbd361bcc6dbefe6a1a7ee748283289865542ffab, the clipPath clearpath-outline: lines and cubic curves unchanged, scaled and centred).
++// Generated from the ClearPath mark. Do not edit by hand.
+ 
+ CANVAS_DIMENSIONS, 32,
+-// BRAVE ORANGE
+-PATH_COLOR_ARGB, 0xFF, 0xFB, 0x54, 0x2B,
+-MOVE_TO, 27.14f, 8.73f,
+-R_LINE_TO, 0.63f, -1.4f,
+-R_ARC_TO, 0.35f, 0.35f, 0, 0, 0, -0.08f, -0.4f,
+-LINE_TO, 26, 5.24f,
+-R_ARC_TO, 2.67f, 2.67f, 0, 0, 0, -2.78f, -0.64f,
+-R_LINE_TO, -0.45f, 0.16f,
+-LINE_TO, 20.29f, 2,
+-R_H_LINE_TO, -8.58f,
+-R_LINE_TO, -2.5f, 2.76f,
+-R_LINE_TO, -0.45f, -0.16f,
+-ARC_TO, 2.67f, 2.67f, 0, 0, 0, 6, 5.24f,
+-LINE_TO, 4.31f, 6.93f,
+-R_ARC_TO, 0.35f, 0.35f, 0, 0, 0, -0.08f, 0.4f,
+-R_LINE_TO, 0.63f, 1.4f,
+-LINE_TO, 4, 11.08f,
+-R_LINE_TO, 0.56f, 2.11f,
+-R_LINE_TO, 2.55f, 9.63f,
+-ARC_TO, 4.91f, 4.91f, 0, 0, 0, 9, 25.57f,
+-R_CUBIC_TO, 0, 0, 3.09f, 2.17f, 6.14f, 4.14f,
+-R_ARC_TO, 1.36f, 1.36f, 0, 0, 0, 1.68f, 0,
+-R_CUBIC_TO, 3.05f, -2, 6.14f, -4.14f, 6.14f, -4.14f,
+-R_ARC_TO, 4.91f, 4.91f, 0, 0, 0, 1.91f, -2.75f,
+-R_LINE_TO, 2.55f, -9.63f,
+-R_LINE_TO, 0.58f, -2.11f,
+-CLOSE,
+-NEW_PATH,
+-// BRAVE WHITE
+-PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+-MOVE_TO, 22.08f, 6.52f,
+-R_LINE_TO, -2.8f, 0.53f,
+-R_CUBIC_TO, -0.13f, 0, -3, -0.78f, -3.24f, -0.78f,
+-CUBIC_TO_SHORTHAND, 13.46f, 7, 13.46f, 7,
+-CUBIC_TO, 13.21f, 7, 10, 6.52f, 10, 6.52f,
+-R_LINE_TO, -2.71f, 3.6f,
+-R_ARC_TO, 5.49f, 5.49f, 0, 0, 0, -0.37f, 0.62f,
+-R_ARC_TO, 2.86f, 2.86f, 0, 0, 0, -0.11f, 0.73f,
+-R_LINE_TO, 3.5f, 4,
+-R_ARC_TO, 0.79f, 0.79f, 0, 0, 1, 0.14f, 0.78f,
+-LINE_TO, 10, 17.3f,
+-R_ARC_TO, 1.4f, 1.4f, 0, 0, 0, 0, 0.88f,
+-R_ARC_TO, 5.4f, 5.4f, 0, 0, 0, 0.83f, 1.28f,
+-R_LINE_TO, 0.43f, 0.35f,
+-R_ARC_TO, 0.84f, 0.84f, 0, 0, 0, 0.8f, 0.09f,
+-R_CUBIC_TO, 0, 0, 2.13f, -1.07f, 2.32f, -1.25f,
+-R_LINE_TO, 1.24f, -1.11f,
+-R_ARC_TO, 0.48f, 0.48f, 0, 0, 0, 0, -0.7f,
+-LINE_TO, 12.78f, 15,
+-R_ARC_TO, 0.55f, 0.55f, 0, 0, 1, -0.17f, -0.68f,
+-R_LINE_TO, 1.08f, -2,
+-R_ARC_TO, 1, 1, 0, 0, 0, 0.06f, -0.81f,
+-R_ARC_TO, 43.11f, 43.11f, 0, 0, 0, -4, -1.82f,
+-R_CUBIC_TO, -0.24f, -0.1f, -0.23f, -0.19f, 0, -0.22f,
+-R_LINE_TO, 2, -0.18f,
+-R_ARC_TO, 2.91f, 2.91f, 0, 0, 1, 0.93f, 0.08f,
+-R_LINE_TO, 1.74f, 0.48f,
+-R_ARC_TO, 0.54f, 0.54f, 0, 0, 1, 0.37f, 0.59f,
+-R_LINE_TO, -0.68f, 3.7f,
+-R_ARC_TO, 1.79f, 1.79f, 0, 0, 0, 0, 0.62f,
+-R_CUBIC_TO, 0, 0.09f, 0.26f, 0.21f, 0.52f, 0.26f,
+-R_LINE_TO, 1.05f, 0.22f,
+-R_ARC_TO, 2, 2, 0, 0, 0, 0.37f, 0,
+-R_ARC_TO, 1.88f, 1.88f, 0, 0, 0, 0.36f, 0,
+-R_LINE_TO, 1.03f, -0.24f,
+-R_CUBIC_TO, 0.25f, -0.05f, 0.48f, -0.17f, 0.51f, -0.26f,
+-R_ARC_TO, 2, 2, 0, 0, 0, 0, -0.62f,
+-R_LINE_TO, -0.68f, -3.7f,
+-R_ARC_TO, 0.53f, 0.53f, 0, 0, 1, 0.37f, -0.59f,
+-R_LINE_TO, 1.73f, -0.48f,
+-R_ARC_TO, 2.91f, 2.91f, 0, 0, 1, 0.93f, -0.08f,
+-R_LINE_TO, 2, 0.18f,
+-R_CUBIC_TO, 0.26f, 0, 0.28f, 0.12f, 0, 0.22f,
+-R_ARC_TO, 41.83f, 41.83f, 0, 0, 0, -4, 1.82f,
+-R_ARC_TO, 1, 1, 0, 0, 0, 0.05f, 0.81f,
+-R_LINE_TO, 1.08f, 2,
+-R_ARC_TO, 0.53f, 0.53f, 0, 0, 1, -0.17f, 0.68f,
+-R_LINE_TO, -2.79f, 1.87f,
+-R_ARC_TO, 0.48f, 0.48f, 0, 0, 0, 0, 0.7f,
+-R_LINE_TO, 1.23f, 1.11f,
+-R_CUBIC_TO, 0.2f, 0.18f, 2.33f, 1.25f, 2.33f, 1.25f,
+-R_ARC_TO, 0.83f, 0.83f, 0, 0, 0, 0.79f, -0.09f,
+-R_LINE_TO, 0.44f, -0.35f,
+-R_ARC_TO, 5.76f, 5.76f, 0, 0, 0, 0.83f, -1.28f,
+-R_ARC_TO, 1.4f, 1.4f, 0, 0, 0, 0, -0.88f,
+-R_LINE_TO, -0.46f, -1.06f,
+-R_ARC_TO, 0.79f, 0.79f, 0, 0, 1, 0.14f, -0.78f,
+-R_LINE_TO, 3.5f, -4,
+-R_ARC_TO, 2.48f, 2.48f, 0, 0, 0, -0.1f, -0.73f,
+-R_CUBIC_TO, -0.06f, -0.13f, -3.08f, -4.22f, -3.09f, -4.22f,
+-CLOSE,
+-NEW_PATH,
+-// BRAVE WHITE
+-PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+-MOVE_TO, 19.62f, 21,
+-LINE_TO, 16, 19.42f,
+-LINE_TO, 12.38f, 21,
+-R_ARC_TO, 0.26f, 0.26f, 0, 0, 0, 0, 0.49f,
+-R_LINE_TO, 3.34f, 2.64f,
+-R_ARC_TO, 0.46f, 0.46f, 0, 0, 0, 0.62f, 0,
+-R_LINE_TO, 3.34f, -2.64f,
+-R_ARC_TO, 0.26f, 0.26f, 0, 0, 0, -0.06f, -0.49f,
++MOVE_TO, 8.68f, 3.26f,
++LINE_TO, 30.78f, 3.25f,
++CUBIC_TO, 29.82f, 5.19f, 28.58f, 7.06f, 27.1f, 8.66f,
++CUBIC_TO, 25.61f, 10.27f, 23.88f, 11.62f, 21.96f, 12.7f,
++CUBIC_TO, 23.62f, 12.92f, 25.49f, 13.34f, 26.84f, 14.44f,
++CUBIC_TO, 28.2f, 15.54f, 29.04f, 17.34f, 28.97f, 19.05f,
++CUBIC_TO, 28.91f, 20.77f, 27.93f, 22.41f, 26.58f, 23.52f,
++CUBIC_TO, 25.22f, 24.63f, 23.49f, 25.2f, 21.77f, 25.57f,
++CUBIC_TO, 20.04f, 25.95f, 18.33f, 26.12f, 16.59f, 26.21f,
++CUBIC_TO, 14.85f, 26.3f, 13.08f, 26.3f, 11.32f, 26.38f,
++CUBIC_TO, 9.57f, 26.45f, 7.83f, 26.6f, 6.11f, 26.94f,
++CUBIC_TO, 4.39f, 27.27f, 2.69f, 27.78f, 1.22f, 28.75f,
++CUBIC_TO, 1.99f, 27.77f, 2.82f, 26.89f, 3.78f, 26.13f,
++CUBIC_TO, 4.75f, 25.36f, 5.86f, 24.71f, 6.95f, 24.2f,
++CUBIC_TO, 8.05f, 23.69f, 9.13f, 23.31f, 10.34f, 22.96f,
++CUBIC_TO, 11.55f, 22.61f, 12.88f, 22.28f, 14.02f, 22.03f,
++CUBIC_TO, 15.15f, 21.78f, 16.08f, 21.61f, 17.38f, 21.25f,
++CUBIC_TO, 18.68f, 20.9f, 20.36f, 20.35f, 21.07f, 19.51f,
++CUBIC_TO, 21.77f, 18.67f, 21.52f, 17.54f, 20.57f, 16.8f,
++CUBIC_TO, 19.63f, 16.06f, 18, 15.73f, 16.71f, 15.58f,
++CUBIC_TO, 15.43f, 15.42f, 14.5f, 15.45f, 13.28f, 15.56f,
++CUBIC_TO, 12.05f, 15.67f, 10.53f, 15.87f, 9.55f, 16.19f,
++CUBIC_TO, 11.46f, 14.58f, 13.44f, 13.04f, 15.47f, 11.58f,
++CUBIC_TO, 17.49f, 10.12f, 19.56f, 8.72f, 21.7f, 7.43f,
++LINE_TO, 5.1f, 7.41f,
++LINE_TO, 8.68f, 3.26f,
+ CLOSE

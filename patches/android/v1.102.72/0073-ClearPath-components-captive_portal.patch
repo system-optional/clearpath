@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 073/136] ClearPath: components/captive_portal
+
+---
+ .../content/brave_captive_portal_service_unittest.cc     | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/components/captive_portal/content/brave_captive_portal_service_unittest.cc b/components/captive_portal/content/brave_captive_portal_service_unittest.cc
+index 1c09ed267a176565b3f8e18c5d51ea469bcf33e9..f5d9fb463cc9491fc1c78a0fbfcf8279b77ec5df 100644
+--- a/components/captive_portal/content/brave_captive_portal_service_unittest.cc
++++ b/components/captive_portal/content/brave_captive_portal_service_unittest.cc
+@@ -4,6 +4,7 @@
+  * You can obtain one at https://mozilla.org/MPL/2.0/. */
+ 
+ #include <memory>
++#include <string>
+ 
+ #include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
+@@ -408,13 +409,15 @@ TEST_F(CaptivePortalServiceTest, CaptivePortalRetryAfterDate) {
+   EXPECT_EQ(base::Seconds(51), GetTimeUntilNextRequest());
+ }
+ 
+-// Check detector uses brave url.
+-TEST_F(CaptivePortalServiceTest, UsingBraveURL) {
++// ClearPath: the probe address is Chromium's own, never a Brave host.
++TEST_F(CaptivePortalServiceTest, ProbeUrlIsNotABraveHost) {
+   Initialize(CaptivePortalService::NOT_TESTING);
+   EXPECT_TRUE(get_probe_url().is_empty());
+   RunTest(RESULT_INTERNET_CONNECTED, net::OK, /*status_code=*/204,
+           /*content_length=*/0, /*expected_delay_secs=*/0, nullptr);
+-  EXPECT_EQ(get_probe_url().spec(), "http://detectportal.brave-http-only.com/");
++  EXPECT_EQ(get_probe_url().spec(),
++            "http://connectivitycheck.gstatic.com/generate_204");
++  EXPECT_EQ(get_probe_url().spec().find("brave"), std::string::npos);
+ }
+ 
+ }  // namespace captive_portal

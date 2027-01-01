@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 063/106] ClearPath: components/geolocation
+
+---
+ components/geolocation/BUILD.gn | Bin 636 -> 1122 bytes
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+
+diff --git a/components/geolocation/BUILD.gn b/components/geolocation/BUILD.gn
+index 0314fd37c466fc0752e9cafd651810cf223c5ea8..efdc57e6d22ef6cf95ac91d1b8902665a3f4f7fb 100644
+GIT binary patch
+literal 1122
+zcmZuw!A{#i5WV{=M&{y3WQ~w|0dWA@Mo0moQVvzAto82L-m=+sch^Zn#lLrUodlxx
+z635BRdvD&nIf853Z=7no0EL*q>B;E__}U>{Ile-;971QEXK<-Cq$&>%J-QW2mK{;0
+z^6+2>Cy;<7!e{H2K)?B+{)r+$un-6>pj&#dO?tVtFG_0;i=oy^5XxK$G#-y(#o&~k
+zFt}-egCJr1mc<;_+=H<Jr1HV3dI%_CtwKkbMA#^e$AtCG4j{MzTL-S_VGwwLE`;8n
+zmF04zX4bXk?P6XMTgkFaEqm)ik(XsXC@sg&M)S7nkV|x|H7cKEnM9$v!-~7s7ZdoC
+z0UW`#M(!3obZ1H4;8C8#?EZc>|8%*yd8i)0%%MhY*U^_o{YFV`b+or?t!*{I^{RTt
+z4O~E;|L;FEvbV~FvEVh!lFE1bio8Xut>8gflaIni<*{YU^;S{s`#tOO?B6M1mV^Q6
+zhbW92NwcN89SfuoI3SPXf)gSXY1eBD(IDWpr3jH<ps@)sm}t#}#dsyC+SxUs5R#D|
+z?(Sia?eN!tKBb47&6esc5g80?>z?<u38{B>rD#vlVS_9BA{_D<kfP^7bm+?{mty9p
+z6616F&ammhVAT$+T5`i%TD}l0p-hqwD#Q~Q^@$kyn0Cq`u}F$*lfVkb*j8z^o2uG&
+zz2Pyqv*5?;A#Z$YJxtDd8al2zk*BB!au);m!0A4W-cY&(r~XuW^>{P?NO?_I@hH;S
+zQEgCy6iDUhEGgEyCzs-0w_7MlE<w^^f~EsYSQ2|iIFa2`kiJ8HDDL7Z-yN2*)6jAA
+S?3pqvu9YmG@*I9-ui0PL0DE%)
+
+delta 201
+zcmaFF@rPxDBje;LjDmXEsg(-03QCTiRf)lsjzO*gK90_=;hrHLk^Z4U{^5S^{{HSh
+zu8sko-mZ~Gfs-dND(YmEloS+O>Fej@CnuI<=I7}p6(yFX>Lusr>X#Ynr>EwFB~tBy
+zM%zx_$QTxxmXnxXtYFKf00z+tN^nDi<3oddY-5yEz(&NU=jW&Aq{b%}WX7lFr4;06
+T=9OT|0F8}NQc{TJs^tOz4>dyl
+

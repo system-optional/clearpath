@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 022/105] ClearPath: browser/resources
+Subject: [PATCH 022/106] ClearPath: browser/resources
 
 ---
  .../components/app.tsx                        |  12 -
@@ -69,6 +69,7 @@ Subject: [PATCH 022/105] ClearPath: browser/resources
  .../settings/br/search_associated_controls.ts |  56 ++
  .../resources/settings/br/settings_menu.ts    |   7 +
  .../settings/br/site_settings_page.ts         |   1 +
+ .../settings/brave_appearance_page/toolbar.ts |  23 +
  .../settings/brave_content_page/content.html  |   3 +-
  .../settings/brave_content_page/content.ts    |   5 +
  .../brave_data_collection_browser_proxy.ts    |  51 --
@@ -87,13 +88,13 @@ Subject: [PATCH 022/105] ClearPath: browser/resources
  .../default_brave_shields_page.html           |   5 +-
  .../shields_page_index.html                   |   7 +-
  .../shields_page_index.ts                     |   2 +-
- .../getting_started_page/getting_started.html |  12 +-
+ .../getting_started_page/getting_started.html |  14 +-
  .../settings/shortcuts_page/commands.tsx      |  78 +-
  .../shortcuts_page/components/Command.tsx     |  41 +-
  .../components/ConfigureShortcut.tsx          |  80 +++
  .../shortcuts_page/utils/commandsCache.ts     |   5 +
  browser/resources/settings/sources.gni        |   2 +-
- 89 files changed, 529 insertions(+), 4583 deletions(-)
+ 90 files changed, 553 insertions(+), 4584 deletions(-)
  delete mode 100644 browser/resources/brave_new_tab_page_refresh/components/widgets/talk_widget.style.ts
  delete mode 100644 browser/resources/brave_new_tab_page_refresh/components/widgets/talk_widget.tsx
  delete mode 100644 browser/resources/brave_recap/comparisons.test.ts
@@ -10987,6 +10988,57 @@ index eeb822b6db4a2cbe67c27ae3588584e1c5df9dad..346842cba18ee1cbb0e567fe92282c43
  ]
  
  RegisterPolymerTemplateModifications({
+diff --git a/browser/resources/settings/brave_appearance_page/toolbar.ts b/browser/resources/settings/brave_appearance_page/toolbar.ts
+index 89e6386ef4aebaee0dfd6e46e53e183f342a2fc8..bf4e44da14551a5e1abd815c12f30e4442d9aed6 100644
+--- a/browser/resources/settings/brave_appearance_page/toolbar.ts
++++ b/browser/resources/settings/brave_appearance_page/toolbar.ts
+@@ -54,6 +54,10 @@ class SettingsBraveAppearanceToolbarElement extends SettingsBraveAppearanceToolb
+       homepageIsNewTabPagePref_: Object,
+       homepagePref_: Object,
+       autocompleteEnabledPref_: Object,
++      verticalTabsEnabledPref_: {
++        type: Object,
++        observer: 'onVerticalTabsEnabledChanged_',
++      },
+     }
+   }
+ 
+@@ -66,6 +70,7 @@ class SettingsBraveAppearanceToolbarElement extends SettingsBraveAppearanceToolb
+   private declare homepageIsNewTabPagePref_: PrefObject<boolean>|undefined
+   private declare homepagePref_: PrefObject<string>|undefined
+   private declare autocompleteEnabledPref_: PrefObject<boolean>|undefined
++  private declare verticalTabsEnabledPref_: PrefObject<boolean>|undefined
+ 
+   override connectedCallback() {
+     super.connectedCallback()
+@@ -80,9 +85,27 @@ class SettingsBraveAppearanceToolbarElement extends SettingsBraveAppearanceToolb
+       'homepage_is_newtabpage': 'homepageIsNewTabPagePref_',
+       'homepage': 'homepagePref_',
+       'brave.autocomplete_enabled': 'autocompleteEnabledPref_',
++      [loadTimeData.getBoolean('isUpstreamVerticalTabsFeatureEnabled')
++        ? 'vertical_tabs.enabled'
++        : 'brave.tabs.vertical_tabs_enabled']: 'verticalTabsEnabledPref_',
+     })
+   }
+ 
++  // ClearPath: no tab search button is shown while the tabs are on the side,
++  // so its switch (on the Appearance page this element is part of) is greyed
++  // out and says so. The saved choice is kept.
++  private onVerticalTabsEnabledChanged_() {
++    const toggle = (this.getRootNode() as ShadowRoot)
++      .querySelector<HTMLElement & {disabled: boolean, subLabel: string}>(
++        '#showTabSearchButton, #showOrganizerPanelButton')
++    if (!toggle) {
++      return
++    }
++    const onTheSide = !!this.verticalTabsEnabledPref_?.value
++    toggle.disabled = onTheSide
++    toggle.subLabel = onTheSide ? this.i18n('tabSearchHiddenSideTabs') : ''
++  }
++
+   /**
+    * RouteObserverMixin
+    */
 diff --git a/browser/resources/settings/brave_content_page/content.html b/browser/resources/settings/brave_content_page/content.html
 index e244e3ad7c65b0616998cf3e6e0e137c95431e03..ffed033ede357f4ec7a51f963e1f28589f4fb514 100644
 --- a/browser/resources/settings/brave_content_page/content.html
@@ -11666,10 +11718,16 @@ index 8f24ab5f22fee35d2cf296aa3b48fffbb376aa26..9044a1c21ddc09127a033df0eddcf01e
      this.$.viewManager.switchViews(views, 'no-animation', 'no-animation');
    }
 diff --git a/browser/resources/settings/getting_started_page/getting_started.html b/browser/resources/settings/getting_started_page/getting_started.html
-index dd81c33d5e56f460543d7eda65e1cae8b8f785ff..d17fa12c8a260adf2fc9824d5260af9ba951b3e7 100644
+index dd81c33d5e56f460543d7eda65e1cae8b8f785ff..fe4a36552602a4f0c745cc90e3bbe9501cfdf3a0 100644
 --- a/browser/resources/settings/getting_started_page/getting_started.html
 +++ b/browser/resources/settings/getting_started_page/getting_started.html
-@@ -22,7 +22,17 @@
+@@ -17,12 +17,22 @@
+ 
+ <settings-section
+   id="getStarted"
+-  page-title="$i18n{braveCustomizeBraveTitle}">
++  page-title="$i18n{braveGetStartedTitle}">
+   <settings-people-page
      page-visibility="[[pageVisibility]]">
    </settings-people-page>
    <div route-path="default">

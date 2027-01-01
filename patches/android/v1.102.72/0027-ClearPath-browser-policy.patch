@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 027/135] ClearPath: browser/policy
+Subject: [PATCH 027/136] ClearPath: browser/policy
 
 ---
  browser/policy/brave_simple_policy_map.h | 2 ++

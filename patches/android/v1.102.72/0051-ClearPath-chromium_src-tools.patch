@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 051/136] ClearPath: chromium_src/tools
+
+---
+ chromium_src/tools/grit/grit/tool/build.py | 81 ++++++++++++++++++++++
+ 1 file changed, 81 insertions(+)
+
+diff --git a/chromium_src/tools/grit/grit/tool/build.py b/chromium_src/tools/grit/grit/tool/build.py
+index 9e95472057c293d53861a434e26dcd23d457ade7..56d79adb148e0351ecf0ba05c469af9402e9f1a2 100644
+--- a/chromium_src/tools/grit/grit/tool/build.py
++++ b/chromium_src/tools/grit/grit/tool/build.py
+@@ -8,8 +8,89 @@ import json
+ 
+ from override_utils import override_function, override_method
+ 
++from grit.format import android_xml
+ from grit.node import message
+ 
++# Local History uses owned ClearPath captions. Do not package the retired
++# account/Google Activity captions, including their inherited translations.
++_CLEARPATH_RETIRED_HISTORY_MESSAGES = frozenset({
++    'IDS_ANDROID_APP_HISTORY_OPEN_FULL',
++    'IDS_ANDROID_APP_HISTORY_OPEN_FULL_OTHER_FORMS',
++    'IDS_ANDROID_HISTORY_OTHER_FORMS_OF_HISTORY',
++    'IDS_ANDROID_HISTORY_FROM_OTHER_APPS',
++    'IDS_ANDROID_HISTORY_FROM_OTHER_APPS_OTHER_FORMS_OF_HISTORY',
++})
++
++
++@override_function(android_xml)
++def ShouldOutputNode(original_function, node, tagged_only):
++    if not original_function(node, tagged_only):
++        return False
++    source = str(node.source).replace('\\', '/')
++    history_source = 'chrome/browser/ui/android/strings/android_chrome_strings.grd'
++    return not (
++        (source == history_source or source.endswith('/' + history_source))
++        and node.attrs['name'] in _CLEARPATH_RETIRED_HISTORY_MESSAGES
++    )
++
++# ClearPath is not Brave: the few Brave-written labels that are still on screen after the Brave rows were
++# removed are reworded here (word rewrite only, URLs/hosts untouched; rule in brave/script/clearpath_brand.py).
++# Only the messages listed below are rewritten, never a whole file, so no Brave service name is renamed
++# into a ClearPath service. Messages for features ClearPath does not have are not listed; their rows are removed.
++from clearpath_brand import rebrand as _clearpath_rebrand
++
++_CLEARPATH_REBRAND_MESSAGES = frozenset({
++    'IDS_OPTIONS_HOMEPAGE_CHROME_HOMEPAGE',
++    'IDS_WEBSITE_SETTINGS_CATEGORY_JAVASCRIPT_OPTIMIZER_A11Y',
++    'IDS_WEBSITE_SETTINGS_CATEGORY_JAVASCRIPT_OPTIMIZER_TOGGLE',
++    'IDS_WEBSITE_SETTINGS_CATEGORY_JAVASCRIPT_OPTIMIZER_PAGE_DESCRIPTION',
++    'IDS_WEBSITE_SETTINGS_SINGLE_WEBSITE_JAVASCRIPT_OPTIMIZER_TOGGLE',
++    'IDS_WEBSITE_SETTINGS_JAVASCRIPT_OPTIMIZER_ALLOWED',
++    'IDS_WEBSITE_SETTINGS_JAVASCRIPT_OPTIMIZER_BLOCKED',
++    'IDS_BRAVE_SHIELDS_AUTO_SHRED_APP_CLOSE_MODE_DESCRIPTION_TEXT',
++    'IDS_AUTOFILL_CREATE_FIRST_CREDIT_CARD_SUMMARY',
++})
++
++# ClearPath has no sync chain: say where the card is kept instead of naming Brave's sync.
++_CLEARPATH_PHRASES = {
++    'IDS_AUTOFILL_CREATE_FIRST_CREDIT_CARD_SUMMARY': ((' in your Brave sync chain', ' on this device'),),
++}
++
++
++# chrome://version: company and copyright holder are "System: Optional".
++# The Brave licence notice lives on the credits/licence pages only.
++_CLEARPATH_HOLDER_MESSAGES = {
++    'IDS_ABOUT_VERSION_COMPANY_NAME': (('Brave Software Inc', 'System: Optional'), ('Brave LLC', 'System: Optional')),
++    'IDS_ABOUT_VERSION_COPYRIGHT': (('The Brave Authors', 'System: Optional'),),
++}
++
++
++# Autofill services > "Autofill with ClearPath": ClearPath has no sync chain, so this description says
++# where the info is kept. The old translations all name the sync chain, so every language shows the
++# English text (same effect as removing the xtb lines, without touching the shared Chromium xtb files).
++_CLEARPATH_ENGLISH_ONLY_MESSAGES = {
++    'IDS_AUTOFILL_THIRD_PARTY_FILLING_DEFAULT_DESCRIPTION': (
++        (' in your Brave sync chain ', ' in ClearPath '),),
++}
++
++
++@override_method(message.MessageNode)
++def Translate(self, original_method, lang, gender):
++    name = self.attrs.get('name')
++    if name in _CLEARPATH_ENGLISH_ONLY_MESSAGES:
++        text = original_method(self, 'en', gender)
++        for a, b in _CLEARPATH_ENGLISH_ONLY_MESSAGES[name]:
++            text = text.replace(a, b)
++        return text
++    text = original_method(self, lang, gender)
++    for a, b in _CLEARPATH_HOLDER_MESSAGES.get(name, ()):
++        text = text.replace(a, b)
++    if name in _CLEARPATH_REBRAND_MESSAGES:
++        for a, b in _CLEARPATH_PHRASES.get(name, ()):
++            text = text.replace(a, b)
++        return _clearpath_rebrand(text)
++    return text
++
+ # Length of the 'IDS_' prefix in message names
+ _IDS_PREFIX_LEN = 4
+ 

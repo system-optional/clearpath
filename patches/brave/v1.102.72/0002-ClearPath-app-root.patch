@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 002/105] ClearPath: app-root
+Subject: [PATCH 002/106] ClearPath: app-root
 
 ---
  app/brave_command_ids.h                |   12 +-
@@ -11,11 +11,11 @@ Subject: [PATCH 002/105] ClearPath: app-root
  app/brave_main_delegate.cc             | 1146 ++++-
  app/brave_main_delegate_browsertest.cc |   13 +-
  app/brave_main_delegate_unittest.cc    |   17 +-
- app/brave_settings_strings.grdp        |    7 -
+ app/brave_settings_strings.grdp        |   10 +-
  app/brave_strings.grd                  |   12 +-
  app/clearpath_brand_scripts.inc        |  109 +
  app/extensions_strings.grdp            |    4 +-
- app/feature_defaults_unittest.cc       |    9 +-
+ app/feature_defaults_unittest.cc       |   11 +-
  app/generate_command_metadata.py       |   10 +-
  app/glic_strings.grdp                  |    2 +-
  app/settings_brave_strings.grdp        |   10 +-
@@ -25,8 +25,8 @@ Subject: [PATCH 002/105] ClearPath: app-root
  app/web3_brand_rename_ids_mac.inc      | 1083 ++++
  app/web3_brand_rename_ids_win.inc      | 1203 +++++
  app/web3_settings_texts.inc            |  145 +
- app/web3_strings.grdp                  |  456 ++
- 22 files changed, 13050 insertions(+), 117 deletions(-)
+ app/web3_strings.grdp                  |  459 ++
+ 22 files changed, 13057 insertions(+), 118 deletions(-)
  create mode 100644 app/clearpath_brand_scripts.inc
  create mode 100644 app/web3_brand_rename_ids.inc
  create mode 100644 app/web3_brand_rename_ids_0054.inc
@@ -1479,10 +1479,20 @@ index f9b1c62c2a8b10cbe79b7cc781d6718846fc7343..aacbc2bcdbfe6e16639aa1ee7e7d2159
  
  TEST(BraveMainDelegateUnitTest, OverrideSwitchFromCommandLine) {
 diff --git a/app/brave_settings_strings.grdp b/app/brave_settings_strings.grdp
-index 370ee784aa67e0362e78e7adc0e25f8ba6a5c7fd..0ad727a5d10c40ce6b1be78a53b6f0f93a5fd31f 100644
+index 370ee784aa67e0362e78e7adc0e25f8ba6a5c7fd..71f7b60cbdaa9f28f2449e4142f01256a7b0723a 100644
 --- a/app/brave_settings_strings.grdp
 +++ b/app/brave_settings_strings.grdp
-@@ -901,13 +901,6 @@
+@@ -332,6 +332,9 @@
+   <message name="IDS_SETTINGS_TABS_SEARCH_SHOW" desc="The button for searching tabs on the left of tab strip region.">
+     Show tab search button
+   </message>
++  <message name="IDS_SETTINGS_TABS_SEARCH_HIDDEN_SIDE_TABS" desc="Line under the greyed-out 'Show tab search button' switch while vertical tabs are on">
++    Not shown while tabs are on the side
++  </message>
+   <message name="IDS_SETTINGS_SPEEDREADER_SETTING_LABEL" desc="The main label for the Speedreader settings section">
+     Speedreader
+   </message>
+@@ -901,13 +904,6 @@
    <message name="IDS_SETTINGS_HISTORY_RETENTION_FOREVER" desc="Dropdown option that keeps browsing history until the user deletes it">
      Forever
    </message>
@@ -1687,7 +1697,7 @@ index 0c68342ea33a092853709af32112e8fd06747a06..f3a2e4988a7a57d20e9e28abbbf4de71
    <message name="IDS_EXTENSIONS_MODERN_WEB_GUIDANCE_PROMO" desc="The promotional text displayed in the sidebar of the chrome://extensions page when Developer Mode is enabled. It encourages developers to download the Brave Extensions and Web Store skill for their AI coding agents to get latest API updates and best practices.">
      Using AI coding agents to build extensions? Install the <ph name="BEGIN_LINK">&lt;a target="_blank" href="$1"&gt;</ph><ph name="CHROME_EXTENSIONS">Brave Extensions<ex>Brave Extensions</ex></ph> and <ph name="WEB_STORE_SKILL">Web Store skill<ex>Web Store skill</ex></ph><ph name="END_LINK">&lt;/a&gt;</ph> to teach your coding agent the latest API updates and best practices.
 diff --git a/app/feature_defaults_unittest.cc b/app/feature_defaults_unittest.cc
-index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d23548d81 100644
+index 41db6f86c60b9dcf15696eaa8497781573c806c0..665428ec99941f622d7cec264e3fa95ef12b0b00 100644
 --- a/app/feature_defaults_unittest.cc
 +++ b/app/feature_defaults_unittest.cc
 @@ -180,6 +180,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
@@ -1698,7 +1708,7 @@ index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d
        &feature_engagement::kIPHPasswordsManagementBubbleAfterSaveFeature,
        &feature_engagement::kIPHPdfInkSignaturesFeature,
        &feature_engagement::kIPHReadingListInSidePanelFeature,
-@@ -188,6 +189,9 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+@@ -188,8 +189,12 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
        &feature_engagement::kIPHSplitViewHorizontalIndirectAccessFeature,
        &feature_engagement::kIPHTabGroupsSaveV2IntroFeature,
        &feature_engagement::kIPHVerticalTabstripTutorialFeature,
@@ -1707,8 +1717,11 @@ index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d
 +#endif
  #endif
        &features::kBookmarkTriggerForPrefetch,
++      &features::kCertificateTransparencyAskBeforeEnabling,
        &features::kChromeStructuredMetrics,
-@@ -230,6 +234,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+       &features::kDestroyProfileOnBrowserClose,
+       &features::kDevToolsAiAssistanceContextSelectionAgent,
+@@ -230,6 +235,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
        &features::kServiceWorkerAutoPreload,
        &features::kSkillsEnabled,
        &features::kTabHoverCardImages,
@@ -1716,7 +1729,7 @@ index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d
        &features::kToolbarGlowUp,
  #if !BUILDFLAG(IS_ANDROID)
        &features::kTrustSafetySentimentSurvey,
-@@ -238,6 +243,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+@@ -238,6 +244,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
        &features::kWebIdentityDigitalCredentials,
        &features::kWebIdentityDigitalCredentialsCreation,
        &features::kWebOTP,
@@ -1724,7 +1737,7 @@ index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d
  #if BUILDFLAG(IS_ANDROID)
        &feed::kAndroidOpenIncognitoAsWindow,
        &feed::kFeedContainment,
-@@ -276,6 +282,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
+@@ -276,6 +283,7 @@ TEST(FeatureDefaultsTest, DisabledFeatures) {
        &omnibox::kAimEnabled,
        &omnibox::kMlUrlScoring,
  #if BUILDFLAG(IS_ANDROID)
@@ -1732,6 +1745,14 @@ index 41db6f86c60b9dcf15696eaa8497781573c806c0..6cac624bb7cd4d12ae339985ca0e061d
        &omnibox::kOmniboxMobileParityUpdateV2,
  #endif
        &omnibox::kPlatformAgnosticXGeo,
+@@ -344,7 +352,6 @@ TEST(FeatureDefaultsTest, EnabledFeatures) {
+       &blink::features::kReducedReferrerGranularity,
+       &blink::features::kUACHOverrideBlank,
+       &features::kBookmarkTriggerForPrerender2KillSwitch,
+-      &features::kCertificateTransparencyAskBeforeEnabling,
+       &features::kDesktopPWAsTabStripSettings,
+ #if !BUILDFLAG(IS_ANDROID)
+       &features::kLocationProviderManager,
 @@ -391,6 +398,7 @@ TEST(FeatureDefaultsTest, DisabledBlinkRuntimeEnabledFeatures) {
        &blink::features::kTranslationAPI,
        &blink::features::kUserMediaElement,
@@ -13177,10 +13198,10 @@ index 0000000000000000000000000000000000000000..395cfc55791e17eff1173e0d2f0939d9
 +}
 diff --git a/app/web3_strings.grdp b/app/web3_strings.grdp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0078fccc461e71af5f94c71cedf8bb9ce1d6a12
+index 0000000000000000000000000000000000000000..22f06f78ea0f32c0dfb2f8bccebe4b9ef007dbc5
 --- /dev/null
 +++ b/app/web3_strings.grdp
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,459 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- ClearPath: every text of the Web3 native user interface (address-bar chip and button, the
 +     site-information bubble's Web3 section, Web3 information bars, Web3 file dialogs) is here, in the
@@ -13613,6 +13634,9 @@ index 0000000000000000000000000000000000000000..e0078fccc461e71af5f94c71cedf8bb9
 +  </message>
 +  <message name="IDS_WEB3_LARGE_FILE_PROGRESS_NAME" desc="Accessible name of the progress bar of a large Arweave file.">
 +    Loaded and checked
++  </message>
++  <message name="IDS_WEB3_LARGE_FILE_PROGRESS_NAME_CHECKING" desc="Accessible name of the progress bar of a large Arweave file while it is read once, before its signature is checked.">
++    Read so far
 +  </message>
 +  <!-- Address bar and app menu. -->
 +  <message name="IDS_WEB3_OMNIBOX_COPY_FULL_ADDRESS" desc="Address bar context menu item, shown for a Web3 site's start page where Copy copies only its Web3 name: copies the complete web address (https://name/).">

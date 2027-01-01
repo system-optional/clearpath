@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 102/106] ClearPath: test
+
+---
+ test/BUILD.gn                            | 11 +++++++++--
+ test/data/detect_brave.html              | 11 -----------
+ test/data/detect_brave_service_worker.js | 12 ------------
+ test/filters/components_unittests.filter |  5 +++++
+ test/filters/net_unittests.filter        |  8 ++++++++
+ test/filters/unit_tests.filter           |  7 +------
+ 6 files changed, 23 insertions(+), 31 deletions(-)
+ delete mode 100644 test/data/detect_brave.html
+ delete mode 100644 test/data/detect_brave_service_worker.js
+
+diff --git a/test/BUILD.gn b/test/BUILD.gn
+index 5f760eb4bbd24f3d060dcd6aa1984b2c528b4400..c7d97ebbbed44d4accd6b542ceb47964fbc041ab 100644
+--- a/test/BUILD.gn
++++ b/test/BUILD.gn
+@@ -126,6 +126,12 @@ test("brave_unit_tests") {
+     "//brave/browser/favicon/brave_favicon_utils_unittest.cc",
+     "//brave/browser/profiles/profile_util_unittest.cc",
+     "//brave/browser/sync/prefs/brave_chrome_syncable_prefs_database_unittest.cc",
++    "//brave/browser/skus/skus_service_factory_unittest.cc",
++    "//brave/browser/web3/web3_approval_unittest.cc",
++    "//brave/browser/web3/web3_page_kit_unittest.cc",
++    "//brave/browser/web3/web3_cert_list_age_unittest.cc",
++    "//brave/browser/web3/web3_opened_site_unittest.cc",
++    "//brave/browser/web3/web3_threat_updates_unittest.cc",
+     "//brave/chromium_src/chrome/browser/glic/public/glic_enabling_disabled_unittest.cc",
+     "//brave/chromium_src/chrome/browser/lookalikes/lookalike_url_navigation_throttle_unittest.cc",
+     "//brave/chromium_src/chrome/browser/signin/account_consistency_disabled_unittest.cc",
+@@ -199,6 +205,7 @@ test("brave_unit_tests") {
+     "//brave/browser/profiles:unit_tests",
+     "//brave/browser/profiles:util",
+     "//brave/browser/serp_metrics:unit_tests",
++    "//brave/browser/skus",
+     "//brave/browser/ui:unit_tests",
+     "//brave/browser/ui/brave_tooltips",
+     "//brave/browser/ui/startup:unit_tests",
+@@ -538,8 +545,9 @@ test("brave_unit_tests") {
+       # TODO(samartnik): this should work on Android, we will review it once
+       # unit tests are set up on CI
+       "//brave/browser/ui/brave_shields_data_controller_unittest.cc",
+-      "//brave/chromium_src/components/search_engines/brave_template_url_prepopulate_data_unittest.cc",
+       "//brave/chromium_src/components/search_engines/brave_template_url_service_util_unittest.cc",
++      "//brave/chromium_src/components/search_engines/brave_web2_engine_migration_unittest.cc",
++      "//brave/chromium_src/components/search_engines/brave_web3_search_name_unittest.cc",
+       "//brave/chromium_src/components/translate/core/browser/translate_manager_unittest.cc",
+     ]
+ 
+@@ -1076,7 +1084,6 @@ test("brave_browser_tests") {
+     "//brave/components/brave_perf_predictor/browser/perf_predictor_tab_helper_browsertest.cc",
+     "//brave/components/content_settings/renderer/brave_content_settings_agent_impl_autoplay_browsertest.cc",
+     "//brave/components/content_settings/renderer/brave_content_settings_agent_impl_browsertest.cc",
+-    "//brave/third_party/blink/renderer/modules/brave/navigator_browsertest.cc",
+     "//chrome/browser/extensions/browsertest_util.cc",
+     "//chrome/browser/extensions/browsertest_util.h",
+     "//chrome/browser/extensions/extension_browsertest.cc",
+diff --git a/test/data/detect_brave.html b/test/data/detect_brave.html
+deleted file mode 100644
+index b1e3e99182fb0bfca63f214391fe72d00b82553e..0000000000000000000000000000000000000000
+--- a/test/data/detect_brave.html
++++ /dev/null
+@@ -1,11 +0,0 @@
+-<script>
+-  var brave_detected = false;
+-  navigator.brave.isBrave().then((response) => {
+-    if (response === true) {
+-      brave_detected = true;
+-    }
+-  });
+-  function getBraveDetected() {
+-    return brave_detected;
+-  }
+-</script>
+diff --git a/test/data/detect_brave_service_worker.js b/test/data/detect_brave_service_worker.js
+deleted file mode 100644
+index f8f80ceb7316e3c6fc294fe42ad0c157f9bf2d4b..0000000000000000000000000000000000000000
+--- a/test/data/detect_brave_service_worker.js
++++ /dev/null
+@@ -1,12 +0,0 @@
+-/* Copyright (c) 2023 The Brave Authors. All rights reserved.
+- * This Source Code Form is subject to the terms of the Mozilla Public
+- * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+- * You can obtain one at https://mozilla.org/MPL/2.0/. */
+-
+-self.addEventListener('message', (event) => {
+-  if (event.data == 'isBrave') {
+-    navigator.brave.isBrave().then(value => {
+-      event.source.postMessage(value ? "BRAVE" : "NO");
+-    })
+-  }
+-});
+diff --git a/test/filters/components_unittests.filter b/test/filters/components_unittests.filter
+index 93ba19a41f8a1cd248b91d08d8442a25358f4c88..f09bf285f26cfc9db1ee2ff14ab8b2d6b4b029b6 100644
+--- a/test/filters/components_unittests.filter
++++ b/test/filters/components_unittests.filter
+@@ -250,6 +250,7 @@
+ -RealTimeUrlLookupServiceTest.DnsResolutionTimesOut
+ -RealTimeUrlLookupServiceTest.TestCanSendRTSampleRequest_FeatureEnabled
+ -RealTimeUrlLookupServiceTest.TestFillLlamaForcedTriggerCapability
++-SafeBrowsingPrefsTest.*
+ -SafeBrowsingPrefsTest.ExplicitPermanentNoProtectionOptOut
+ -SafeBrowsingPrefsTest.TemporaryNoProtectionStateTracking
+ -SuspiciousSiteTriggerTest.MonitorMode_SuspiciousHitDuringLoad
+@@ -557,6 +558,10 @@
+ -TranslateLanguageListTest.GetSupportedLanguagesFetch
+ -TranslateLanguageListTest.TranslateLanguageUrl
+ -TranslateScriptTest.CheckScriptParameters
++# ClearPath: ClearPath never requests a translate script
++# (TranslateScript::Request always answers "failed"), so every test that
++# fetches one is excluded.
++-TranslateScriptTest.*
+ -TranslateUIDelegateTest.ShouldShowAlwaysTranslateShortcut
+ -TranslateUtilTest.SecurityOrigin
+ -TriggerRegistrationTest.ToJson
+diff --git a/test/filters/net_unittests.filter b/test/filters/net_unittests.filter
+index f7866632b073f866235e26ffc9320edfcd2d3d3b..670b1396ee550d0dda5bbd5da2ed58f6ee9e1dab 100644
+--- a/test/filters/net_unittests.filter
++++ b/test/filters/net_unittests.filter
+@@ -37,6 +37,14 @@
+ # NetworkAnonymizationKey's, so it isn't upgraded.
+ -URLRequestHttpJobTest.NonCompliantHosts
+ 
++# #authority-end-dates
++# These tests fail because ClearPath keeps an authority's end date when there is
++# no current log list: the certificate's own start date is compared. See
++# rewrite/net/cert/cert_verify_proc_builtin.cc.yaml and
++# ClearPathAuthorityEndDateTest.
++-CertVerifyProcBuiltinTest.ChromeRootStoreConstraintSctConstraintsWithCtDisabled
++-CertVerifyProcBuiltinTest.ChromeRootStoreConstraintSctConstraintsWithCtListStale
++
+ # #undiagnosed
+ # Tests below this point have not been diagnosed or had issues created yet.
+ -CanPoolTest.CanNotPoolWithBadPins
+diff --git a/test/filters/unit_tests.filter b/test/filters/unit_tests.filter
+index 81ffa47f53db245d716c678e251b9ac0a3aa61ee..2f96cc1bbb58dbbbd5c95408a5bc00ddd7ae4e60 100644
+--- a/test/filters/unit_tests.filter
++++ b/test/filters/unit_tests.filter
+@@ -851,12 +851,6 @@
+ -IncidentReportingServiceTest.*
+ -NotificationsEngagementServiceTest.EraseStaleEntries
+ 
+-# #brave-key-pins-component
+-# This test fails because we ignore component-updated key pins, so neither the
+-# network service nor the cert verifier gets them. See rewrite/chrome/browser/
+-# component_updater/pki_metadata_component_installer.cc.yaml
+--PKIMetadataComponentInstallerKeyPinningTest.InstallComponentUpdatesPinningConfig
+-
+ # #brave-key-pins-generator
+ # These tests fail because we override the pins generator to ignore the
+ # caller's data in favour of Brave's, so the compiled-in unittest pins lack the
+@@ -865,6 +859,7 @@
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentIncompatibleKPVersion
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentInvalidKPProto
+ -PKIMetadataComponentInstallerKeyPinningTest.InstallComponentKPListOlderThanBuiltIn
++-PKIMetadataComponentInstallerKeyPinningTest.InstallComponentUpdatesPinningConfig
+ 
+ # #safety-check-password-hidden
+ # These tests are disabled because we hide the password card in

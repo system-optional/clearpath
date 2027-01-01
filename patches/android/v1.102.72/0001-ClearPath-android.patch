@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: ClearPath <noreply@clearpath.invalid>
 Date: Tue, 1 Dec 2026 00:00:00 +0000
-Subject: [PATCH 001/135] ClearPath: android
+Subject: [PATCH 001/136] ClearPath: android
 
 ---
  android/BUILD.gn                              |   84 +-
@@ -45579,7 +45579,7 @@ index 0000000000000000000000000000000000000000..4320856e05239d9f3f03ba44c14bd0f0
 +}
 diff --git a/android/java/org/chromium/chrome/browser/clearpath/ClearPathUpdateNotice.java b/android/java/org/chromium/chrome/browser/clearpath/ClearPathUpdateNotice.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..a0cfa73b0d99cc4ad85a2dfe526e1666c3c49f76
+index 0000000000000000000000000000000000000000..3a965c332f886c7df841d74ca81f3e5400a4bd56
 --- /dev/null
 +++ b/android/java/org/chromium/chrome/browser/clearpath/ClearPathUpdateNotice.java
 @@ -0,0 +1,65 @@
@@ -45631,7 +45631,7 @@ index 0000000000000000000000000000000000000000..a0cfa73b0d99cc4ad85a2dfe526e1666
 +            }
 +        };
 +        Snackbar notice = Snackbar.make(mActivity.getString(R.string.clearpath_update_notice,
-+                ticket.versionName, UpdateCheckScheduler.releaseLabel(ticket.versionName, ticket.versionCode)), mController, Snackbar.TYPE_PERSISTENT, Snackbar.UMA_UNKNOWN)
++                ticket.versionName), mController, Snackbar.TYPE_PERSISTENT, Snackbar.UMA_UNKNOWN)
 +                .setAction(mActivity.getString(R.string.clearpath_update_view), null).setDefaultLines(false);
 +        mManager.showSnackbar(notice);
 +        if (mManager instanceof BraveSnackbarManager) {

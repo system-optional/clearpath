@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 092/136] ClearPath: components/playlist
+
+---
+ components/playlist/core/common/buildflags/buildflags.gni | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/components/playlist/core/common/buildflags/buildflags.gni b/components/playlist/core/common/buildflags/buildflags.gni
+index 5e401c3ab3097736b043c91ad9cee01e1ec34d2a..520f052f7b16d85ca4030b5896ddd0e9237b031b 100644
+--- a/components/playlist/core/common/buildflags/buildflags.gni
++++ b/components/playlist/core/common/buildflags/buildflags.gni
+@@ -14,7 +14,7 @@ declare_args() {
+   enable_playlist_webui = enable_playlist && toolkit_views
+ }
+ 
+-assert(enable_playlist || !is_android,
+-       "enable_playlist=false is not supported on Android")
++# ClearPath supplies Android UI/build gating for a product without Playlist.
++# Keep the iOS restriction; Linux's configuration and behaviour are unchanged.
+ assert(enable_playlist || !is_ios,
+        "enable_playlist=false is not supported on iOS")

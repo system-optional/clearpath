@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ClearPath <noreply@clearpath.invalid>
+Date: Tue, 1 Dec 2026 00:00:00 +0000
+Subject: [PATCH 056/136] ClearPath: components/brave_account
+
+---
+ components/brave_account/BUILD.gn             |  5 ++-
+ .../brave_account_email_input.html.ts         | 32 ++++++++-----------
+ .../resources/brave_account_email_input.ts    |  4 +--
+ .../resources/brave_account_strings.grdp      |  5 +--
+ 4 files changed, 21 insertions(+), 25 deletions(-)
+
+diff --git a/components/brave_account/BUILD.gn b/components/brave_account/BUILD.gn
+index 45192fa35d0b8d4dd3c34f99627b7dab29abbcc6..e4d174427d0a3feb703dbdf61d41ffed0f424ed7 100644
+--- a/components/brave_account/BUILD.gn
++++ b/components/brave_account/BUILD.gn
+@@ -63,7 +63,6 @@ source_set("brave_account") {
+     "//brave/components/brave_account:internal",
+     "//brave/components/brave_account/endpoints",
+     "//brave/components/brave_account/mojom",
+-    "//brave/components/brave_account/resources",
+     "//brave/components/constants",
+     "//brave/components/endpoint_client",
+     "//brave/components/password_strength_meter",
+@@ -85,6 +84,10 @@ source_set("brave_account") {
+ 
+   if (is_android) {
+     deps += [ "//brave/components/brave_account/android:features" ]
++  } else {
++    # ClearPath (Android): the Brave Account WebUI bundle and its strings are
++    # not built for Android (its messages are not in the Android strings pak).
++    deps += [ "//brave/components/brave_account/resources" ]
+   }
+ }
+ 
+diff --git a/components/brave_account/resources/brave_account_email_input.html.ts b/components/brave_account/resources/brave_account_email_input.html.ts
+index 54b8b52d032ddce1b9d1329f1cee013ba70e4a1a..8ed343808e11f6dd24fb736c11921ea3f97b2c1e 100644
+--- a/components/brave_account/resources/brave_account_email_input.html.ts
++++ b/components/brave_account/resources/brave_account_email_input.html.ts
+@@ -41,24 +41,20 @@ export function getHtml(this: BraveAccountEmailInputElement) {
+              is collapsing, preventing flashes during animation. -->
+         ${freezeWhen(
+           !this.shouldShowDropdown(),
+-          this.blockBraveAlias && this.isBraveAlias()
+-            ? html`
+-                <div class="dropdown-content">
+-                  <leo-icon name="warning-triangle-filled"></leo-icon>
+-                  <div>$i18n{BRAVE_ACCOUNT_EMAIL_INPUT_ERROR_MESSAGE}</div>
+-                </div>
+-              `
+-            : html`
+-                <div class="dropdown-content">
+-                  <leo-icon name="warning-circle-filled"></leo-icon>
+-                  <div>
+-                    ${loadTimeData.getStringF(
+-                      BraveAccountStrings.BRAVE_ACCOUNT_EMAIL_INPUT_DID_YOU_MEAN,
+-                      this.suggestion,
+-                    )}
+-                  </div>
+-                </div>
+-              `,
++          // ClearPath: the "@bravealias.com addresses are not allowed"
++          // error text is removed (no Brave sign-in in ClearPath); only the
++          // "did you mean" hint is shown.
++          html`
++            <div class="dropdown-content">
++              <leo-icon name="warning-circle-filled"></leo-icon>
++              <div>
++                ${loadTimeData.getStringF(
++                  BraveAccountStrings.BRAVE_ACCOUNT_EMAIL_INPUT_DID_YOU_MEAN,
++                  this.suggestion,
++                )}
++              </div>
++            </div>
++          `,
+         )}
+       </div>
+     </leo-input>
+diff --git a/components/brave_account/resources/brave_account_email_input.ts b/components/brave_account/resources/brave_account_email_input.ts
+index f7338c7b3f97a4aa2a01a202d22e66bca57397a3..98ca945c870d349aa9eb98f3ef7111a760966761 100644
+--- a/components/brave_account/resources/brave_account_email_input.ts
++++ b/components/brave_account/resources/brave_account_email_input.ts
+@@ -72,12 +72,12 @@ export class BraveAccountEmailInputElement extends CrLitElement {
+     } satisfies EmailInputEventDetail)
+   }
+ 
+-  protected accessor blockBraveAlias = false
++  private accessor blockBraveAlias = false
+   private accessor email = ''
+   private accessor isFormatValid = false
+   protected accessor suggestion = ''
+ 
+-  protected isBraveAlias(): boolean {
++  private isBraveAlias(): boolean {
+     return this.isFormatValid && /@bravealias\.com$/i.test(this.email)
+   }
+ 
+diff --git a/components/brave_account/resources/brave_account_strings.grdp b/components/brave_account/resources/brave_account_strings.grdp
+index c471b7ace09835ff0b0226ce92353ca6dd4e8721..36c6af6e2befb718e914d76ccb09cf6d8725b004 100644
+--- a/components/brave_account/resources/brave_account_strings.grdp
++++ b/components/brave_account/resources/brave_account_strings.grdp
+@@ -1,11 +1,8 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <grit-part>
+-  <message name="IDS_BRAVE_ACCOUNT_TITLE" desc="Title for the Brave Account page/section" formatter_data="webui=BraveAccount,BraveAccountSettings android_java">
++  <message name="IDS_BRAVE_ACCOUNT_TITLE" desc="Title for the Brave Account page/section" formatter_data="webui=BraveAccount,BraveAccountSettings">
+     Brave Account
+   </message>
+-  <message name="IDS_SETTINGS_BRAVE_ACCOUNT_ROW_TITLE" desc="Label for the settings row that opens the Brave Account page" formatter_data="android_java">
+-    Account
+-  </message>
+   <message name="IDS_SETTINGS_BRAVE_ACCOUNT_LOGGED_OUT_ROW_TITLE" desc="Title inviting users to sign in or create a Brave Account, shown in the Get started settings page" formatter_data="webui=BraveAccountSettings">
+     Log in or create a Brave account
+   </message>
