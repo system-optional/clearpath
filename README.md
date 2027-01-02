@@ -12,7 +12,8 @@ the same way a `.com` does. No extension, no workaround, no account and no walle
 - **Shows you what you are on.** A clear label tells you whether a site is ordinary Web2, "Web2.1"
   (dressed up as Web3 but leading back to the ordinary web) or real Web3 (the name lives on a blockchain).
 - **Helps you find Web3 sites.** A Directory of Web3 sites to browse, and a search that runs on your own
-  device, so your searches are not sent to a search company.
+  device, so your searches are not sent to a search company. Web3 sites you open are listed in your Directory too; that list
+  stays on your device, and private windows add nothing.
 - **Private by default.** No account, no tracking. Connect a wallet only when you want to.
 
 **We took Google out wherever we could.** There is no Google account or sync in the browser, no Google search built in,
@@ -85,6 +86,11 @@ versions of ClearPath, which is off until you turn it on.
 **Features that use Google only when you use them.** On computers: installing a wallet (see below), the spelling
 dictionary if you switch spell check on, speech recognition if you let a website use your microphone for it, and signing
 in with a passkey from an Android phone. On all devices: secure DNS, if your device already uses Google's DNS or you choose it.
+
+**If the usual download places cannot be reached.** While update checks are on, ClearPath then looks on Arweave, at
+clearpath.sns. If GitHub cannot be reached, ClearPath on Windows, Mac and phone looks on Arweave for the signed update notice; the update itself still comes from GitHub.
+If ClearPath's own download site cannot be reached, the Linux updater looks on Arweave for the same signed update. Both work only once we have uploaded the update. Not every version is put on Arweave. ClearPath ignores a copy that is not newer than the version you have. The servers asked for that name and the Arweave gateways see
+your Internet address.
 
 **Wallets.** Installing a wallet from its publisher goes through Google's download address, and only when you press the button.
 Later updates from there are off until you switch them on for that wallet; then ClearPath asks about once a day. Google
